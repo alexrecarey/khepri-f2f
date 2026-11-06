@@ -446,49 +446,20 @@ export function createSearch(index) {
     };
   }
 
-  // The empty-box view: recents, unit-type tiles, every unit A-Z.
-  /** @param {{factionId?: number | null, recentIds?: number[]}} [q] */
-  function browse({factionId = null, recentIds = []} = {}) {
-    const recent = recentIds.map((id) => rows[id]).filter((r) => r && inScope(r, factionId))
-      .map((row) => asHit(row, factionId));
-    const scopeUnits = index.units.filter((u) => factionId == null || u.factions.includes(factionId));
-    /** @type {Map<string, number>} */
-    const types = new Map();
-    for (const u of scopeUnits) if (u.type) types.set(u.type, (types.get(u.type) ?? 0) + 1);
-    return {
-      recent,
-      types: [...types].map(([type, count]) => ({type, count})),
-      units: scopeUnits.map((u) => unitHit(keyOfUnit(u), factionId)).sort((a, b) => a.title.localeCompare(b.title)),
-    };
-  }
+  /** @param {IndexRow} row */
+  const asHit = (row) => profileHit({row, weapon: -1, tier: TIER.EXACT, matched: []}, null);
 
-  /**
-   * @param {IndexRow} row
-   * @param {number | null} factionId
-   */
-  const asHit = (row, factionId) => profileHit({row, weapon: -1, tier: TIER.EXACT, matched: []}, factionId);
+  // The empty box: the side's recent picks (row ids), newest first.
+  /** @param {number[]} recentIds */
+  const recentHits = (recentIds) => recentIds.map((id) => rows[id]).filter(Boolean).map(asHit);
 
-  // Every loadout of one listed unit in scope, cheapest first: the unit
-  // drill-in page. A Team-Ops trooper's key gives only that trooper's.
-  /**
-   * @param {string | number} key a UnitHit's key, or a unit id (the whole unit)
-   * @param {number | null} [factionId]
-   */
-  function unitRows(key, factionId = null) {
-    return (rowsByEntry.get(`${key}`) ?? []).filter((r) => inScope(r, factionId))
+  // Every loadout of one listed unit, cheapest first: the unit's page. A
+  // Team-Ops trooper's key gives only that trooper's.
+  /** @param {string | number} key a UnitHit's key, or a unit id (the whole unit) */
+  function unitRows(key) {
+    return (rowsByEntry.get(`${key}`) ?? []).slice()
       .sort((a, b) => a.points - b.points || a.id - b.id)
-      .map((r) => asHit(r, factionId));
-  }
-
-  // Units of one type (LI, HI, TAG...) in scope, A-Z: a browse tile's list.
-  /**
-   * @param {string} type
-   * @param {number | null} [factionId]
-   */
-  function unitsOfType(type, factionId = null) {
-    return index.units.filter((u) => u.type === type && (factionId == null || u.factions.includes(factionId)))
-      .map((u) => unitHit(keyOfUnit(u), factionId))
-      .sort((a, b) => a.title.localeCompare(b.title));
+      .map(asHit);
   }
 
   // A saved pick -> its row id today. Row ids are positions in the index and
@@ -499,12 +470,5 @@ export function createSearch(index) {
       && Object.values(r.factions).includes(armyFactionId))?.id ?? null;
   }
 
-  // Units per vanilla faction, for the faction list.
-  /** @type {Map<number, number>} */
-  const unitCounts = new Map();
-  for (const u of index.units) for (const f of u.factions) unitCounts.set(f, (unitCounts.get(f) ?? 0) + 1);
-  /** @param {number} factionId */
-  const unitCount = (factionId) => unitCounts.get(factionId) ?? 0;
-
-  return {search, browse, unitRows, unitsOfType, findRow, unitCount, factions: index.factions};
+  return {search, recentHits, unitRows, findRow, factions: index.factions};
 }
