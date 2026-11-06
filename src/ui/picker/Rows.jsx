@@ -4,6 +4,7 @@
 // a loadout (crest square with its weapon's label) is picked. On the unit's
 // page, a loadout is just its weapons and points.
 import {crestForRow, crestForUnit} from '../../army/crests.js';
+import {TIER} from '../../search/search.js';
 import {ResultArt} from '../Crest.jsx';
 import {loadoutLabel, loadoutTag} from '../../state/pickerView.js';
 import {useT} from '../i18n.jsx';
@@ -39,7 +40,10 @@ export function UnitResult({u, onOpen, army, factionName, on, id}) {
       <span className="tx">
         <span className="t">{u.title}</span>
         {/* A Team-Ops trooper listed on its own: its unit after its kind. */}
-        <span className="s">{t('picker.kindUnit')}{u.parent && ` · ${u.parent}`} · {factionsLabel(u.factionIds, factionName)} · {t('picker.loadoutCount', {count: u.profileCount})}</span>
+        <span className="s">
+          {t('picker.kindUnit')}{u.parent && ` · ${u.parent}`} · {factionsLabel(u.factionIds, factionName)} · {t('picker.loadoutCount', {count: u.profileCount})}
+          {(u.tier ?? TIER.EXACT) >= TIER.TYPO1 && ` · ${t('picker.closeMatch')}`}
+        </span>
       </span>
     </button>
   );
@@ -68,11 +72,11 @@ export function LoadoutResult({hit, onPick, army, factionName, recent, on, id}) 
 
 // A loadout on its unit's page: the unit name is the page title, so just the
 // weapons (and any loadout name), with the points on the right.
-/** @param {{hit: ProfileHit, onPick: (hit: ProfileHit) => void, color: string, army: Army | null}} props */
-export function LoadoutRow({hit, onPick, color, army}) {
+/** @param {{hit: ProfileHit, onPick: (hit: ProfileHit) => void, color: string, army: Army | null, on?: boolean, id?: string}} props */
+export function LoadoutRow({hit, onPick, color, army, on, id}) {
   const extra = loadoutLabel(army, hit);
   return (
-    <button type="button" className="line-btn loadout" onClick={() => onPick(hit)}>
+    <button type="button" id={id} className={`line-btn loadout${on ? ' on' : ''}`} onClick={() => onPick(hit)}>
       <span><span className={`c-${color}`}>{weaponList(hit)}</span>{extra && <span className="tag"> · {extra}</span>}</span>
       <span className="r">{hit.points}</span>
     </button>
