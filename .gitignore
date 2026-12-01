@@ -50,3 +50,12 @@ dev-dist
 
 # Rust build output (engine-rs/; the WASM it builds is committed in src/engine/wasm/)
 engine-rs/target/
+
+# Beads / Gas City: local state and generated skill links, not part of the repo
+.beads/
+.beads-credential-key
+*.gate.lock*
+.agents/skills/
+.claude/skills/.gc-skill-ownership.json
+.claude/skills/core.gc-*
+.claude/skills/gc.*
