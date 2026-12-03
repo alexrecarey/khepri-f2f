@@ -57,7 +57,15 @@ export const WEAPON_KINDS = ['bs', 'smoke', 'template', 'cc', 'program', 'dodge'
  * @param {Choice | null | undefined} w
  * @returns {w is import('../types.js').PseudoEntry}
  */
-export const isPseudo = (w) => w?.kind === 'dodge' || w?.kind === 'reset' || w?.kind === 'none';
+export const isPseudo = (w) => isEvasion(w) || w?.kind === 'none';
+// A Dodge or a Reset (Zero Pain too): a roll that evades and causes no
+// Saving Roll. Reads a choice, or a ledger side (both have a kind).
+/**
+ * @template {{kind?: string} | null | undefined} T
+ * @param {T} w
+ * @returns {w is T & {kind: 'dodge' | 'reset'}}
+ */
+export const isEvasion = (w) => w?.kind === 'dodge' || w?.kind === 'reset';
 
 // Name of a choice that is not a weapon: "Dodge", "Reset", "Zero Pain", "No
 // ARO" (a message descriptor, i18n/message.js).
@@ -76,7 +84,7 @@ export const rolledBsAttack = (w) => w?.kind === 'bs' || w?.kind === 'smoke';
  * @param {Choice | null | undefined} w
  * @returns {w is WeaponEntry | (import('../types.js').PseudoEntry & {kind: 'dodge' | 'reset'})}
  */
-export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || w?.kind === 'dodge' || w?.kind === 'reset';
+export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || isEvasion(w);
 
 // Blast Mode weapons. The only Impact Template in the Army data is (Circular);
 // the pipeline stops if another shape appears (scripts/army-validate.mjs).

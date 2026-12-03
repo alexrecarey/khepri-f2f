@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {effectiveTraits} from '../army/traits.js';
 import {army} from '../army/testArmy.mjs';
-import {evading, notOpposed} from './opposed.js';
+import {isEvasion} from '../army/weapons.js';
+import {notOpposed} from './opposed.js';
 import {option, profile} from './testFixtures.mjs';
 import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
 
@@ -33,12 +34,12 @@ const rifle = sideWith([{id: 1, name: 'Combi Rifle'}], '1:');
 const dodge = sideWith([{id: 1, name: 'Combi Rifle'}], 'dodge');
 const smoke = sideWith([{id: 45, name: 'Smoke Grenades'}], '45:');
 
-test('evading: a Dodge or a Reset, nothing else', () => {
-  assert.equal(evading(dodge), true);
-  assert.equal(evading(reset), true);
-  assert.equal(evading(rifle), false);
-  assert.equal(evading(smoke), false);
-  assert.equal(evading(null), false);
+test('isEvasion: a Dodge or a Reset, nothing else', () => {
+  assert.equal(isEvasion(dodge.weapon), true);
+  assert.equal(isEvasion(reset.weapon), true);
+  assert.equal(isEvasion(rifle.weapon), false);
+  assert.equal(isEvasion(smoke.weapon), false);
+  assert.equal(isEvasion(null), false);
 });
 
 test('two evasions: nobody attacks, so nothing is opposed (Dodge or Reset against Dodge or Reset)', () => {

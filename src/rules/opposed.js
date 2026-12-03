@@ -5,13 +5,11 @@
 // nothing).
 // - Smoke against a roll it doesn't oppose (rules/smoke.js smokeNotOpposed).
 // - Two evasions (Dodge, Reset): neither attacks, so nothing is opposed.
+import {isEvasion} from '../army/weapons.js';
 import {msg} from '../i18n/message.js';
 import {smokeNotOpposed} from './smoke.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
-
-/** @param {ResolvedSide | null | undefined} x */
-export const evading = (x) => x?.weapon?.kind === 'dodge' || x?.weapon?.kind === 'reset';
 
 // Why a's and b's rolls are not opposed, as the matchup note says it; null
 // when they are (or when one of them rolls nothing).
@@ -21,4 +19,4 @@ export const evading = (x) => x?.weapon?.kind === 'dodge' || x?.weapon?.kind ===
  * @returns {import('../types.js').Message | null}
  */
 export const notOpposed = (a, b) => smokeNotOpposed(a, b) ?? smokeNotOpposed(b, a)
-  ?? (evading(a) && evading(b) ? msg('note.nobodyAttacks') : null);
+  ?? (isEvasion(a?.weapon) && isEvasion(b?.weapon) ? msg('note.nobodyAttacks') : null);
