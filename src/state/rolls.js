@@ -20,6 +20,7 @@ import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
+import {winShown} from '../results/headline.js';
 import {classicAmmoKey, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
 import {pseudoName} from '../army/weapons.js';
@@ -79,12 +80,17 @@ export function currentSetup(state) {
   return state.mode === MODES.matchup ? state.matchup : state.classic;
 }
 
-/** @param {import('../types.js').Summary | null | undefined} s */
-function chances(s) {
+// params: the engine params, for a Dodge against a Direct Template
+// (results/headline.js winShown, the figure the headline shows).
+/**
+ * @param {import('../types.js').Summary | null | undefined} s
+ * @param {Partial<import('../types.js').Params> | null | undefined} params
+ */
+function chances(s, params) {
   if (!s) return {ap: '', rp: ''};
   // An unopposed summary carries each attack on its own.
   if (s.unopposed) return {ap: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).active.wounded), rp: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).reactive.wounded)};
-  return {ap: pct0(s.win.active), rp: pct0(s.win.reactive)};
+  return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
 /**
@@ -245,7 +251,7 @@ export function matchupRollSummary(view, s, t = tEn) {
     ad: view.ledger?.ledger.A?.dice ?? '',
     rd: view.ledger?.ledger.B?.dice ?? '',
     setup: bits.filter(Boolean).join(' · '),
-    ...chances(s),
+    ...chances(s, view.params),
   };
 }
 
@@ -298,7 +304,7 @@ export function classicRollSummary(params, s, t = tEn) {
     ad: classicDice(params, 'A', t),
     rd: classicDice(params, 'B', t),
     setup: [params.ammoA, params.ammoB].map((a) => (classicAmmoKey(a) ? t(/** @type {string} */ (classicAmmoKey(a))) : a)).join(` ${t('roll.vs')} `),
-    ...chances(s),
+    ...chances(s, params),
   };
 }
 

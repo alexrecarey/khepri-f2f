@@ -30,6 +30,20 @@ export const nextHeadline = (choice, step) =>
 /** @param {number | null | undefined} n */
 const wpoText = (n) => (n == null ? '—' : n.toFixed(2));
 
+// The chance side's win shows. A Dodge against a Direct Template rolls
+// alone and succeeds exactly when nobody wins (rules/evade.js
+// dodgeWinsByNone), so its chance is win.none; any other side's is its win.
+// The headline's figure and the saved roll's line (state/rolls.js) read it here.
+/**
+ * @param {import('../types.js').Summary} s
+ * @param {Role} side
+ * @param {Partial<import('../types.js').Params> | null | undefined} params
+ */
+export const winShown = (s, side, params) => {
+  const l = side === 'active' ? 'A' : 'B';
+  return dodgesByAmmo(params, l) && dodgeWinsByNone(params, l) ? s.win.none : s.win[side];
+};
+
 // What the card shows for summary s (summary.js summarize). A roll that is
 // not face to face (Direct Template vs a shot) has nobody to win, so "wins
 // face to face" falls back to at least one wound there and says so (fallback).
@@ -81,7 +95,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
    * @returns {{kind: HeadlineChoice, value: number}}
    */
   const shown = (side) => {
-    if (evade[side]) return {kind: 'win', value: dodgeWinsByNone(params, letter(side)) ? s.win.none : s.win[side]};
+    if (evade[side]) return {kind: 'win', value: winShown(s, side, params)};
     if (kind === 'win') return {kind, value: s.win[side]};
     return {kind, value: state[side] || kind === 'wound' ? wounded[side] : wpo[side]};
   };

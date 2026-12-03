@@ -23,6 +23,9 @@
 .panel-head { display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
 .panel-head .sheet-actions { margin: -8px -10px -8px 0; }
 
-.workbench.classic { grid-template-columns: repeat(2, minmax(0, 1fr)) 460px; overflow-y: auto; height: 100%; }
+.workbench.classic { grid-template-columns: repeat(2, minmax(0, 1fr)) 460px; overflow-y: auto; height: 100%; align-content: start; }
+/* The roll's own row spans both sides; the results rail starts level with it. */
+.workbench.classic .classic-roll { grid-column: 1 / 3; }
+.workbench.classic .results-panel { grid-column: 3; grid-row: 1 / span 2; }
 .workbench.classic.tablet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.workbench.classic.tablet .results-panel { grid-column: 1 / -1; }
+.workbench.classic.tablet .results-panel { grid-column: 1 / -1; grid-row: auto; }

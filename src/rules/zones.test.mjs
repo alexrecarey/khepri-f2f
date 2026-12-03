@@ -86,3 +86,26 @@ test('White Noise and Albedo stack; with Smoke and White Noise nobody sees', () 
     {value: -6, label: 'White Noise, Poor Visibility', by: 'B'},
   ]);
 });
+
+test('No LoF x zone: the declared attack counts; a Dodge takes No LoF\'s -3 though a zone blocks the shot (Alex, 2026-12-03)', () => {
+  const blind = {...dodger({ph: 10}), noLof: true};
+  /**
+   * @param {import('../types.js').Trooper} active
+   * @param {import('../types.js').Trooper} reactive
+   * @param {Partial<import('../types.js').Zones>} zones
+   */
+  const at8 = (active, reactive, zones) => derive({active, reactive, rangeCm: 20, zones});
+  const marksman = shooter({skills: [{id: 156, name: 'Marksmanship'}]});
+  for (const [name, active, zones] of /** @type {const} */ ([['Smoke', shooter(), SMOKE], ['White Noise', marksman, WHITE_NOISE]])) {
+    const r = at8(active, blind, zones);
+    assert.equal(r.inputs.burstA, 0, name);                        // the blocked attacker still rolls nothing
+    assert.equal(r.inputs.successValueB, 10 - 3, name);            // PH 10, No LoF -3
+    const sv = /** @type {import('../types.js').Section} */ (/** @type {import('../types.js').SideLines} */ (r.lines.B).sv);
+    assert.ok(sv.lines.some((l) => l.value === -3 && l.label === 'No LoF' && !l.struck), JSON.stringify(sv.lines));
+    // No opposing MODs from the blocked attacker: only PH and No LoF.
+    assert.equal(sv.lines.length, 2, name);
+    // Without the zone: the same SV7. With the zone and No LoF off: PH 10.
+    assert.equal(at8(active, blind, {}).inputs.successValueB, 7, name);
+    assert.equal(at8(active, dodger({ph: 10}), zones).inputs.successValueB, 10, name);
+  }
+});

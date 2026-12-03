@@ -40,7 +40,7 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - White Noise does the same to troopers WITH MSV (any level) or Marksmanship, always at −6; everyone else ignores it.
   - Sixth Sense (or a Fireteam of 5) cancels the Poor Visibility MOD of a trooper being attacked, not the Zero Visibility −6.
   - White Noise and Albedo stack. With Smoke and White Noise both up, every trooper is blocked by one of them, so nobody shoots.
-  - A trooper with no LoF rolls nothing ("No LoF" in How the dice were built). A Direct Template needs LoF too: blocked unless attacked through the zone; once it can fire it rolls nothing, so no visibility MOD touches it (Alex, 2026-10-14). Dodging is unaffected.
+  - A trooper with no LoF rolls nothing ("No LoF" in How the dice were built). A Direct Template needs LoF too: blocked unless attacked through the zone; once it can fire it rolls nothing, so no visibility MOD touches it (Alex, 2026-10-14). Dodging is unaffected: the zone neither adds nor removes a Dodge MOD, and No LoF's −3 still applies against the blocked attack (Alex, 2026-12-03).
 - Dodge: PH (or PH=14), plus its bracketed MODs (+3 to itself, −3 to the opponent, +1SD, ARM +3 while Dodging).
   - A weapon's ARM = 0 wins over the Dodge's ARM +3.
 - Bangbomb (+X): +X to Dodge Rolls, except against Template Weapons (Direct or Impact). It only counts against attackers in the user's LoF or ZoC (not a shot in the back). A toggle on the Dodge, for troopers with it (Alex, 2026-11-03): struck against a template. With No LoF a reactive only Dodges inside its ZoC (or under a template), where Bangbomb holds; a shot in the back in the Active Turn the calculator can't see, so the player leaves it off.
@@ -49,6 +49,7 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - Inside the ZoC, or under a template, it can't shoot back without LoF: only Dodge or No ARO; another pick reads as the Dodge. Derived, like a default weapon: the chip off gives the pick back.
   - Its Dodge takes −3 in ARO, or against a Template Weapon (Direct or Impact) in either turn. Only one −3, however many apply. Not in the Active Turn against a shot.
   - Silent (X) (Silenced Pistol, Tactical Bow: −6): the attacker's weapon adds X while it is inside the Dodger's ZoC (the 0–8" band), on top of the −3: −9 in ARO.
+  - Behind a zone (Alex, 2026-12-03): the declared attack counts. When Smoke or White Noise blocks the attacker's LoF, the chip, its limits and the Dodge's −3 (and Silent) still apply; the blocked attacker still rolls nothing and adds no opposing MODs to the Dodge.
   - Shown on the reactive card while the active side shoots or uses a template (not a Comms or CC Attack); on the active card only on a Dodge it changes (a template, or a Silent weapon inside the ZoC). Not for a trooper with the Sixth Sense skill: its LoF is 360°.
   - A Fireteam of 5 gives Sixth Sense too, but both chips stay (Alex, 2026-11-23): with the team at 5 the No LoF chip limits nothing (any ARO, from any distance) and its −3 and Silent are struck by Sixth Sense's Dodge. While No LoF leaves only No ARO, the Fireteam chip still shows for a trooper that can join a team of 5.
     - The saved roll and the share card name the team only when it does something for a pick that is rolled (Alex, 2026-12-03): it gives the pick a Fireteam bonus, or a team of 5 is what lets the pick be made under No LoF (a CC Attack, a Direct Template, a Hacking Program...). A No ARO, forced by No LoF or chosen, never names it, though the chip shows.
@@ -172,10 +173,12 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
 
 ## Classic
 The Classic screen: the player types each side's final numbers. Code: `src/state/classicView.js`.
-- Not opposed (a switch, Alex 2026-12-03): on, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
+- Not opposed (a switch in a row of its own above both sides, Alex 2026-12-03): on, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
 - Smoke is the same as a Dodge (Alex, 2026-12-03): Classic has no Smoke button, so a Smoke or Eclipse throw shows as a Dodge for that player, whether it comes from "Modify in Classic", a link or a saved roll. Not opposed is set from whether the Matchup's roll really was two rolls: Smoke against a Direct Template is (a Dodge alone would not be), so Classic rolls the same dice. A saved roll keeps its Smoke; loaded, it is still the same saved roll.
 - A Dodge shows as "Dodged" only when it is really rolled on its own (both sides roll, Not opposed on); against a side that rolls nothing it is one roll, and its win is never a wound.
 - An ammunition that causes no Saving Rolls (a Dodge) shows no PS or ARM.
+- The fixed value die (AC2) only opposes the active roll in a Face to Face Roll, so its chip hides while Not opposed is on (Alex, 2026-12-03); the choice is kept for when it comes back.
+- A Dodge against a Direct Template rolls alone and succeeds when nobody wins: the saved roll gives it the chance the headline shows (Alex, 2026-12-03), in Classic and in the Matchup.
 
 ## Not modelled yet
 - ⋯ More situations: Low Visibility Zone, other Poor Visibility Zones (not Smoke / White Noise), Saturation Zone, Engaged (need rulings). Prone changes nothing to the roll.
