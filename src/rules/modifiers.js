@@ -460,24 +460,26 @@ export const neurocineticsAroBurst = (traits) =>
   extraNumbers(skillExtras(traits, SKILL.NEUROCINETICS), /^\+(\d+)B$/).reduce((n, b) => n + b, 0);
 
 // Burst, SD and BS bonuses on a BS Attack, summed over the weapon's loadout
-// extras, the profile's BS Attack (+1SD / +1B) skill and the Fireteam.
+// extras, the profile's BS Attack (+1SD / +1B) skill and the Fireteam
+// (ftSd: the Fireteam's part of sd, which the ledger shows on its own).
 // Templates keep their burst bonuses but don't roll, so get no SD or BS.
 // A Hacking Program is no BS Attack: only its own upgrades (+1B, +1SD), no
 // BS Attack skill or Fireteam bonus (Alex, 2026-10-22).
 /** @param {ResolvedSide} x */
 export function attackBonuses(x) {
   const kind = x.weapon?.kind;
-  if (!x.weapon?.row) return {burst: 0, sd: 0, bs: 0, skillBurst: 0};
-  if (kind === 'program') return {burst: x.weapon.mods.burst, sd: x.weapon.mods.sd, bs: 0, skillBurst: 0};
+  if (!x.weapon?.row) return {burst: 0, sd: 0, ftSd: 0, bs: 0, skillBurst: 0};
+  if (kind === 'program') return {burst: x.weapon.mods.burst, sd: x.weapon.mods.sd, ftSd: 0, bs: 0, skillBurst: 0};
   const skillMods = parseWeaponMods(
     skillExtras(x.traits, SKILL.BS_ATTACK).filter((e) => /^\+\d+(B|SD)$/.test(e)),
   );
   const burst = x.weapon.mods.burst + skillMods.burst;
-  if (kind === 'template') return {burst, sd: 0, bs: 0, skillBurst: skillMods.burst};
+  if (kind === 'template') return {burst, sd: 0, ftSd: 0, bs: 0, skillBurst: skillMods.burst};
   const ft = fireteamBonuses(x.ftSize);
   return {
     burst,
     sd: x.weapon.mods.sd + skillMods.sd + ft.sd,
+    ftSd: ft.sd,
     bs: ft.bs,
     skillBurst: skillMods.burst,
   };
