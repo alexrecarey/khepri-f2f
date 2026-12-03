@@ -1,9 +1,10 @@
 // A shot or a CC Attack as calculator inputs: Success Value, Burst and
 // Special Dice, each as the lines it adds up to (lines.js) and summed into
 // its input, with what the hit does (hit.js). A shot is a BS Attack, a
-// Direct Template or a Hacking Program; the CC Attack's own MODs are in
-// closeCombat.js. ctx: matchup.js deriveInputs. Every builder here returns
-// its lines (and the notes it makes); nothing is pushed into a shared list.
+// Direct Template, a Hacking Program or a Smoke throw (smoke.js); the CC
+// Attack's own MODs are in closeCombat.js. ctx: matchup.js deriveInputs.
+// Every builder here returns its lines (and the notes it makes); nothing is
+// pushed into a shared list.
 import {SKILL} from '../army/ids.js';
 import {hasSkill, msvName} from '../army/traits.js';
 import {attackAttribute, isCommsAttack, needsLof} from '../army/weapons.js';

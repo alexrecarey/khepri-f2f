@@ -1,6 +1,7 @@
 // Results when the roll is not face to face: a Direct Template against an
-// attack. The template doesn't roll, so nothing is opposed: each attack is its
-// own event and both can wound in the same order. One combined bar would
+// attack (the template doesn't roll), or two rolls that don't oppose each
+// other (rules/opposed.js: Smoke and what it doesn't oppose, two evasions).
+// Each attack is its own event and both can wound in the same order. One combined bar would
 // mislead, so each attack gets its own (card: two stacked bars; sheet: the
 // four ways the order can end, then each attack in detail).
 import Headline from './Headline.jsx';
