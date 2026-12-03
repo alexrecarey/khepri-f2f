@@ -667,6 +667,7 @@
  * @property {number} rowId
  * @property {string} key the listed unit it belongs to (UnitHit.key)
  * @property {string | null} parent a Team-Ops trooper's unit (UnitHit.parent), else null
+ * @property {boolean} teamOps a Team-Ops trooper, listed on its own (search/search.js)
  * @property {number} unitId
  * @property {number} factionId the vanilla faction it is listed under
  * @property {number} armyFactionId the real faction the selection loads it from
@@ -704,7 +705,7 @@
  * @typedef {object} Searcher
  * @property {(q?: {query?: string, factionId?: number | null, recentIds?: number[]}) => SearchResult} search
  * @property {(q?: {factionId?: number | null, recentIds?: number[]}) => {recent: ProfileHit[], types: {type: string, count: number}[], units: UnitHit[]}} browse the empty-box view
- * @property {(key: string | number, factionId?: number | null) => ProfileHit[]} unitRows every loadout of one listed unit (a UnitHit's key, or a unit id) in scope
+ * @property {(key: string | number, factionId?: number | null) => ProfileHit[]} unitRows every loadout of one listed unit (a UnitHit's key: a unit's id, but for a Team-Ops trooper) in scope
  * @property {(type: string, factionId?: number | null) => UnitHit[]} unitsOfType
  * @property {(pick: {unitId: number, groupId: number, optionId: number, armyFactionId: number}) => number | null} findRow a saved pick's row id today
  * @property {(factionId: number) => number} unitCount units per vanilla faction

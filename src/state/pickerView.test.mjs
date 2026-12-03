@@ -97,19 +97,19 @@ test('Lieutenant: twins of a plain loadout are dropped, the skill is never a tag
 
 test('a unit with several profile groups: one section each, shared kit once, rows keep what differs', () => {
   const searcher = createSearch(JSON.parse(readFileSync(new URL('../search/index.json', import.meta.url), 'utf8')));
-  const morat = army.units.find((u) => u.slug === 'morat-team-ops');
-  assert.ok(morat);
-  const groups = profileGroups(army, searcher.unitRows(morat.id));
+  // A Spec-Ops and its SpecBots: one listed unit, a section per profile group.
+  const kaizoku = searcher.search({query: 'kaizoku spec ops'}).units.find((u) => u.short === 'Kaizoku Spec-Ops');
+  assert.ok(kaizoku);
+  const groups = profileGroups(army, searcher.unitRows(kaizoku.key));
   assert.ok(groups);
-  assert.deepEqual(groups.map((g) => [g.name, g.type, g.items.length]),
-    [['Treitak Spec-Ops', 'MI', 6], ['Treitak Heavy Spec-Ops', 'HI', 4], ['Asklad Creatures', 'LI', 2]]);
-  const [treitak, heavy, asklad] = groups;
-  assert.deepEqual(treitak.shared, ['Chain-colt', 'D-Charges', 'Heavy Pistol', 'CC Weapon']);
-  assert.deepEqual(treitak.items[0].own, ['AP Heavy Machine Gun']);
-  assert.ok(heavy.items.some(({own}) => own.join() === 'AP Red Fury'));
-  // Each group has its own stats: the Heavy's BTS isn't the Treitak-1's.
-  assert.notDeepEqual(heavy.stats, treitak.stats);
-  assert.deepEqual(asklad.shared, ['Heavy Flamethrower', 'AP CC Weapon']);
+  assert.deepEqual(groups.map((g) => [g.name, g.type, g.items.length]), [['KAIZOKU SPEC-OPS', 'MI', 6], ['Atomu Spec-Ops', 'REM', 2]]);
+  const [specOps, atomu] = groups;
+  assert.deepEqual(specOps.shared, ['D-Charges', 'Pistol', 'E/M CC Weapon']);
+  assert.deepEqual(specOps.items[0].own, ['Heavy Machine Gun']);
+  assert.ok(specOps.items.some(({own}) => own.join() === 'MULTI Rifle,Flash Pulse'));
+  // Each group has its own stats: the SpecBot's aren't the Spec-Ops'.
+  assert.notDeepEqual(atomu.stats, specOps.stats);
+  assert.deepEqual(atomu.shared, ['Heavy Flamethrower', 'PARA CC Weapon']);
   // A TAG and its peripheral: the Crabbot carries no weapon, so its row is its loadout's name.
   const cutters = profileGroups(army, searcher.unitRows(/** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.slug === 'cutters-varuna-naval-chasseurs')).id));
   assert.ok(cutters);
@@ -119,11 +119,16 @@ test('a unit with several profile groups: one section each, shared kit once, row
   const fusiliers = army.units.find((u) => u.slug === 'fusiliers');
   assert.ok(fusiliers);
   assert.equal(profileGroups(army, searcher.unitRows(fusiliers.id)), null);
-  // A Team-Ops trooper is listed on its own: its page is its loadouts, no sections.
-  const heavyRows = searcher.unitRows(`${morat.id}:${heavy.key}`);
+  // A Team-Ops trooper is listed on its own: its page is its loadouts, no
+  // sections, and its stat line is its own group's.
+  const morat = army.units.find((u) => u.slug === 'morat-team-ops');
+  assert.ok(morat);
+  const heavy = Object.values(morat.byFaction)[0].groups.find((g) => g.isc === 'Treitak Heavy Spec-Ops');
+  assert.ok(heavy);
+  const heavyRows = searcher.unitRows(`${morat.id}:${heavy.id}`);
   assert.equal(heavyRows.length, 4);
   assert.equal(profileGroups(army, heavyRows), null);
-  assert.equal(statLine(army, morat.id, heavyRows[0].armyFactionId, heavy.key)?.find(([k]) => k === 'BTS')?.[1], heavy.stats.find(([k]) => k === 'BTS')?.[1]);
+  assert.equal(statLine(army, morat.id, heavyRows[0].armyFactionId, heavy.id)?.find(([k]) => k === 'BTS')?.[1], heavy.profiles[0].bts);
 });
 
 // A Team-Ops trooper listed on its own: its loadouts are all named after it
