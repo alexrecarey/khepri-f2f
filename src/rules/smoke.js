@@ -21,7 +21,7 @@
 // - A Multispectral Visor of any level draws LoF through Smoke, so its user
 //   makes no Face to Face Roll against it. Eclipse is Reflective: it does.
 // Not modelled: Speculative Attack (a Long Skill at -6 without LoF).
-import {ammoMsg, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
+import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
 import {mark, section} from './lines.js';
@@ -106,8 +106,8 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
  * @returns {{state: string | null, onWin: boolean}}
  */
 export function winState(x, unopposed) {
-  const kind = x?.weapon?.kind;
-  if (kind === 'dodge' || kind === 'reset') return unopposed ? {state: EVADED[kind], onWin: true} : {state: null, onWin: false};
+  const w = x?.weapon;
+  if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
   const row = x?.weapon?.row;
   const state = stateCaused(row);
   return {state, onWin: state !== null && state === smokeAmmo(row)};

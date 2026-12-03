@@ -5,7 +5,7 @@ import {clamp} from '../lib/clamp.js';
 import {EQUIP, SKILL} from '../army/ids.js';
 import {equipExtra, extraNumbers, hasEquip, hasMsv, hasSkill, skillExtra, skillExtras} from '../army/traits.js';
 import {ZERO_PAIN, canTarget} from '../army/hacking.js';
-import {attackAttribute, isCommsAttack, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
+import {attackAttribute, isCommsAttack, isEvasion, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
 import {ccOpposingMods, isCcAttack, naturalBornWarrior} from './closeCombat.js';
 import {notOpposed} from './opposed.js';
 import {msg} from '../i18n/message.js';
@@ -365,22 +365,21 @@ export function rollsDice(x) {
   return isPseudo(w) || attackStat(/** @type {ResolvedSide} */ (x).profile, w.row) > 0;
 }
 
-// Does x's Dodge or Reset evade the attack `incoming` (the other side's
-// weapon)? Dodge evades anything but a Comms Attack; Reset only Comms Attacks
-// (wiki, Reset). Neither evades Smoke: a trooper under the template Dodges
-// with a Normal Roll, not opposed to it (wiki, Smoke Ammunition; evade.js).
-// Against no attack either one just rolls. An attack evades nothing: it is
-// opposed when both attack.
+// Is x's Dodge or Reset rolled against the attack `incoming` (the other
+// side's weapon)? Dodge evades anything but a Comms Attack; Reset only Comms
+// Attacks (wiki, Reset). Against Smoke either one is rolled: a trooper under
+// the template Dodges or Resets with a Normal Roll, not opposed to it (wiki,
+// Smoke Ammunition; rules/opposed.js). Against no attack either one just
+// rolls. An attack evades nothing: it is opposed when both attack.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {import('../types.js').Choice | null | undefined} incoming
  */
 export function evades(x, incoming) {
-  const kind = x?.weapon?.kind;
-  if (kind !== 'dodge' && kind !== 'reset') return false;
-  if (!incoming || isPseudo(incoming)) return true;
-  if (incoming.kind === 'smoke') return false;
-  return (kind === 'reset') === isCommsAttack(incoming.row);
+  const w = x?.weapon;
+  if (!isEvasion(w)) return false;
+  if (!incoming || isPseudo(incoming) || incoming.kind === 'smoke') return true;
+  return (w.kind === 'reset') === isCommsAttack(incoming.row);
 }
 
 // The MODs x's skills put on y's Face to Face Roll, one entry each:

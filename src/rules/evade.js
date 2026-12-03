@@ -2,6 +2,7 @@
 // Rolls, as the lines it adds up to (lines.js); and the empty inputs of a
 // side that rolls nothing. ctx: matchup.js deriveInputs.
 import {ZERO_PAIN} from '../army/hacking.js';
+import {isEvasion} from '../army/weapons.js';
 import {
   LIMITS, bangbombMod, dodgeExtras, evades, fireteamBonuses, hackedResetMod, immADodgeMod, targetedResetMod,
 } from './modifiers.js';
@@ -102,9 +103,9 @@ function resetInputs(x, y, side, ctx) {
 }
 
 // A Dodge or Reset that can't evade the attack it faces (modifiers.js
-// evades) isn't rolled against it: the attack is a Normal Roll. Except
-// against Smoke: a Normal Roll under the template, rolled on its own next to
-// the throw's (rules/smoke.js smokeNotOpposed), so no opposing MODs.
+// evades) isn't rolled against it: the attack is a Normal Roll. Against
+// Smoke it is rolled, on its own next to the throw (rules/smoke.js
+// smokeNotOpposed), so with no opposing MODs.
 /**
  * @param {Evader} x
  * @param {Trooper | null} y
@@ -115,7 +116,7 @@ function resetInputs(x, y, side, ctx) {
  */
 export function evadeInputs(x, y, side, incoming, ctx) {
   const reset = x.weapon.kind === 'reset';
-  if (!evades(x, incoming) && incoming?.kind !== 'smoke') {
+  if (!evades(x, incoming)) {
     // Only an attack (a weapon) can't be evaded.
     const weapon = /** @type {import('../types.js').WeaponEntry} */ (incoming).row.name;
     return {
@@ -173,7 +174,7 @@ export const dodgesByAmmo = (p, side) => p?.[`ammo${side}`] === 'DODGE';
  * @returns {'dodge' | 'reset' | null}
  */
 export function evasionOf(p, side, sides) {
-  const kind = sides?.[side]?.kind;
-  if (kind === 'dodge' || kind === 'reset') return kind;
+  const l = sides?.[side];
+  if (isEvasion(l)) return l.kind;
   return !sides && dodgesByAmmo(p, side) ? 'dodge' : null;
 }
