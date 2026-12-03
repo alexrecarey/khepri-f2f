@@ -30,12 +30,13 @@ export function SheetActions({save, onShare}) {
 // h, choice, b: useResultsView.js, computed once by the panel.
 /**
  * @param {{s: import('../types.js').Summary, h: import('../types.js').Headline | null, choice: import('../types.js').HeadlineChoice, b: import('../rules/bestDie.js').Breakdown | null,
- *   classic?: boolean, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: import('../types.js').ResultsProps['diceLine'], pending?: boolean, ui: import('./WoundStates.jsx').StatesUi}} props
+ *   classic?: boolean, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: import('../types.js').ResultsProps['diceLine'], pending?: boolean, ui: import('./WoundStates.jsx').StatesUi,
+ *   params?: import('../types.js').Params | null}} props
  */
-export default function ResultsBody({s, h, choice, b, classic, ledger, diceLine, pending, ui}) {
+export default function ResultsBody({s, h, choice, b, classic, ledger, diceLine, pending, ui, params}) {
   const t = useT();
   const [view, setView] = useBreakdownView();
-  if (s.unopposed) return <UnopposedSheetBody s={/** @type {import('./Unopposed.jsx').UnopposedSummary} */ (s)} ledger={ledger} diceLine={diceLine} />;
+  if (s.unopposed) return <UnopposedSheetBody s={/** @type {import('./Unopposed.jsx').UnopposedSummary} */ (s)} ledger={ledger} diceLine={diceLine} params={params} />;
   if (classic) return <ClassicBody s={s} />;
   const showF2F = view === 'f2f' && Boolean(b);
   return (

@@ -84,14 +84,16 @@ function AttackDetail({a, side, name, dice, evade}) {
 }
 
 // Sheet body: why it's two attacks, how the order can end, each attack in detail.
-/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null}} props */
-export function UnopposedSheetBody({s, ledger, diceLine}) {
+// Classic has no ledger: its Dodge is a side with Dodge ammunition (as
+// results/headline.js reads it).
+/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null, params?: import('../types.js').Params | null}} props */
+export function UnopposedSheetBody({s, ledger, diceLine, params}) {
   const t = useT();
   const names = ledger?.names ?? {A: t('side.active'), B: t('side.reactive')};
   /** @param {'A' | 'B'} side @returns {Evasion | null} */
   const evasion = (side) => {
     const kind = ledger?.ledger[side]?.kind;
-    return kind === 'dodge' || kind === 'reset' ? kind : null;
+    return kind === 'dodge' || kind === 'reset' ? kind : params?.[`ammo${side}`] === 'DODGE' ? 'dodge' : null;
   };
   const {joint} = s;
   // A side whose hit is a State (Smoke placed) says that, not "wounded"; the
