@@ -12,7 +12,7 @@
 //   fa / fr            vanilla faction ids, whose crest stands in
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
 import {supportwareInUse} from '../rules/supportware.js';
-import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
+import {fireteamHelps, hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
 import {shortIsc, shortWeaponName} from '../army/names.js';
 import {isPseudo} from '../army/weapons.js';
@@ -118,12 +118,13 @@ const ownChips = (x, t) => [
   x.dodgeToggles.some((d) => d.key === 'bangbomb' && d.on) && t('chip.bangbomb'),
   x.noLofChip && x.resolved.noLof && t('chip.noLof'),
 ];
-// Only while it gives the pick a bonus (the chip is hidden otherwise).
+// Only while it gives the pick a bonus: the chip also shows on a No ARO
+// that No LoF forces (rules/noLof.js fireteamChipHelps), which gets none.
 /**
  * @param {FilledSide} x
  * @param {Translator} t
  */
-const fireteam = (x, t) => (x.fireteamChip && x.resolved.ftSize > 1 ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
+const fireteam = (x, t) => (fireteamHelps(x.resolved) && x.resolved.ftSize > 1 ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
 /**
  * @param {FilledSide} x
  * @param {Side} role

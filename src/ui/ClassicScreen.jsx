@@ -1,10 +1,10 @@
 // The classic calculator: type the final numbers yourself. Same inputs and
 // the same hiding rules (state/classicView.js classicSide), in the new design.
 // The numbers are the state document's classic slice.
-import {useCallback} from 'react';
+import {useCallback, useMemo} from 'react';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
-import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide} from '../state/classicView.js';
+import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide, classicTargets} from '../state/classicView.js';
 import {ROLE, other} from '../state/schema.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {D20} from './icons.jsx';
@@ -143,14 +143,22 @@ function ClassicSide({side, params, setParam}) {
       <div className="row-wrap">
         {toggle('critImmune', t('classic.critImmune'))}
         {toggle('template', t('classic.directTemplate'))}
-        {side === 'B' && (
-          <button type="button" className={`chip solid${params.fixedFaceToFace ? ` on ${color}` : ''}`} aria-pressed={params.fixedFaceToFace}
-            onClick={() => setParam('fixedFaceToFace')(!params.fixedFaceToFace)}>
-            {params.fixedFaceToFace ? `${t('classic.fixedDie')} ✓` : t('classic.fixedDie')}
-          </button>
-        )}
+        {side === 'B' && <RollToggle k="fixedFaceToFace" name={t('classic.fixedDie')} params={params} setParam={setParam} color={color} />}
+        {side === 'B' && <RollToggle k="unopposed" name={t('classic.notOpposed')} title={t('classic.notOpposedHint')} params={params} setParam={setParam} color={color} />}
       </div>
     </section>
+  );
+}
+
+// A switch for the whole roll, in the reactive side's row: the fixed die, or
+// Not opposed (each side makes its own Normal Roll, no Face to Face Roll).
+/** @param {{k: 'fixedFaceToFace' | 'unopposed', name: string, title?: string, params: Params, setParam: (key: keyof Params) => (value: boolean) => void, color: string}} props */
+function RollToggle({k, name, title, params, setParam, color}) {
+  return (
+    <button type="button" className={`chip solid${params[k] ? ` on ${color}` : ''}`} aria-pressed={params[k]} title={title}
+      onClick={() => setParam(k)(!params[k])}>
+      {params[k] ? `${name} ✓` : name}
+    </button>
   );
 }
 
@@ -162,7 +170,9 @@ export default function ClassicScreen({params, engine}) {
   const t = useT();
   const summaryOf = useCallback(/** @param {import('../types.js').Summary} s */ (s) => classicRollSummary(params, s, t), [params, t]);
   const status = engineStatus(t, engine.status);
-  const {s, save} = useRollResults({result: engine.result, params, summaryOf, pending: engine.pending});
+  // A Dodge rolled on its own shows "Dodged", as in the Matchup.
+  const targets = useMemo(() => classicTargets(params, t), [params, t]);
+  const {s, save} = useRollResults({result: engine.result, targets, params, summaryOf, pending: engine.pending});
   const layout = useLayout();
   if (layout === 'phone') {
     return (

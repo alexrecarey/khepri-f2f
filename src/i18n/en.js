@@ -427,6 +427,8 @@ export default {
   'classic.critImmune': 'Immunity (Critical)',
   'classic.directTemplate': 'Direct Template',
   'classic.fixedDie': 'Fixed value die (AC2)',
+  'classic.notOpposed': 'Not opposed',
+  'classic.notOpposedHint': 'No Face to Face Roll: each side makes its own Normal Roll',
   'classic.sideWpo': '{side} wounds / order',
   'classic.orMore_one': '{count} or more wounds',
   'classic.orMore_other': '{count} or more wounds',
