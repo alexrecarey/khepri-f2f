@@ -207,7 +207,8 @@ export function reduce(state, action) {
         ...state,
         matchup: {
           ...matchup,
-          A: {...matchup.B, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
+          // Declaring an Order cancels Suppressive Fire: the new active trooper leaves it.
+          A: {...matchup.B, suppressiveFire: false, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
           B: {...matchup.A, surpriseAttack: false, berserk: false},
           // A split range follows the troopers too, and so does whose grenade split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),

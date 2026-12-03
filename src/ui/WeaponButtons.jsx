@@ -66,18 +66,19 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
     <div className="row-wrap" role="group" aria-label={t('side.weapon')}>
       {groups.map((g) => (g.modes ? (
         // One weapon, several fire modes, best first for this side: the
-        // name picks the first; name and chosen mode are filled, the
-        // other modes outlined.
+        // name picks the first that can be picked; name and chosen mode are
+        // filled, the other modes outlined.
         <span key={g.key} className={`btn-group ${color}${g.modes.some((w) => w.key === selected) ? ' on' : ''}`}
           role="group" aria-label={shortWeaponName(g.name, t.lang)}>
           {/* A group with modes has their labels, rendered (renderMatchup). */}
           <button type="button" className="g-name" title={`${g.name}: ${/** @type {Map<string, string>} */ (g.labels).get(g.modes[0].key)}`}
-            aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off} onClick={() => pick(side, /** @type {WeaponEntry[]} */ (g.modes)[0])}>
+            aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off}
+            onClick={() => pick(side, /** @type {WeaponEntry} */ (/** @type {WeaponEntry[]} */ (g.modes).find((w) => !g.offModes?.includes(w.key))))}>
             {shortWeaponName(g.name, t.lang)}
           </button>
           {/** @type {WeaponEntry[]} */ (g.modes).map((w) => (
             <button type="button" key={w.key} className={`g-mode${selected === w.key ? ' on' : ''}`}
-              aria-pressed={selected === w.key} title={weaponTitle(w, t)} disabled={g.off} onClick={() => pick(side, w)}>
+              aria-pressed={selected === w.key} title={weaponTitle(w, t)} disabled={g.off || g.offModes?.includes(w.key)} onClick={() => pick(side, w)}>
               {/** @type {Map<string, string>} */ (g.labels).get(w.key)}
             </button>
           ))}

@@ -17,6 +17,7 @@ import {
 } from '../rules/modifiers.js';
 import {attackerInZoc, fireteamLiftsNoLof, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
 import {RANGE_BANDS, rangeModFor} from '../rules/ranges.js';
+import {outOfFireteam, suppressiveFireChoices, suppressiveFireHelps, withSuppressiveFire} from '../rules/suppressiveFire.js';
 import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
 import {supportwareChips} from '../rules/supportware.js';
@@ -57,17 +58,50 @@ function resolveSide(army, sel, side) {
   return {sel: {...sel, weaponKey: key}, resolved: key ? withWeapon(/** @type {ResolvedSide} */ (resolved), key) : resolved};
 }
 
-// The reactive with the pick No LoF leaves it (rules/noLof.js), its key in
-// `sel` too, like a default weapon.
+// What limits the reactive's choices, if anything: No LoF (it can't shoot, so
+// it wins over Suppressive Fire), Suppressive Fire (only its weapons with the
+// Trait). In Suppressive Fire it is out of its Fireteam, so a team of 5
+// doesn't lift No LoF.
+/**
+ * @param {ResolvedSide | null} resolved
+ * @param {ResolvedSide | null} other
+ * @param {boolean} reactive
+ * @param {boolean} inZoc
+ */
+function limits(resolved, other, reactive, inZoc) {
+  return {
+    noLof: noLofChoices(outOfFireteam(resolved, other?.weapon, reactive), other?.weapon, reactive, inZoc),
+    suppressiveFire: suppressiveFireChoices(resolved, other?.weapon, reactive),
+  };
+}
+
+// The reactive with the pick No LoF leaves it (rules/noLof.js) or, in
+// Suppressive Fire, its weapon in SF Mode (rules/suppressiveFire.js), its
+// key in `sel` too, like a default weapon.
 /**
  * @param {Resolution} resolution
  * @param {ResolvedSide | null} other
  * @param {boolean} inZoc
  * @returns {Resolution}
  */
-function noLofSide({sel, resolved}, other, inZoc) {
-  const r = withNoLofPick(resolved, other?.weapon, inZoc);
+function reactiveSide({sel, resolved}, other, inZoc) {
+  const solo = outOfFireteam(resolved, other?.weapon, true);
+  const r = limits(solo, other, true, inZoc).noLof ? withNoLofPick(solo, other?.weapon, inZoc) : withSuppressiveFire(solo, other?.weapon);
   return r === resolved ? {sel, resolved} : {sel: {...sel, weaponKey: r?.weapon?.key ?? sel.weaponKey}, resolved: r};
+}
+
+// The group with what can't be picked marked: all of it (`off`), or some of
+// its fire modes (`offModes`).
+/**
+ * @param {WeaponGroup} g
+ * @param {(w: Choice) => boolean} allowed
+ * @returns {WeaponGroup}
+ */
+function markOff(g, allowed) {
+  const all = g.modes ?? [g.w];
+  const off = all.filter((w) => !allowed(w));
+  if (off.length === 0) return g;
+  return off.length === all.length ? {...g, off: true} : {...g, offModes: off.map((w) => w.key)};
 }
 
 // The picked Dodge's own toggles, in button order, where they apply: each
@@ -152,12 +186,15 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
   const upgrades = resolved?.teamOps ? resolved.unit.upgrades : null;
   const vanilla = resolved ? vanillaOf(army, resolved.factionId) : null;
   // No LoF on the reactive: the buttons for what it can't declare are off.
-  const only = /** @type {string[] | null} */ (noLofChoices(resolved, other?.weapon, side === 'B', inZoc));
+  // Suppressive Fire: those for what would cancel the State.
+  const only = limits(resolved, other, side === 'B', inZoc);
+  /** @param {Choice} w */
+  const allowed = (w) => (only.noLof ? /** @type {string[]} */ (only.noLof).includes(w.kind) : !only.suppressiveFire || only.suppressiveFire.includes(w.key));
   return {
     sel, resolved, weapons, ccWeapons, programs, pseudo,
     // CC weapons and Hacking Programs are weapons like any other, after the BS ones.
     groups: weaponGroups([...weapons, ...ccWeapons, ...programs, ...pseudo], ROLE[side])
-      .map((g) => (only && !only.includes(g.w.kind) ? {...g, off: true} : g)),
+      .map((g) => markOff(g, allowed)),
     cc,
     // A side CC attacking may count allies in contact, as many as fit around
     // the other side's base.
@@ -176,11 +213,13 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     // shot or program gains from it, or this side Resets (-3 to it). No LoF:
     // in ARO against a shot or template, or on a Dodge it changes.
     // Fireteam, only while the pick gets a bonus from it, or its Sixth Sense
-    // would lift No LoF.
-    fireteamChip: fireteamHelps(resolved) || (side === 'B' && fireteamLiftsNoLof(resolved, other?.weapon, inZoc)),
+    // would lift No LoF. Not in Suppressive Fire: it is out of its Fireteam.
+    fireteamChip: !only.suppressiveFire && (fireteamHelps(resolved) || (side === 'B' && fireteamLiftsNoLof(resolved, other?.weapon, inZoc))),
     targetedChip: targetedHelps(other) || targetedResetHelps(resolved),
     hackedChip: hackedHelps(resolved),
     noLofChip: noLofHelps(resolved, other?.weapon, side === 'B', inZoc),
+    // Suppressive Fire: on the reactive with a weapon that has the Trait.
+    suppressiveFireChip: suppressiveFireHelps(resolved, other?.weapon, side === 'B'),
     dodgeToggles: dodgeToggles(resolved),
     // Surprise Attack's MOD, offered only on the active side.
     surprise: surpriseAttackOffered(resolved, side === 'A'),
@@ -230,7 +269,7 @@ export function matchupCore(army, matchup) {
   // side's pick.
   const zoc = {A: attackerInZoc('A', matchup.rangeCm, rangeCmB(matchup)), B: attackerInZoc('B', matchup.rangeCm, rangeCmB(matchup))};
   const a = resolveSide(army, matchup.A, 'A');
-  const b = noLofSide(resolveSide(army, matchup.B, 'B'), a.resolved, zoc.B);
+  const b = reactiveSide(resolveSide(army, matchup.B, 'B'), a.resolved, zoc.B);
   const A = sideView(army, 'A', a, b.resolved, zoc.A);
   const B = sideView(army, 'B', b, a.resolved, zoc.B);
   if (!army) {

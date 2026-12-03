@@ -266,6 +266,7 @@
  * @property {WeaponMods} mods
  * @property {Message} label "Combi Rifle · B3 · PS13 · N" once rendered (army/weapons.js weaponLabel); read by tests
  * @property {true} [zoc] reaches the Zone of Control instead of range bands
+ * @property {true} [sf] fired in SF Mode: the row's Burst and Range are Suppressive Fire's (rules/suppressiveFire.js)
  * @property {true} [throwsClose] a Smoke grenade, thrown within 8": picking it moves its side's range there (rules/smoke.js)
  * @property {undefined} [zeroPain]
  */
@@ -310,6 +311,7 @@
  * @property {number} hackedReset the Hacked chip's MOD to a Reset (0 for none)
  * @property {boolean} immA the Immobilized-A chip
  * @property {boolean} noLof the No LoF chip: the attacker is outside its LoF
+ * @property {boolean} [suppressiveFire] the Suppressive Fire chip: in the State (read on the reactive side)
  * @property {boolean} bangbomb the Bangbomb toggle on its Dodge
  * @property {number} firewall its Firewall against a Comms Attack: -3, -6 or 0
  * @property {boolean} canSapper has Sapper, so may sit in a Foxhole
@@ -849,7 +851,9 @@
  * @property {Choice} w the first (or only) mode
  * @property {WeaponEntry[]} [modes] a weapon with several fire modes, in the role's order
  * @property {Map<string, Message>} [labels] the mode labels (rules/weaponModes.js modeLabels), by key
- * @property {true} [off] can't be picked: No LoF leaves the reactive only No ARO or a Dodge (rules/noLof.js)
+ * @property {true} [off] can't be picked: No LoF leaves the reactive only No ARO or a Dodge (rules/noLof.js),
+ *   Suppressive Fire only its weapons with the Trait (rules/suppressiveFire.js)
+ * @property {string[]} [offModes] the fire modes that can't be picked, by key, when only some can't (a MULTI weapon's Anti-materiel Mode in Suppressive Fire)
  */
 
 /**
@@ -880,6 +884,7 @@
  * @property {boolean} targetedChip the other side's shot or program gains from Targeted, or this side Resets
  * @property {boolean} hackedChip the pick is a Reset
  * @property {boolean} noLofChip No LoF can change the side's roll (rules/noLof.js noLofHelps)
+ * @property {boolean} suppressiveFireChip Suppressive Fire can change the side's roll (rules/suppressiveFire.js suppressiveFireHelps)
  * @property {DodgeToggle[]} dodgeToggles the picked Dodge's toggles (Bangbomb for one who has it, IMM-A), in button order
  * @property {number} surprise Surprise Attack's MOD (active side), 0 without
  * @property {{mod: number} | null} berserk Berserk's MOD (active side, a CC weapon picked)

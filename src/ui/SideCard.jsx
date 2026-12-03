@@ -61,7 +61,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
   const t = useT();
   const color = ROLE[side];
   // A side card is drawn for a picked trooper (MatchupScreen).
-  const {sel, resolved, groups, cc, ccAllies, ccAlliesMax, noCover, coverOn, hacked, firewallRequired, fireteamChip, targetedChip, hackedChip, noLofChip, dodgeToggles, surprise,
+  const {sel, resolved, groups, cc, ccAllies, ccAlliesMax, noCover, coverOn, hacked, firewallRequired, fireteamChip, targetedChip, hackedChip, noLofChip, suppressiveFireChip, dodgeToggles, surprise,
     berserk, supportware, teamOps, faction, crest, short, loadout} = /** @type {import('../types.js').SideView & {resolved: import('../types.js').ResolvedSide}} */ (view[side]);
   const unit = resolved?.unit;
   const option = resolved?.option;
@@ -96,10 +96,15 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
           )}
           {/* States that matter to this pick: Targeted against a shot or
               program or on a Reset, Hacked (-3 to -12) on a Reset, No LoF
-              (the attacker outside its LoF). Bangbomb and IMM-A are on the
-              Dodge button itself (dodgeToggles). */}
+              (the attacker outside its LoF), Suppressive Fire (the reactive
+              with a weapon for it). Bangbomb and IMM-A are on the Dodge
+              button itself (dodgeToggles). */}
           {targetedChip && <ToggleChip on={sel.targeted} label={t('chip.targeted')} color={color} onToggle={() => patch(side, {targeted: !sel.targeted})} />}
           {noLofChip && <ToggleChip on={sel.noLof} label={t('chip.noLof')} color={color} onToggle={() => patch(side, {noLof: !sel.noLof})} />}
+          {suppressiveFireChip && (
+            <ToggleChip on={sel.suppressiveFire} label={t('chip.suppressiveFire')} color={color}
+              onToggle={() => patch(side, {suppressiveFire: !sel.suppressiveFire})} />
+          )}
           {hackedChip && (
             <PickChip side={side} chip="hackedReset" label={t('chip.hacked')} options={HACKED_RESET_MODS.map(String)}
               value={HACKED_RESET_MODS.includes(sel.hackedReset) ? HACKED_RESET_MODS.indexOf(sel.hackedReset) : null} color={color}

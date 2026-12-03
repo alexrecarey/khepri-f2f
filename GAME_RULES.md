@@ -52,6 +52,15 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - Shown on the reactive card while the active side shoots or uses a template (not a Comms or CC Attack); on the active card only on a Dodge it changes (a template, or a Silent weapon inside the ZoC). Not for a trooper with the Sixth Sense skill: its LoF is 360°.
   - A Fireteam of 5 gives Sixth Sense too, but both chips stay (Alex, 2026-11-23): with the team at 5 the No LoF chip limits nothing (any ARO, from any distance) and its −3 and Silent are struck by Sixth Sense's Dodge. While No LoF leaves only No ARO, the Fireteam chip still shows for a trooper that can join a team of 5.
   - MODs: they count toward the ±12 cap. A Deployable's −3 (Mines) isn't modelled.
+- Suppressive Fire (a side chip; Brandon, 2026-12-02; wiki, Suppressive Fire State). Code: `src/rules/suppressiveFire.js`.
+  - On the reactive card only (declaring an Order cancels the State), for a trooper with a weapon that has the Suppressive Fire Trait. Not against a CC Attack (Engaged cancels it).
+  - With the chip on, only BS Attacks with a Suppressive Fire weapon can be picked: any other ARO cancels the State, so every other button is off (a MULTI weapon's Anti-materiel Mode too) and another pick reads as its best Suppressive Fire weapon. Derived, like a default weapon: the chip off gives the pick back.
+  - The weapon fires in SF Mode: B 3, kept in full in ARO, and Range 0 to 16", −3 to 24", out of range beyond. PS, Ammunition and Traits are the weapon's. No Burst bonus on top (the loadout's +1B, BS Attack (+1B)): they are never added in the Reactive Turn (Brandon, 2026-12-02).
+  - The active trooper takes −3 on its Face to Face Roll (an attack, a Hacking Program or a Dodge) while it is within 24" (its own distance, when the range is split). A MOD: it counts toward the ±12 cap, and a Sixth Sense Dodge ignores it.
+  - Entering the State drops the trooper out of its Fireteam (Brandon, 2026-12-02): with the chip on the Fireteam chip is hidden and it rolls as if in none (no +1 SD, +1 BS or Sixth Sense). The chip off gives the team back.
+  - No LoF wins: with both chips on the trooper can't shoot, so No LoF's choices stand and nothing of Suppressive Fire applies but the Fireteam it left (a team of 5 doesn't lift No LoF).
+  - Enhanced Reaction (B 2 in ARO) is not offered: the SF Mode's B 3 is already kept.
+  - Not modelled: a failed Guts Roll, Loss of Lieutenant and the States that cancel it.
 - BS Attack (−X): the opponent takes −X whatever it does, while the attack is rolled. Warhorse ignores it.
 - Surprise Attack (−X): the opponent takes −X on its Face to Face Roll in ARO. A player's choice (chip), active side only.
   - Combat Instinct ignores it (N5; in N4 this was part of Sixth Sense).

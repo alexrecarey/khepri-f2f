@@ -73,12 +73,13 @@ function approximationWarnings(s, side, target) {
  * @param {Trooper | null} x
  * @param {Side} s
  * @param {import('../types.js').Visibility} vis
+ * @param {number} rangeCm the distance the active side attacks from
  * @returns {{lines: Line[], notes: Message[]}}
  */
-function opposingLines(y, x, s, vis) {
+function opposingLines(y, x, s, vis, rangeCm) {
   const o = other(s);
   if (vis[o].blocked) return {lines: [], notes: []};
-  const lines = opposingMods(y, x, o === 'A').map((m) => line(m.value, m.label, o, m.ignoredBy));
+  const lines = opposingMods(y, x, o === 'A', rangeCm).map((m) => line(m.value, m.label, o, m.ignoredBy));
   return {lines, notes: compact(lines.map((l) => l.struck && note(s, 'note.ignoresMod', {by: l.struck, mod: l.label})))};
 }
 
@@ -176,7 +177,7 @@ export function deriveInputs({active, reactive, rangeCm, rangeCmB, zones}) {
   // Smoke / White Noise between them. A side with no line of fire doesn't
   // attack, so its skills put no MODs on the other side's roll.
   const vis = visibility(a, b, zones);
-  const opposing = {A: opposingLines(b, a, 'A', vis), B: opposingLines(a, b, 'B', vis)};
+  const opposing = {A: opposingLines(b, a, 'A', vis, rangeCm), B: opposingLines(a, b, 'B', vis, rangeCm)};
   /** @type {Ctx} */
   const ctx = {vis, rangeCm, rangeCmB, opposing: {A: opposing.A.lines, B: opposing.B.lines}};
   const sides = {A: a ? sideInputs(a, b, 'A', ctx) : null, B: b ? sideInputs(b, a, 'B', ctx) : null};
