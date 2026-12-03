@@ -29,8 +29,9 @@
  * @typedef {{teams?: FireteamTeam[], spec?: Record<string, number>, desc?: string | null}} FireteamChart
  */
 
+// Each team type's size (a Core's cap may be lower: coreCap).
 /** @type {Record<string, number>} */
-const SIZE = {DUO: 2, HARIS: 3, CORE: 5};
+export const TEAM_SIZE = {DUO: 2, HARIS: 3, CORE: 5};
 
 /** @param {string | null | undefined} comment */
 const countsAs = (comment) => {
@@ -54,7 +55,7 @@ const covers = (label, name) => name === label || name.startsWith(`${label} `);
 /** @param {FireteamChart} chart */
 function coreCap(chart) {
   const m = /Core have a maximum of (\d+)/i.exec(chart.desc ?? '');
-  return m ? Number(m[1]) : SIZE.CORE;
+  return m ? Number(m[1]) : TEAM_SIZE.CORE;
 }
 
 /**
@@ -62,7 +63,7 @@ function coreCap(chart) {
  * @param {FireteamChart} chart
  */
 function teamSize(type, chart) {
-  return type === 'CORE' ? coreCap(chart) : SIZE[type];
+  return type === 'CORE' ? coreCap(chart) : TEAM_SIZE[type];
 }
 
 // Whether `m` stands in for `group`: "n:<name>", an entry's own name, or
