@@ -56,7 +56,7 @@ export function HeaderButtons() {
 export function SettingsDialog({factions, results}) {
   const t = useT();
   const choice = useAppState((s) => headlineChoice(s.prefs));
-  const s = useMemo(() => summarize(results.result, results.targets), [results.result, results.targets]);
+  const s = useMemo(() => summarize(results.result, results.targets, results.params), [results.result, results.targets, results.params]);
   return (
     <DeskDialog title={t('settings.title')} size="settings">
       <div className="ds-body">
