@@ -19,7 +19,7 @@ import {attackerInZoc, fireteamChipHelps, fireteamNamed, noLofChoices, noLofHelp
 import {RANGE_BANDS, rangeModFor} from '../rules/ranges.js';
 import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
-import {supportwareChips} from '../rules/supportware.js';
+import {supportwareChips, supportwareInUse} from '../rules/supportware.js';
 import {resolveSelection, withWeapon} from '../rules/trooper.js';
 import {modeLabels, orderModes} from '../rules/weaponModes.js';
 import {woundStates} from '../rules/woundStates.js';
@@ -193,6 +193,7 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     // while it can change the pick: Assisted Fire for a BS Attack, Enhanced
     // Reaction for one in ARO.
     supportware: supportwareChips(resolved, side),
+    supportwareOn: supportwareInUse(resolved, side),
     // Team-Ops: the chart and TacBall options, by label (the Army's, in
     // inches: renderMatchup puts them in the language's unit), for their chips.
     // teamOps: the unit has upgrades (rules/trooper.js). A unit means a
