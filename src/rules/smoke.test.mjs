@@ -13,7 +13,7 @@ import {defaultWeapon} from './defaultWeapon.js';
 import {fireteamHelps, targetedHelps} from './modifiers.js';
 import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {winState} from './smoke.js';
-import {W, combi, immune, jammer, mimetic, msv, flamer, hacker, minus3} from './testMatchups.mjs';
+import {W, albedo, combi, immune, jammer, mimetic, msv, flamer, hacker, minus3} from './testMatchups.mjs';
 import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
 import {woundStates} from './woundStates.js';
 
@@ -184,4 +184,44 @@ test('an evasion rolled on its own shows its success as a State that takes nobod
     [{state: 'Dodged', onWin: true}, {state: 'Reset', onWin: true}, none, none]);
   const [step] = woundStates(profile(), null, winState(reset, true));
   assert.deepEqual([render(tEn, step.label), step.outOfFight, step.onWin], ['Reset passed', false, true]);
+});
+
+test('a Reset or a Dodge against Smoke, either side: rolled on its own, with its own figures and no opposing MODs', () => {
+  // Targeted (-3) and Hacked (-3) on the Reset: WIP 13 - 6.
+  const resetter = {...side(hacker(), combi, 'reset'), targeted: true, hackedReset: -3};
+  const reactive = at8(thrower(), resetter);
+  assert.equal(reactive.ok, true);
+  assert.deepEqual([reactive.inputs.successValueA, reactive.inputs.burstA, reactive.inputs.ammoA],
+    [14, 1, 'SMOKE']);
+  assert.deepEqual([reactive.inputs.successValueB, reactive.inputs.burstB, reactive.inputs.bonusBurstB, reactive.inputs.ammoB, reactive.inputs.unopposed],
+    [7, 1, 0, 'DODGE', true]);
+  const l = /** @type {LedgerSide} */ (reactive.ledger.B);
+  assert.equal(l.kind, 'reset');
+  assert.deepEqual((/** @type {import('../types.js').Section} */ (l.sv)).lines.map((x) => [x.label, x.value, x.struck ?? null]),
+    [['WIP', 13, null], ['Targeted', -3, null], ['Hacked', -3, null]]);
+  // The active side Resets against a reactive throw: the same.
+  const active = at8(resetter, thrower());
+  assert.deepEqual([active.inputs.successValueA, active.inputs.burstA, active.inputs.ammoA, active.inputs.successValueB, active.inputs.unopposed],
+    [7, 1, 'DODGE', 14, true]);
+  assert.equal(/** @type {LedgerSide} */ (active.ledger.A).kind, 'reset');
+  // A Dodge: PH 12 and nothing from the throw.
+  const dodge = at8(thrower(), side(profile(), combi, 'dodge'));
+  assert.deepEqual([dodge.inputs.successValueB, dodge.inputs.burstB, dodge.inputs.successValueA], [12, 1, 14]);
+});
+
+test('a Smoke throw takes none of the target\'s MODs: Mimetism, Albedo and cover struck Targetless, at full value', () => {
+  // Mimetism (-6), Albedo (-6) and cover; the thrower's MSV2 changes nothing.
+  const target = side(mimetic(-6, {equip: [albedo('-6')]}), combi, '1:', true);
+  for (const thrown of [thrower(), thrower({equip: [msv(2)]})]) {
+    const r = at8(target, thrown);
+    const sv = /** @type {import('../types.js').Section} */ ((/** @type {LedgerSide} */ (r.ledger.B)).sv);
+    assert.deepEqual(sv.lines.filter((x) => x.struck).map((x) => [x.label, x.value, x.struck]),
+      [['Mimetism (-6)', -6, 'Targetless'], ['Albedo', -6, 'Targetless'], ['cover', -3, 'Targetless']]);
+    assert.equal(r.inputs.successValueB, 14);
+  }
+  // In a Foxhole: Mimetism named with it, struck the same.
+  const foxholed = side(profile({skills: [{id: 28, name: 'Mimetism', extra: ['-3'], foxhole: true}]}), combi, '1:', true);
+  const fox = /** @type {import('../types.js').Section} */ ((/** @type {LedgerSide} */ (at8(foxholed, thrower()).ledger.B)).sv);
+  assert.deepEqual(fox.lines.filter((x) => x.struck).map((x) => [x.label, x.struck]),
+    [['Mimetism (-3), Foxhole', 'Targetless'], ['cover', 'Targetless']]);
 });
