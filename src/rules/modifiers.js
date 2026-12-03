@@ -460,6 +460,19 @@ export const keepsAroBurst = (x) => x.weapon?.kind !== 'program'
 export const neurocineticsAroBurst = (traits) =>
   extraNumbers(skillExtras(traits, SKILL.NEUROCINETICS), /^\+(\d+)B$/).reduce((n, b) => n + b, 0);
 
+// A shot's Burst before the ARO rule (one die, or Enhanced Reaction's two):
+// the weapon's B, its +B (attackBonuses) and, in ARO, Neurocinetics' +B (a
+// program keeps its own Burst). attack.js burstLines shows each as a line;
+// supportware.js reads their total.
+/**
+ * @param {ResolvedSide & {weapon: import('../types.js').WeaponEntry}} x
+ * @param {import('../types.js').Side} side
+ */
+export function shotBurst(x, side) {
+  const neuro = side === 'B' && x.weapon.kind !== 'program' ? neurocineticsAroBurst(x.traits) : 0;
+  return {weapon: x.weapon.row.burst ?? 1, bonus: attackBonuses(x).burst, neuro};
+}
+
 // Burst, SD and BS bonuses on a BS Attack, summed over the weapon's loadout
 // extras, the profile's BS Attack (+1SD / +1B) skill and the Fireteam
 // (ftSd: the Fireteam's part of sd, which the ledger shows on its own).

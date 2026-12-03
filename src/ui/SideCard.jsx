@@ -62,7 +62,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
   const color = ROLE[side];
   // A side card is drawn for a picked trooper (MatchupScreen).
   const {sel, resolved, groups, cc, ccAllies, ccAlliesMax, noCover, coverOn, hacked, firewallRequired, fireteamChip, targetedChip, hackedChip, noLofChip, dodgeToggles, surprise,
-    berserk, supportware, teamOps, faction, crest, short, loadout} = /** @type {import('../types.js').SideView & {resolved: import('../types.js').ResolvedSide}} */ (view[side]);
+    berserk, supportware, supportwareOn, teamOps, faction, crest, short, loadout} = /** @type {import('../types.js').SideView & {resolved: import('../types.js').ResolvedSide}} */ (view[side]);
   const unit = resolved?.unit;
   const option = resolved?.option;
 
@@ -133,7 +133,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
           {/* Supportware on a REM: one chip, tapped it lists the programs
               that change the pick and × for none (one at a time). */}
           <PickChip side={side} chip="supportware" label={t('chip.supportware')} options={supportware.map((id) => t(`supportware.${id}`))}
-            value={sel.supportware && supportware.includes(sel.supportware) ? supportware.indexOf(sel.supportware) : null} color={color}
+            value={supportwareOn ? supportware.indexOf(supportwareOn) : null} color={color}
             onPick={(i) => patch(side, {supportware: i == null ? null : supportware[i]})} />
           {surprise !== 0 && (
             <ToggleChip on={sel.surpriseAttack} label={t('roll.surpriseAttack')} onLabel={t('chip.surpriseAttackMod', {mod: surprise})} color={color}

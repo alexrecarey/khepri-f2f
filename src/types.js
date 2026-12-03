@@ -887,6 +887,7 @@
  * @property {number} surprise Surprise Attack's MOD (active side), 0 without
  * @property {{mod: number} | null} berserk Berserk's MOD (active side, a CC weapon picked)
  * @property {import('./rules/supportware.js').Supportware[]} supportware the Supportware chips that can change the pick (rules/supportware.js)
+ * @property {import('./rules/supportware.js').Supportware | null} supportwareOn the chosen one while its chip shows (rules/supportware.js supportwareInUse)
  * @property {{chart: string[], ball: string[]} | null} teamOps the Team-Ops options by label (the Army's, in inches until rendered)
  * @property {string | null} faction the vanilla faction's name
  * @property {number | null} vanilla the vanilla faction id (its crest stands in for a missing unit crest)

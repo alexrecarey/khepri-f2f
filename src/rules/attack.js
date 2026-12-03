@@ -8,7 +8,7 @@ import {SKILL} from '../army/ids.js';
 import {hasSkill, msvName} from '../army/traits.js';
 import {attackAttribute, isCommsAttack, needsLof} from '../army/weapons.js';
 import {
-  COVER_BS_MOD, LIMITS, albedoMod, albedoValue, attackBonuses, attackStat, benefitsFromCover, coverBsMod, firewallOf, hasNanoscreen, keepsAroBurst, mimetismMod, mimetismValue, neurocineticsAroBurst, programSvMods, targetedMod,
+  COVER_BS_MOD, LIMITS, albedoMod, albedoValue, attackBonuses, attackStat, benefitsFromCover, coverBsMod, firewallOf, hasNanoscreen, keepsAroBurst, mimetismMod, mimetismValue, programSvMods, shotBurst, targetedMod,
 } from './modifiers.js';
 import {clamp} from '../lib/clamp.js';
 import {other} from '../lib/side.js';
@@ -163,12 +163,11 @@ function burstLines(x, s) {
   if (s === 'A' && neuro && hasSkill(x.traits, SKILL.NEUROCINETICS)) {
     return {lines: [line(1, msg('skill.neurocinetics'), s)], notes: [note(s, 'note.neurocinetics')]};
   }
-  const bonus = attackBonuses(x).burst;
-  const aro = s === 'B' && neuro ? neurocineticsAroBurst(x.traits) : 0;
+  const b = shotBurst(x, s);
   const base = compact([
-    line(row.burst ?? 1, x.weapon.name ?? row.name, null),
-    bonus && line(bonus, msg('ledger.loadoutOrBsAttack'), s),
-    aro && line(aro, msg('skill.neurocinetics'), s),
+    line(b.weapon, x.weapon.name ?? row.name, null),
+    b.bonus && line(b.bonus, msg('ledger.loadoutOrBsAttack'), s),
+    b.neuro && line(b.neuro, msg('skill.neurocinetics'), s),
   ]);
   // In ARO a trooper rolls one die, whatever its burst (Total Reaction aside).
   // Enhanced Reaction makes it two, whatever the weapon's Burst (a B1 weapon
