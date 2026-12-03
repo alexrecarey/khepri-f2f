@@ -32,6 +32,20 @@ export function crestForRow(army, row) {
   return crestOf(unit, profile);
 }
 
+// The crest for a listed unit with no loadout in hand (a browse list): its
+// own, or for a Team-Ops trooper (one profile group) its first profile's.
+/**
+ * @param {import('../types.js').Army | null | undefined} army
+ * @param {number} unitId
+ * @param {number | null} groupId
+ * @returns {string | null}
+ */
+export function crestForUnit(army, unitId, groupId) {
+  const unit = unitById(army, unitId);
+  const groups = unit ? Object.values(unit.byFaction)[0]?.groups ?? [] : [];
+  return crestOf(unit, groupId == null ? null : groups.find((g) => g.id === groupId)?.profiles[0]);
+}
+
 // Every slug the data names.
 /** @param {import('../types.js').Army} army */
 export function crestSlugs(army) {
