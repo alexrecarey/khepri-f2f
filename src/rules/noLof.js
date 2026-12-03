@@ -150,14 +150,15 @@ const teamAllowsPick = (x, incoming, inZoc) => {
 // Do the saved roll and the share card name x's Fireteam? Only when the team
 // does something for a pick that is rolled: a Fireteam bonus (fireteamHelps),
 // or, for the reactive, the team of 5 is what allows the pick under No LoF.
-// A No ARO never names it, though the chip may show (fireteamChipHelps).
+// A No ARO never names it, though the chip may show (fireteamChipHelps): it
+// gets no bonus, and No LoF always leaves it, so the team never allows it.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {Choice | null | undefined} incoming
  * @param {boolean} reactive
  * @param {boolean} inZoc
  */
-export const fireteamNamed = (x, incoming, reactive, inZoc) => (x?.ftSize ?? 1) > 1 && x?.weapon?.kind !== 'none'
+export const fireteamNamed = (x, incoming, reactive, inZoc) => (x?.ftSize ?? 1) > 1
   && (fireteamHelps(x) || (reactive && teamAllowsPick(x, incoming, inZoc)));
 
 // Does No LoF leave x (the reactive) nothing but No ARO?
