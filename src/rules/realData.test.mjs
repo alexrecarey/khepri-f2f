@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {effectiveTraits} from '../army/traits.js';
 import {bsWeapons, isBsAttackWeapon} from '../army/weapons.js';
 import {defaultWeapon} from './defaultWeapon.js';
+import {COVER_SAVE_MOD, LIMITS} from './modifiers.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {resolveSelection} from './trooper.js';
@@ -131,6 +132,39 @@ test('Moonraker: the Adhesive Launcher Rifle is one of its BS weapons', () => {
   for (const f of moonraker.inFactions) {
     for (const o of moonraker.byFaction[f].groups[0].options) {
       assert.ok(bsWeapons(o, army.weapons).some((w) => w.name === 'Adhesive Launcher Rifle'), `${f} ${o.id}`);
+    }
+  }
+});
+
+test('Light Riotstopper (PARA, Direct Template) against PH 14 and PH 17, in and out of cover: the ledger and the engine agree', () => {
+  const [id, rows] = /** @type {[string, WeaponRow[]]} */ (Object.entries(army.weapons).find(([, r]) => r[0].name === 'Light Riotstopper'));
+  const row = rows[0];
+  const mod = /** @type {number} */ (row.save?.mod);
+  const opt = option([{id: Number(id), name: row.name}]);
+  const active = /** @type {Trooper} */ ({profile: profile(), option: opt, traits: effectiveTraits(profile(), opt), weapon: bsWeapons(opt, army.weapons)[0]});
+  for (const ph of [14, 17]) {
+    for (const inCover of [false, true]) {
+      // derive checks the ledger's save total against the engine input.
+      const r = derive({active, reactive: {...shooter({ph}), inCover}, rangeCm: 10});
+      assert.equal(r.ok, true, r.errors.join('; '));
+      // A template ignores cover on saves: PH + the weapon's MOD either way.
+      assert.equal(r.inputs.armB, ph + mod, `PH ${ph}, cover ${inCover}`);
+    }
+  }
+});
+
+// A later Army update that outgrows LIMITS.arm fails here, not on screen.
+test('army.json: every profile\'s largest ARM input (ARM, or PH against a PH save, plus cover) is within LIMITS.arm', () => {
+  // The least a PH save takes off (every one today is PARA's -6).
+  const phMod = Math.max(...Object.values(army.weapons).flat().filter((r) => r.save?.attr === 'PH').map((r) => r.save?.mod ?? 0));
+  for (const u of army.units) {
+    for (const f of Object.values(u.byFaction)) {
+      for (const g of f.groups) {
+        for (const p of g.profiles) {
+          const most = Math.max(p.arm, p.ph + phMod) + COVER_SAVE_MOD;
+          assert.ok(most <= LIMITS.arm[1], `${u.isc} ${p.name}: ${most} > ${LIMITS.arm[1]}`);
+        }
+      }
     }
   }
 });

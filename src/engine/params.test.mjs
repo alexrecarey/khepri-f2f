@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {AMMO_KEYS, DEFAULT_PARAMS, PARAM_KEYS, ParamsSchema, fullParams, paramsKey, parseParams} from './params.js';
+import {AMMO_KEYS, DEFAULT_PARAMS, LIMITS, PARAM_KEYS, ParamsSchema, fullParams, paramsKey, parseParams} from './params.js';
 import {parseOr} from '../lib/parse.js';
 import {AMMO as AMMO_RULES, ENGINE_KEYS} from './calculate.js';
 
@@ -67,7 +67,7 @@ test('ParamsSchema (a saved setup): ints within their limits, else the default; 
   const read = (/** @type {unknown} */ setup) => parseOr(ParamsSchema, setup, null);
   assert.deepEqual(read({}), DEFAULT_PARAMS);
   assert.deepEqual(read({burstA: 4, ammoB: 'DA', contA: true, junk: 1}), {...DEFAULT_PARAMS, burstA: 4, ammoB: 'DA', contA: true});
-  const p = read({burstA: 1.5, armB: 14, successValueA: '13', ammoA: 'plasma', contA: 'true', shockB: 1});
+  const p = read({burstA: 1.5, armB: LIMITS.arm[1] + 1, successValueA: '13', ammoA: 'plasma', contA: 'true', shockB: 1});
   assert.ok(p);
   assert.equal(p.burstA, DEFAULT_PARAMS.burstA);
   assert.equal(p.armB, DEFAULT_PARAMS.armB);
