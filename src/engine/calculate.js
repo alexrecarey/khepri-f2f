@@ -93,7 +93,7 @@ const attacks = (p, s) => p[`template${s}`] || (p[`burst${s}`] > 0 && p[`ammo${s
  * @param {Params} p
  * @param {import('../types.js').Side} s
  */
-export const acts = (p, s) => p[`template${s}`] || p[`burst${s}`] > 0;
+const acts = (p, s) => p[`template${s}`] || p[`burst${s}`] > 0;
 
 // Nothing is opposed, each side's roll is its own (a Normal Roll, or the
 // template's automatic hits): a Direct Template against an attack, or two
