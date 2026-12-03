@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {effectiveTraits} from '../army/traits.js';
 import {bsWeapons, stateCaused} from '../army/weapons.js';
 import {buildLedger} from './ledger.js';
+import {COVER_SAVE_MOD} from './modifiers.js';
 import {deriveInputs as deriveRaw} from './matchup.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
@@ -252,6 +253,15 @@ test('BS Attack (SR-1) with PARA: PS 0 can\'t go lower, so the PH-6 roll takes t
   // PH 5: PH-6 is already 0; the save stays 0 (derive checks the ledger agrees).
   const low = shoot([bsAttack('SR-1')], adhesive, '22:', profile({ph: 5}));
   assert.deepEqual([low.inputs.damageA, low.inputs.armB], [0, 0]);
+});
+
+test('PARA against PH 17 in cover: the ledger and the engine both save on 14 (PH 17 -6, cover +3)', () => {
+  const adhesive = [{id: 22, name: 'Adhesive Launcher Rifle'}];
+  const r = derive({active: side(profile(), option(adhesive), '22:'), reactive: side(profile({ph: 17}), combi, '1:', true), rangeCm: 40});
+  assert.equal(r.ok, true, r.errors.join('; '));
+  assert.equal(/** @type {LedgerSide} */ (r.ledger.A).save?.total, 17 - 6 + COVER_SAVE_MOD);
+  assert.equal(r.inputs.damageA, 0);
+  assert.equal(r.inputs.armB, 17 - 6 + COVER_SAVE_MOD);
 });
 
 test('BS Attack (Continuous Damage) gives every BS Attack the Trait', () => {
