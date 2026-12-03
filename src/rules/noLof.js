@@ -133,6 +133,33 @@ export const fireteamLiftsNoLof = (x, incoming, inZoc) => Boolean(x) && (x?.ftMa
  */
 export const fireteamChipHelps = (x, incoming, reactive, inZoc) => fireteamHelps(x) || (reactive && fireteamLiftsNoLof(x, incoming, inZoc));
 
+// Is the team of 5 (its Sixth Sense) what lets x, the reactive, make its pick
+// under No LoF? True when No LoF alone would not allow the pick (a CC
+// Attack, a Direct Template, a Hacking Program from beyond reach...).
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} inZoc
+ */
+const teamAllowsPick = (x, incoming, inZoc) => {
+  if (!x || (x.ftSize ?? 1) < FIRETEAM_MAX) return false;
+  const alone = noLofChoices({...x, ftSize: 1}, incoming, true, inZoc);
+  return alone !== null && !(/** @type {string[]} */ (alone)).includes(/** @type {string} */ (x.weapon?.kind));
+};
+
+// Do the saved roll and the share card name x's Fireteam? Only when the team
+// does something for a pick that is rolled: a Fireteam bonus (fireteamHelps),
+// or, for the reactive, the team of 5 is what allows the pick under No LoF.
+// A No ARO never names it, though the chip may show (fireteamChipHelps).
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} reactive
+ * @param {boolean} inZoc
+ */
+export const fireteamNamed = (x, incoming, reactive, inZoc) => (x?.ftSize ?? 1) > 1 && x?.weapon?.kind !== 'none'
+  && (fireteamHelps(x) || (reactive && teamAllowsPick(x, incoming, inZoc)));
+
 // Does No LoF leave x (the reactive) nothing but No ARO?
 /**
  * @param {ResolvedSide | null | undefined} x

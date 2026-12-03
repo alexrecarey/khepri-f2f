@@ -9,6 +9,8 @@ import {COVER_SAVE_MOD, LIMITS} from './modifiers.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {resolveSelection} from './trooper.js';
+import {deriveInputs} from './matchup.js';
+import {buildLedger} from './ledger.js';
 import {label, byIsc, at, shooter} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').WeaponRow} WeaponRow */
@@ -16,6 +18,7 @@ import {label, byIsc, at, shooter} from './testMatchups.mjs';
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
 /** @typedef {import('../types.js').OptionRow} OptionRow */
 /** @typedef {import('../types.js').Trooper} Trooper */
+/** @typedef {import('../types.js').LedgerSide} LedgerSide */
 
 test('Hatamoto: only BS weapons listed', () => {
   const hatamoto = byIsc('Hatamoto Imperial Guard');
@@ -154,17 +157,51 @@ test('Light Riotstopper (PARA, Direct Template) against PH 14 and PH 17, in and 
 });
 
 // A later Army update that outgrows LIMITS.arm fails here, not on screen.
-test('army.json: every profile\'s largest ARM input (ARM, or PH against a PH save, plus cover) is within LIMITS.arm', () => {
-  // The least a PH save takes off (every one today is PARA's -6).
+// Every trooper as the app resolves it (loadout stat overrides, each Team-Ops
+// chart and TacBall pick), in cover and Dodging where it can (Dodge's extra
+// ARM), against a BS weapon that saves on ARM and the PH save with the
+// smallest MOD (PARA). Troopers alike in stats and traits are derived once.
+test('army.json: every resolved trooper\'s largest ARM input is within LIMITS.arm', () => {
+  /** @param {(r: WeaponRow) => boolean} ok */
+  const weaponWhere = (ok) => {
+    const [id, rows] = /** @type {[string, WeaponRow[]]} */ (Object.entries(army.weapons).find(([, r]) => ok(r[0]) && isBsAttackWeapon(r[0])));
+    const opt = option([{id: Number(id), name: rows[0].name}]);
+    return /** @type {Trooper} */ ({profile: profile(), option: opt, traits: effectiveTraits(profile(), opt), weapon: bsWeapons(opt, army.weapons)[0]});
+  };
   const phMod = Math.max(...Object.values(army.weapons).flat().filter((r) => r.save?.attr === 'PH').map((r) => r.save?.mod ?? 0));
+  const shooters = [weaponWhere((r) => r.save?.attr === 'PH' && r.save.mod === phMod), weaponWhere((r) => r.name === 'Combi Rifle')];
+  const seen = new Set();
+  let most = 0;
   for (const u of army.units) {
-    for (const f of Object.values(u.byFaction)) {
-      for (const g of f.groups) {
+    const picks = (/** @type {unknown[] | undefined} */ list) => [null, ...(list ?? []).map((_, i) => i)];
+    for (const [f, byF] of Object.entries(u.byFaction)) {
+      for (const g of byF.groups) {
         for (const p of g.profiles) {
-          const most = Math.max(p.arm, p.ph + phMod) + COVER_SAVE_MOD;
-          assert.ok(most <= LIMITS.arm[1], `${u.isc} ${p.name}: ${most} > ${LIMITS.arm[1]}`);
+          for (const o of g.options) {
+            for (const upgrade of picks(u.upgrades?.chart)) {
+              for (const ball of picks(u.upgrades?.ball)) {
+                const sel = {unitId: u.id, factionId: Number(f), groupId: g.id, profileId: p.id, optionId: o.id, weaponKey: 'dodge', inCover: true, upgrade, ball};
+                const reactive = /** @type {Trooper} */ (resolveSelection(army, sel, 'B'));
+                const key = JSON.stringify([reactive.profile, reactive.traits, reactive.weapon?.kind]);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                for (const active of shooters) {
+                  const r = deriveInputs({active, reactive, rangeCm: 40});
+                  if (!r.ok) continue;
+                  // The ledger's save, before the input is clamped: PS + the ARM input.
+                  const save = /** @type {LedgerSide} */ (buildLedger({active, reactive, derived: r}).A).save;
+                  if (!save) continue;
+                  const arm = /** @type {number} */ (save.total) - /** @type {number} */ (r.inputs.damageA);
+                  most = Math.max(most, arm);
+                  assert.ok(arm <= LIMITS.arm[1], `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade}, ball ${ball}) against ${active.weapon?.name}: ${arm} > ${LIMITS.arm[1]}`);
+                }
+              }
+            }
+          }
         }
       }
     }
   }
+  // The guard reaches the cases it is for: PH 17 in cover against PARA saves on 14.
+  assert.equal(most, 17 + phMod + COVER_SAVE_MOD);
 });

@@ -12,7 +12,7 @@
 //   fa / fr            vanilla faction ids, whose crest stands in
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
 import {supportwareInUse} from '../rules/supportware.js';
-import {fireteamHelps, hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
+import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
 import {shortIsc, shortWeaponName} from '../army/names.js';
 import {isPseudo} from '../army/weapons.js';
@@ -20,7 +20,7 @@ import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
-import {classicAmmoKey} from './classicView.js';
+import {classicAmmoKey, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
 import {pseudoName} from '../army/weapons.js';
 import {MatchupSchema, emptyMatchup} from './schema.js';
@@ -60,14 +60,18 @@ const canonical = (x) => (Array.isArray(x) ? x.map(canonical)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canonical(/** @type {Record<string, unknown>} */ (x)[k])])) : x);
 
 // The roll's identity: two rolls with the same setup are the same roll.
-// Whose grenade split the range (matchup.splitBy) is no part of the roll.
+// Whose grenade split the range (matchup.splitBy) is no part of the roll. A
+// Classic roll is keyed as Classic shows it (classicView.js toClassic): one
+// saved with Smoke is the same roll as its Dodge once loaded, while the
+// stored roll itself stays as it was saved.
 /**
  * @param {string} mode
  * @param {import('../types.js').SavedRoll['setup']} setup
  */
 export const setupKey = (mode, setup) => {
   const s = normalizeSetup(mode, setup);
-  return JSON.stringify(canonical([mode, 'splitBy' in s ? {...s, splitBy: null} : s]));
+  const roll = 'splitBy' in s ? {...s, splitBy: null} : toClassic(s);
+  return JSON.stringify(canonical([mode, roll]));
 };
 
 /** @param {import('../types.js').AppState} state */
@@ -118,13 +122,13 @@ const ownChips = (x, t) => [
   x.dodgeToggles.some((d) => d.key === 'bangbomb' && d.on) && t('chip.bangbomb'),
   x.noLofChip && x.resolved.noLof && t('chip.noLof'),
 ];
-// Only while it gives the pick a bonus: the chip also shows on a No ARO
-// that No LoF forces (rules/noLof.js fireteamChipHelps), which gets none.
+// Only while the team does something for the pick (rules/noLof.js
+// fireteamNamed); the chip can show without it (on a No ARO).
 /**
  * @param {FilledSide} x
  * @param {Translator} t
  */
-const fireteam = (x, t) => (fireteamHelps(x.resolved) && x.resolved.ftSize > 1 ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
+const fireteam = (x, t) => (x.fireteamNamed ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
 /**
  * @param {FilledSide} x
  * @param {Side} role

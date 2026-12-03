@@ -150,4 +150,27 @@ export const dodgeWinsByNone = (p, side) => Boolean(p?.[`template${other(side)}`
  * @param {Partial<Params> | null | undefined} p the engine params
  * @returns {Side | null}
  */
-export const templateDodger = (p) => SIDES.find((side) => p?.[`ammo${side}`] === 'DODGE' && dodgeWinsByNone(p, side)) ?? null;
+export const templateDodger = (p) => SIDES.find((side) => dodgesByAmmo(p, side) && dodgeWinsByNone(p, side)) ?? null;
+
+// Side evades by its engine params: a Dodge or a Reset rolls DODGE
+// ammunition (dodgeInputs, resetInputs), and so does Classic's Dodge button.
+/**
+ * @param {Partial<Params> | null | undefined} p the engine params
+ * @param {Side} side
+ */
+export const dodgesByAmmo = (p, side) => p?.[`ammo${side}`] === 'DODGE';
+
+// What side's roll is, as the not-opposed results title it: a Dodge, a
+// Reset, or null (an attack). The Matchup's ledger says which; Classic has
+// none, so a side with DODGE ammunition is a Dodge there.
+/**
+ * @param {Partial<Params> | null | undefined} p the engine params
+ * @param {Side} side
+ * @param {import('../types.js').Ledger | null | undefined} sides the ledger's sides, or null (Classic)
+ * @returns {'dodge' | 'reset' | null}
+ */
+export function evasionOf(p, side, sides) {
+  const kind = sides?.[side]?.kind;
+  if (kind === 'dodge' || kind === 'reset') return kind;
+  return !sides && dodgesByAmmo(p, side) ? 'dodge' : null;
+}
