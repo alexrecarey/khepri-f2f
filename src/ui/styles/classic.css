@@ -9,7 +9,7 @@
 /* A caps label over its control: dice, ammunition, the classic results' bars. */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .classic-side { gap: 14px; }
-/* Not opposed: a row of its own above both sides (ClassicToggles.jsx RollRow). */
+/* Face to face | Not opposed: a row of its own above both sides (ClassicToggles.jsx RollRow). */
 .classic-roll { gap: 8px; }
 .stepper { display: flex; align-items: center; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 .stepper .name { font-size: 14px; flex-grow: 1; }

@@ -173,7 +173,7 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
 
 ## Classic
 The Classic screen: the player types each side's final numbers. Code: `src/state/classicView.js`.
-- Not opposed (a switch in a row of its own above both sides, Alex 2026-12-03): on, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
+- Not opposed (two chips that work as tabs, Face to face and Not opposed, in a row of their own above both sides; Alex 2026-12-03): Not opposed selected, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
 - Smoke is the same as a Dodge (Alex, 2026-12-03): Classic has no Smoke button, so a Smoke or Eclipse throw shows as a Dodge for that player, whether it comes from "Modify in Classic", a link or a saved roll. Not opposed is set from whether the Matchup's roll really was two rolls: Smoke against a Direct Template is (a Dodge alone would not be), so Classic rolls the same dice. A saved roll keeps its Smoke; loaded, it is still the same saved roll.
 - A Dodge shows as "Dodged" only when it is really rolled on its own (both sides roll, Not opposed on); against a side that rolls nothing it is one roll, and its win is never a wound.
 - An ammunition that causes no Saving Rolls (a Dodge) shows no PS or ARM.

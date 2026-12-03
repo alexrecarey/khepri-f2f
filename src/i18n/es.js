@@ -428,6 +428,7 @@ export default {
   'classic.fixedDie': 'Dado de valor fijo (AC2)',
   'classic.notOpposed': 'No enfrentada',
   'classic.notOpposedHint': 'Sin Tirada Enfrentada: cada uno hace su propia Tirada Normal',
+  'classic.rollKind': 'Tipo de tirada',
   'classic.sideWpo': 'Heridas / orden del {side}',
   'classic.orMore_one': '{count} herida o más',
   'classic.orMore_other': '{count} heridas o más',
