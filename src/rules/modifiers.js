@@ -3,6 +3,7 @@
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
 import {EQUIP, SKILL} from '../army/ids.js';
+import {TEAM_SIZE} from '../army/fireteams.js';
 import {equipExtra, extraNumbers, hasEquip, hasMsv, hasSkill, skillExtra, skillExtras} from '../army/traits.js';
 import {ZERO_PAIN, canTarget} from '../army/hacking.js';
 import {attackAttribute, isCommsAttack, isEvasion, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
@@ -173,7 +174,7 @@ export const FIRETEAM_MAX = 5;
 // FTO loadouts may go further than the unit's other loadouts. A Team-Ops
 // trooper is in no chart but may form a Haris with its unit's other
 // troopers (ITS Season 18), so up to TEAM_OPS_FIRETEAM. 1 = none.
-export const TEAM_OPS_FIRETEAM = 3;
+export const TEAM_OPS_FIRETEAM = TEAM_SIZE.HARIS;
 /**
  * @param {import('../types.js').UnitRow | null | undefined} unit
  * @param {import('../types.js').OptionRow | null | undefined} option
