@@ -26,7 +26,12 @@ rules are in README.md ("How it's put together").
 
 ## Working conventions
 
-- One branch per feature off `main`; PRs are rebase-merged.
+- One branch per feature off `dev`; its PR goes into `dev`
+  (`gh pr create --base dev`: GitHub's default branch is still `main`).
+  PRs are rebase-merged.
+- `main` is production (infinitythecalculator.com). Alex merges `dev` into
+  `main` by hand, and that merge is the release. Never commit to `main` or
+  `dev` directly.
 - Keep the short "why" comments when refactoring.
 - `scripts/fetch-army.mjs` needs network access to api.corvusbelli.com.
 
@@ -35,9 +40,11 @@ rules are in README.md ("How it's put together").
 Alex tests on Cloudflare preview deploys, not on a local machine. So for any
 change, without being asked:
 
-1. Work on a feature branch (never commit to `main`), commit and push.
-2. Open a PR (a draft is fine) if the branch has none; previews are only
-   built for PRs (`.github/workflows/deploy.yml`).
+1. Work on a feature branch off `dev` (never commit to `main` or `dev`),
+   commit and push.
+2. Open a PR into `dev` (a draft is fine) if the branch has none; previews
+   are only built for PRs, whatever their base (`.github/workflows/deploy.yml`).
+   A push to `dev` deploys nothing; a push to `main` deploys production.
 3. Run `scripts/preview-url.sh` after each push. It waits for the preview of
    the pushed commit and prints the URL.
 4. End your reply with that URL and the short commit hash it was built from.
