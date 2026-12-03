@@ -28,6 +28,9 @@ const woundsPerOrder = (rows) => rows.reduce((t, r) => t + r.wounds * r.chance, 
  * @returns {import('../types.js').Message | null}
  */
 export const onlyState = (steps) => (steps?.length === 1 && steps[0].state ? steps[0].label : null);
+// That State's key (woundStates.js), to tell two States apart without reading their labels; else null.
+/** @param {WoundStep[] | null | undefined} steps */
+const onlyStateKey = (steps) => (steps?.length === 1 && steps[0].state ? steps[0].key : null);
 
 // A side's rows as its target's steps count them. A State the win itself
 // causes (WoundStep.onWin: Smoke placed, Dodged) has no Saving Roll, so the
@@ -55,7 +58,8 @@ function attackOnItsOwn(sideResult, player, steps) {
   // BAR_WOUNDS entries: exactly 1, 2 and 3+.
   const wounds = /** @type {[number, number, number]} */ (Array.from({length: BAR_WOUNDS}, (_, i) => i + 1).map((w) => sum(rows.filter((r) => (w === BAR_WOUNDS ? r.wounds >= w : r.wounds === w)))));
   const wounded = wounds.reduce((a, b) => a + b, 0);
-  return {wpo: woundsPerOrder(rows), wounds, wounded, saved: Math.max(0, hit - wounded), miss: Math.max(0, 1 - hit), state: onlyState(steps)};
+  return {wpo: woundsPerOrder(rows), wounds, wounded, saved: Math.max(0, hit - wounded), miss: Math.max(0, 1 - hit), state: onlyState(steps),
+    stateKey: onlyStateKey(steps)};
 }
 
 // Each side's ramp (ramp.js), mildest to deepest, cut into six steps (1
