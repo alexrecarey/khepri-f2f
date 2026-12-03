@@ -178,18 +178,33 @@ test('the fixed die hides while Not opposed is on, and comes back as the player 
   assert.equal(off.classic.fixedFaceToFace, true);
 });
 
-test('the fixed die stays while it still counts: Not opposed against an active side that rolls nothing is one roll', () => {
+test('the fixed die\'s chip shows exactly when it changes the roll; where the controls reach, exactly while Not opposed is off', () => {
+  // What the player reads: who wins and the wounds, not the roll count
+  // (Special Dice against Reactive burst 0 change only that).
   /** @param {Params} c */
-  const wounds = (c) => JSON.stringify(calculate(c, runEngine));
-  // A link (or a saved roll) can reach Active burst 0; Classic's own stepper can't.
-  const c = /** @type {Params} */ (stateFromUrl('?mode=basic&burstA=0&fixedFaceToFace=true&unopposed=true').classic);
-  assert.equal(isUnopposed(c), false);
-  assert.notEqual(wounds(c), wounds({...c, fixedFaceToFace: false}));   // it changes the result...
-  assert.equal(fixedDieHelps(c), true);                                 // ...so its chip shows
-  // Reactive burst 0 (Classic's "rolls nothing" die): one roll too, but nothing to fix: hidden.
-  const outB = {...DEFAULT_PARAMS, burstB: 0, fixedFaceToFace: true, unopposed: true};
-  assert.equal(wounds(outB), wounds({...outB, fixedFaceToFace: false}));
-  assert.equal(fixedDieHelps(outB), false);
+  const read = (c) => {
+    const r = calculate(c, runEngine);
+    return JSON.stringify([r.faceToFace.map((x) => [x.player, x.chance]), r.expectedWounds.map((x) => [x.player, x.wounds, x.chance])]);
+  };
+  // Not opposed on, links and saved rolls included (Active burst 0, which
+  // Classic's stepper can't reach). Default Success Values (13) and N, which
+  // causes saves: no value where a fixed and a rolled die always agree.
+  let shown = 0;
+  let states = 0;
+  for (const burstA of [0, 1, 3]) for (const burstB of [0, 1, 4]) for (const templateA of [false, true]) for (const templateB of [false, true]) {
+    for (const ammoA of /** @type {const} */ (['N', 'DODGE'])) for (const ammoB of /** @type {const} */ (['N', 'DODGE'])) {
+      const p = {...DEFAULT_PARAMS, burstA, burstB, templateA, templateB, ammoA, ammoB, unopposed: true};
+      const changes = read({...p, fixedFaceToFace: true}) !== read({...p, fixedFaceToFace: false});
+      assert.equal(fixedDieHelps(p), changes, JSON.stringify(p));
+      states++;
+      if (changes) shown++;
+    }
+  }
+  assert.equal(states, 144);
+  assert.ok(shown > 0);    // the link-only states where it counts are in the grid
+  // The one from the review: Active burst 0 against a Reactive Direct Template: no roll to fix.
+  assert.equal(fixedDieHelps(/** @type {Params} */ (stateFromUrl('?mode=basic&burstA=0&templateB=true&unopposed=true').classic)), false);
+  assert.equal(fixedDieHelps(/** @type {Params} */ (stateFromUrl('?mode=basic&burstA=0&fixedFaceToFace=true&unopposed=true').classic)), true);
   // Everywhere Classic's controls reach (Active burst 1+), the chip is as before: hidden exactly while Not opposed is on.
   for (const burstA of [1, 3]) for (const burstB of [0, 1, 4]) for (const templateA of [false, true]) for (const templateB of [false, true]) {
     for (const ammoB of /** @type {const} */ (['N', 'DODGE'])) for (const unopposed of [false, true]) {
