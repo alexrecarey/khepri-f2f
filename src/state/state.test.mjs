@@ -30,11 +30,12 @@ test('unknown actions return the same object', () => {
   assert.equal(reduce(s0, /** @type {import('../types.js').Action} */ (/** @type {unknown} */ ({type: 'nope'}))), s0);
 });
 
-test('swapSides drops No ARO and Surprise Attack, carries fireteam and cover', () => {
+test('swapSides drops No ARO, Surprise Attack and Suppressive Fire, carries fireteam and cover', () => {
   const s = run(initialState(),
     {type: 'setSide', side: 'A', sel: {...fennec, surpriseAttack: true, ftSize: 3}},
-    {type: 'setSide', side: 'B', sel: zhanshi},
+    {type: 'setSide', side: 'B', sel: {...zhanshi, suppressiveFire: true}},
     {type: 'swapSides'});
+  assert.equal(s.matchup.A.suppressiveFire, false);  // an Order cancels the State
   assert.equal(s.matchup.A.unitId, 20);
   assert.equal(s.matchup.A.weaponKey, null);       // No ARO -> default weapon
   assert.equal(s.matchup.A.inCover, true);

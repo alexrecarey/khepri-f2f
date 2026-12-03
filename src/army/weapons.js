@@ -92,6 +92,11 @@ const SILENT = /^Silent \((-\d+)\)$/;
 /** @param {MaybeRow} row */
 export const silentMod = (row) => extraNumbers(row?.props ?? [], SILENT)[0] ?? 0;
 
+// Suppressive Fire (wiki, Traits): the weapon can be fired in SF Mode
+// (rules/suppressiveFire.js).
+/** @param {MaybeRow} row */
+export const hasSuppressiveFire = (row) => (row?.props ?? []).includes('Suppressive Fire');
+
 // Close combat weapons: the CC Trait, or a Chest Mine's CC Mode ("CC Attack
 // (+3)"). They need a Saving Roll to cause anything: ARM / BTS, or PH for
 // PARA (no PS; save.mod is the MOD to the PH roll).

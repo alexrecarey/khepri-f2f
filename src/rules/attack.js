@@ -15,6 +15,7 @@ import {other} from '../lib/side.js';
 import {RANGE_BANDS, bandFrom, rangeModFor} from './ranges.js';
 import {ccAttackMods, ccBurst, ccSd} from './closeCombat.js';
 import {isSmokeAttack, smokeHit} from './smoke.js';
+import {usesSuppressiveFire} from './suppressiveFire.js';
 import {ENHANCED_REACTION_BURST, marksmanshipFromAssistedFire, usesEnhancedReaction} from './supportware.js';
 import {distance, list, msg} from '../i18n/message.js';
 import {hitInputs} from './hit.js';
@@ -168,6 +169,11 @@ function burstLines(x, s) {
   // Neurocinetics: B 1 in the Active Turn, Burst MODs included (wiki).
   if (s === 'A' && neuro && hasSkill(x.traits, SKILL.NEUROCINETICS)) {
     return {lines: [line(1, msg('skill.neurocinetics'), s)], notes: [note(s, 'note.neurocinetics')]};
+  }
+  // Suppressive Fire: the SF Mode's B (the row's, rules/suppressiveFire.js),
+  // in full and with no Burst bonus.
+  if (usesSuppressiveFire(x)) {
+    return {lines: [line(row.burst ?? 1, list([x.weapon.name ?? row.name, msg('ledger.suppressiveFireMode')]), null)], notes: []};
   }
   const bonus = attackBonuses(x).burst;
   const aro = s === 'B' && neuro ? neurocineticsAroBurst(x.traits) : 0;

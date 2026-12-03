@@ -52,6 +52,9 @@ export const EMPTY_SIDE = {
   hackedReset: 0,
   immA: false,
   noLof: false,
+  // In Suppressive Fire State (the reactive, with a weapon that has the
+  // Trait): SF Mode's B and Range, -3 to an enemy within 24".
+  suppressiveFire: false,
   // Bangbomb on its Dodge (troopers with it): +X, needs the attacker in LoF or ZoC.
   bangbomb: false,
   // Use Surprise Attack (active side, units with the skill).
@@ -102,6 +105,7 @@ const SelectionFields = v.object({
   hackedReset: field('hackedReset', v.picklist([...HACKED_RESET_MODS, 0])),
   immA: field('immA', v.boolean()),
   noLof: field('noLof', v.boolean()),
+  suppressiveFire: field('suppressiveFire', v.boolean()),
   bangbomb: field('bangbomb', v.boolean()),
   surpriseAttack: field('surpriseAttack', v.boolean()),
   berserk: field('berserk', v.boolean()),

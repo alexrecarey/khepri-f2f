@@ -8,6 +8,7 @@ import {ZERO_PAIN, canTarget} from '../army/hacking.js';
 import {attackAttribute, isCommsAttack, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
 import {ccOpposingMods, isCcAttack, naturalBornWarrior} from './closeCombat.js';
 import {notOpposed} from './opposed.js';
+import {suppressiveFireMod, usesSuppressiveFire} from './suppressiveFire.js';
 import {msg} from '../i18n/message.js';
 
 /** @typedef {import('../types.js').Traits | null | undefined} MaybeTraits */
@@ -398,6 +399,8 @@ export function evades(x, incoming) {
 //   Combat Instinct, or a Multispectral Visor L3 against a CC Attack. Against
 //   a BS Attack or a Hacking Program MSV3 only ignores it on table conditions
 //   the calculator can't see, so the player decides by leaving the chip on.
+// - x shoots in Suppressive Fire State and y is within 24" (`rangeCm`, the
+//   distance y attacks from): y takes -3 (rules/suppressiveFire.js).
 // - y Dodges with Sixth Sense (the skill or a Fireteam of 5): none of these
 //   negative MODs apply to its Dodge.
 // - y answers x's CC Attack with its own and has Natural Born Warrior: none
@@ -406,9 +409,10 @@ export function evades(x, incoming) {
  * @param {ResolvedSide | null} x
  * @param {ResolvedSide | null} y
  * @param {boolean} xActive
+ * @param {number | null} [rangeCm] the distance the active side attacks from; none: not known
  * @returns {import('../types.js').OpposingMod[]}
  */
-export function opposingMods(x, y, xActive) {
+export function opposingMods(x, y, xActive, rangeCm = null) {
   if (!rollsDice(x) || !rollsDice(y)) return [];
   // A program that can't target the other trooper isn't rolled.
   if (!reaches(x, y) || !reaches(y, x)) return [];
@@ -438,6 +442,9 @@ export function opposingMods(x, y, xActive) {
   } else {
     const bs = bsAttackMod(x.traits);
     if (bs) out.push({value: bs, label: msg('skill.bsAttackMod', {mod: bs}), ignoredBy: hasSkill(y.traits, SKILL.WARHORSE) ? msg('skill.warhorse') : sixth});
+    // Only the reactive is in Suppressive Fire: its enemy is the active side.
+    const sf = xActive ? 0 : suppressiveFireMod(x, rangeCm);
+    if (sf) out.push({value: sf, label: msg('chip.suppressiveFire'), ignoredBy: sixth});
   }
   const surprise = x.surpriseAttack ? surpriseAttackOffered(x, xActive) : 0;
   if (surprise) {
@@ -449,10 +456,11 @@ export function opposingMods(x, y, xActive) {
 }
 
 // Only Total Reaction / Neurocinetics keep their full burst in ARO, and only
-// for a BS Attack: a Hacking Program is B 1 in ARO.
+// for a BS Attack: a Hacking Program is B 1 in ARO. Suppressive Fire reacts
+// with the SF Mode's full B (rules/suppressiveFire.js).
 /** @param {ResolvedSide} x */
 export const keepsAroBurst = (x) => x.weapon?.kind !== 'program'
-  && (hasSkill(x.traits, SKILL.TOTAL_REACTION) || hasSkill(x.traits, SKILL.NEUROCINETICS));
+  && (hasSkill(x.traits, SKILL.TOTAL_REACTION) || hasSkill(x.traits, SKILL.NEUROCINETICS) || usesSuppressiveFire(x));
 
 // Neurocinetics (+1B): the extra Burst counts in the Reactive Turn only (the
 // Active Turn is B 1 regardless). Yan Huo, Sunduqbut.
