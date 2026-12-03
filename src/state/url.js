@@ -13,7 +13,7 @@ import {decodeMatchup, encodeMatchup} from '../matchup/matchupParams.js';
 import {HEADLINE_PARAM, headlineChoice} from './headlines.js';
 import {SIDES} from '../lib/side.js';
 import {MODES} from './modes.js';
-import {classicSave} from './classicView.js';
+import {classicSave, toClassic} from './classicView.js';
 import {DEFAULT_RANGE_CM, EMPTY_SIDE} from './schema.js';
 
 /** @typedef {import('../types.js').Side} Side */
@@ -68,7 +68,7 @@ export function stateFromUrl(search) {
   }
   const hasCalc = PARAM_KEYS.some((k) => params.has(k)) || params.has('dtwVsDodge')
     || SIDES.some((s) => params.has(psKey(s)) || params.has(psBtsKey(s)));
-  if (hasCalc) out.classic = applySaves(parseParams(params), params);
+  if (hasCalc) out.classic = toClassic(applySaves(parseParams(params), params));
   // A link without a mode opens what it carries: troopers -> Matchup, else
   // calculator values -> Classic (links from before modes were in the URL).
   if (!out.mode && m) out.mode = MODES.matchup;

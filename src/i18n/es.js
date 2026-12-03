@@ -426,6 +426,8 @@ export default {
   'classic.critImmune': 'Inmunidad (Críticos)',
   'classic.directTemplate': 'Plantilla Directa',
   'classic.fixedDie': 'Dado de valor fijo (AC2)',
+  'classic.notOpposed': 'No enfrentada',
+  'classic.notOpposedHint': 'Sin Tirada Enfrentada: cada uno hace su propia Tirada Normal',
   'classic.sideWpo': 'Heridas / orden del {side}',
   'classic.orMore_one': '{count} herida o más',
   'classic.orMore_other': '{count} heridas o más',

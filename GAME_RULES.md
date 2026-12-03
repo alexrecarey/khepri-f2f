@@ -51,6 +51,7 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - Silent (X) (Silenced Pistol, Tactical Bow: −6): the attacker's weapon adds X while it is inside the Dodger's ZoC (the 0–8" band), on top of the −3: −9 in ARO.
   - Shown on the reactive card while the active side shoots or uses a template (not a Comms or CC Attack); on the active card only on a Dodge it changes (a template, or a Silent weapon inside the ZoC). Not for a trooper with the Sixth Sense skill: its LoF is 360°.
   - A Fireteam of 5 gives Sixth Sense too, but both chips stay (Alex, 2026-11-23): with the team at 5 the No LoF chip limits nothing (any ARO, from any distance) and its −3 and Silent are struck by Sixth Sense's Dodge. While No LoF leaves only No ARO, the Fireteam chip still shows for a trooper that can join a team of 5.
+    - The chip shows there, but the No ARO gets no bonus from the team, so the saved roll and the share card don't name it (Alex, 2026-12-03). They name the team only while the pick gets a bonus.
   - MODs: they count toward the ±12 cap. A Deployable's −3 (Mines) isn't modelled.
 - BS Attack (−X): the opponent takes −X whatever it does, while the attack is rolled. Warhorse ignores it.
 - Surprise Attack (−X): the opponent takes −X on its Face to Face Roll in ARO. A player's choice (chip), active side only.
@@ -168,6 +169,12 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
   - Isolated: Jammer. Immunity (Isolated) and Warhorse stop it.
   - Immobilized-A: PARA Ammunition (Adhesive Launcher Rifle, Riotstoppers, PARA CC Weapon). The target saves on PH−6, PS 0; a SR−X MOD (BS Attack (SR−1)) lowers that roll, not below 0.
   - Cybermines (Stunned, or Immobilized-B for hackable troopers) are Deployables, which the app doesn't offer.
+
+## Classic
+The Classic screen: the player types each side's final numbers. Code: `src/state/classicView.js`.
+- Not opposed (a switch, Alex 2026-12-03): on, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
+- Smoke is the same as a Dodge (Alex, 2026-12-03): Classic has no Smoke button, so a Smoke or Eclipse throw shows as a Dodge for that player, whether it comes from "Modify in Classic", a link or a saved roll. Not opposed comes across as the Matchup set it.
+- An ammunition that causes no Saving Rolls (a Dodge) shows no PS or ARM.
 
 ## Not modelled yet
 - ⋯ More situations: Low Visibility Zone, other Poor Visibility Zones (not Smoke / White Noise), Saturation Zone, Engaged (need rulings). Prone changes nothing to the roll.

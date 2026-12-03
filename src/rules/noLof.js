@@ -14,7 +14,7 @@
 import {SKILL} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
 import {isCommsAttack, isTemplateWeapon, silentMod} from '../army/weapons.js';
-import {FIRETEAM_MAX, evades, hasSixthSense} from './modifiers.js';
+import {FIRETEAM_MAX, evades, fireteamHelps, hasSixthSense} from './modifiers.js';
 import {ZOC_CM, rangeOf} from './ranges.js';
 import {withWeapon} from './trooper.js';
 import {other} from '../lib/side.js';
@@ -120,6 +120,18 @@ export function noLofDodgeMods(x, incoming, reactive, inZoc) {
  */
 export const fireteamLiftsNoLof = (x, incoming, inZoc) => Boolean(x) && (x?.ftMax ?? 1) >= FIRETEAM_MAX
   && noLofChoices(x && {...x, ftSize: 1}, incoming, true, inZoc) !== null;
+
+// The Fireteam chip shows while x's pick gets a bonus from the team
+// (fireteamHelps), or, for the reactive, while a team of 5 would lift No LoF:
+// the pick No LoF forces (No ARO) gets nothing, so only fireteamHelps says
+// the team is in play (state/rolls.js names it only then).
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} reactive
+ * @param {boolean} inZoc
+ */
+export const fireteamChipHelps = (x, incoming, reactive, inZoc) => fireteamHelps(x) || (reactive && fireteamLiftsNoLof(x, incoming, inZoc));
 
 // Does No LoF leave x (the reactive) nothing but No ARO?
 /**

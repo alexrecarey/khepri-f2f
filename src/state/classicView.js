@@ -1,7 +1,13 @@
 // The classic calculator's rules: what each side's inputs show, and the save
 // it forces as one number. Pure; used by the reducer, the URL and the screen.
+import {AMMO} from '../engine/calculate.js';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
+import {SIDES} from '../lib/side.js';
+import {EVADED} from '../rules/smoke.js';
+import {woundStates} from '../rules/woundStates.js';
+import {tEn} from '../i18n/index.js';
+import {render} from '../i18n/message.js';
 import {other} from './schema.js';
 
 // Ammunition buttons, in order: [calculator ammo, its label's src/i18n key].
@@ -32,8 +38,9 @@ export const armSave = (c, s) => c[`damage${s}`] + c[`arm${other(s)}`];
 export const btsSave = (c, s) => c[`damage${s}`] + c[`bts${other(s)}`];
 
 // Which of side s's inputs mean anything: burst 0 rolls nothing; a Direct
-// Template hits automatically (no roll, so no Success Value); a Dodge causes
-// no saves.
+// Template hits automatically (no roll, so no Success Value); an ammunition
+// with no Saving Rolls (a Dodge; Smoke and NONE from a Matchup or an old
+// link) has no PS, and the opponent's ARM does nothing.
 /**
  * @param {Params} c
  * @param {Side} s
@@ -42,9 +49,39 @@ export function classicSide(c, s) {
   const burst = c[`burst${s}`];
   return {
     rollsDice: burst !== 0 && !c[`template${s}`],
-    causesSaves: burst !== 0 && c[`ammo${s}`] !== 'DODGE',
+    causesSaves: burst !== 0 && AMMO[c[`ammo${s}`]].saves > 0,
     plasma: c[`ammo${s}`] === 'PLASMA',
   };
+}
+
+// A roll as Classic shows it. Classic has no Smoke button: a Smoke or
+// Eclipse throw is a Dodge there (Alex, 2026-12-03). Both win without a
+// Saving Roll, and against a Dodge or a shot the dice are the same. Every
+// way into Classic goes through here: "Modify in Classic", a link, a saved roll.
+/**
+ * @param {Params} c
+ * @returns {Params}
+ */
+export function toClassic(c) {
+  let out = c;
+  for (const s of SIDES) if (out[`ammo${s}`] === 'SMOKE') out = {...out, [`ammo${s}`]: 'DODGE'};
+  return out;
+}
+
+// What each side's win shows in place of wounds (results/summary.js): Classic
+// has no troopers, so only a Dodge rolled on its own (Not opposed) has one,
+// "Dodged", as in the Matchup (rules/smoke.js winState). null: wounds.
+/**
+ * @param {Params} c
+ * @param {import('../types.js').Translator} [t]
+ * @returns {{active: import('../types.js').WoundStep[] | null, reactive: import('../types.js').WoundStep[] | null} | null}
+ */
+export function classicTargets(c, t = tEn) {
+  if (!c.unopposed) return null;
+  /** @param {import('../types.js').Side} s */
+  const evaded = (s) => (c[`ammo${s}`] === 'DODGE'
+    ? woundStates(null, null, {state: EVADED.dodge, onWin: true}).map((st) => ({...st, label: render(t, st.label)})) : null);
+  return {active: evaded('A'), reactive: evaded('B')};
 }
 
 // Classic: the save the opponent makes against side s, as one number (the

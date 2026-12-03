@@ -57,3 +57,18 @@ test('Team-Ops picks go in the saved line and on the share card', () => {
   const h = /** @type {import('../types.js').Headline} */ ({kind: 'win', kinds: {active: 'win', reactive: 'win'}, fallback: false, text: {active: '', reactive: ''}, label: {active: '', reactive: ''}});
   assert.equal(matchupShareCard(v, h).a.s, pick);
 });
+
+test('a No ARO that No LoF forces names no Fireteam, though the chip still shows (a team of 5 would lift No LoF)', () => {
+  // A Zhanshi (can join a Core of 5) with No LoF on, against a shot at 16-24".
+  const zhanshi = {...EMPTY_SIDE, unitId: 124, factionId: 204, groupId: 1, optionId: 1, noLof: true};
+  const v = matchupView(army, {A: corax, B: {...zhanshi, ftSize: 3}, rangeCm: 60});
+  assert.equal(v.B.resolved?.weapon?.kind, 'none');
+  assert.equal(v.B.fireteamChip, true);
+  const {setup} = matchupRollSummary(v, null);
+  assert.equal(setup, matchupRollSummary(matchupView(army, {A: corax, B: {...zhanshi, ftSize: 1}, rangeCm: 60}), null).setup);
+  assert.doesNotMatch(setup, /Fireteam/);
+  const h = /** @type {import('../types.js').Headline} */ ({kind: 'win', kinds: {active: 'win', reactive: 'win'}, fallback: false, text: {active: '', reactive: ''}, label: {active: '', reactive: ''}});
+  assert.doesNotMatch(matchupShareCard(v, h).b.s, /Fireteam/);
+  // A pick the team helps (a Dodge) still names it.
+  assert.match(matchupRollSummary(matchupView(army, {A: corax, B: {...zhanshi, noLof: false, ftSize: 3, weaponKey: 'dodge'}, rangeCm: 60}), null).setup, /Fireteam 3/);
+});
