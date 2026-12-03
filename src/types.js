@@ -588,6 +588,7 @@
  * @property {number} saved won the roll (or hit), but every hit was saved
  * @property {number} miss
  * @property {Message | null} state what a hit causes instead of wounds (Smoke placed, Isolated), else null; rendered by then
+ * @property {string | null} stateKey that State's key (rules/woundStates.js), else null
  */
 
 /**

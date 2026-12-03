@@ -5,13 +5,13 @@
 // four ways the order can end, then each attack in detail).
 import Headline from './Headline.jsx';
 import {pct, shade, shadeInk, shows} from '../results/summary.js';
+import {unopposedTiles} from '../results/unopposed.js';
 import {Rich, useT} from './i18n.jsx';
 
 /** @typedef {import('../types.js').AttackOnItsOwn} AttackOnItsOwn */
 /** @typedef {'active' | 'reactive'} Role */
 /** @typedef {'dodge' | 'reset'} Evasion */
-/** An unopposed summary: each attack on its own and the four joint outcomes.
- * @typedef {import('../types.js').Summary & Pick<Required<import('../types.js').Summary>, 'attacks' | 'joint'>} UnopposedSummary */
+/** @typedef {import('../results/unopposed.js').UnopposedSummary} UnopposedSummary */
 
 /** @param {AttackOnItsOwn} a */
 const top = (a) => [3, 2, 1].find((w) => shows(a.wounds[w - 1])) ?? 0;
@@ -89,23 +89,7 @@ function AttackDetail({a, side, name, dice, evade}) {
 export function UnopposedSheetBody({s, ledger, diceLine, evasion}) {
   const t = useT();
   const names = ledger?.names ?? {A: t('side.active'), B: t('side.reactive')};
-  const {joint} = s;
-  // A side whose hit is a State (Smoke placed) says that, not "wounded"; the
-  // trooper's name too when both sides' States read the same (two Dodges).
-  const sameState = s.attacks.active.state != null && s.attacks.active.state === s.attacks.reactive.state;
-  /** @param {Role} side @param {string} target */
-  const only = (side, target) => {
-    const state = /** @type {string | null} */ (s.attacks[side].state);
-    if (!state) return t('unopposed.only', {name: target});
-    return sameState ? t('unopposed.onlyStateBy', {state, name: side === 'active' ? names.A : names.B}) : t('unopposed.onlyState', {state});
-  };
-  const anyState = Boolean(s.attacks.active.state || s.attacks.reactive.state);
-  const tiles = [
-    {k: 'both', p: joint.both, text: anyState ? t('unopposed.bothHappen') : t('unopposed.both'), cls: 'c-both'},
-    {k: 'a', p: joint.onlyActive, text: only('active', names.B), cls: 'c-active'},
-    {k: 'r', p: joint.onlyReactive, text: only('reactive', names.A), cls: 'c-reactive'},
-    {k: 'n', p: joint.neither, text: anyState ? t('unopposed.neither') : t('unopposed.nobody'), cls: 'c-none'},
-  ].filter((x) => shows(x.p));
+  const tiles = unopposedTiles(s, names, t);
   return (
     <>
       <p className="explain"><Rich text={t('unopposed.explain')} tags={{b: (text) => <b>{text}</b>}} /></p>
