@@ -5,15 +5,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
-import {calculate} from '../engine/calculate.js';
+import {calculate, isUnopposed} from '../engine/calculate.js';
 import {DEFAULT_PARAMS, fullParams} from '../engine/params.js';
 import {summarize} from '../results/summary.js';
 import {headline} from '../results/headline.js';
 import {army} from '../army/testArmy.mjs';
-import {classicSide, classicTargets, toClassic} from './classicView.js';
+import {classicSide, classicTargets, fixedDieHelps, toClassic} from './classicView.js';
 import {matchupView} from './matchupView.js';
 import {reduce} from './reduce.js';
-import {classicRollSummary, currentSetup, makeRoll, setupKey} from './rolls.js';
+import {classicRollSummary, currentSetup, makeRoll, matchupRollSummary, setupKey} from './rolls.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {stateFromUrl, urlFromState} from './url.js';
 
@@ -165,4 +165,36 @@ test('a Classic roll saved with Smoke loads as a Dodge, still counts as saved, a
   assert.equal(loaded.lists.saved.find((r) => setupKey(r.mode, r.setup) === key)?.id, roll.id);
   // So tapping it removes the stored roll instead of adding a second one.
   assert.deepEqual(reduce(loaded, {type: 'deleteRoll', id: roll.id}).lists.saved, []);
+});
+
+test('the fixed die hides while Not opposed is on, and comes back as the player left it', () => {
+  const s0 = reduce({...initialState(), mode: 'basic'}, {type: 'setClassic', key: 'fixedFaceToFace', value: true});
+  assert.equal(fixedDieHelps(s0.classic), true);
+  const on = reduce(s0, {type: 'setClassic', key: 'unopposed', value: true});
+  assert.equal(fixedDieHelps(on.classic), false);
+  assert.equal(on.classic.fixedFaceToFace, true);                   // kept, only hidden
+  const off = reduce(on, {type: 'setClassic', key: 'unopposed', value: false});
+  assert.equal(fixedDieHelps(off.classic), true);
+  assert.equal(off.classic.fixedFaceToFace, true);
+});
+
+test('a Dodge against a Direct Template: the saved line gives the Dodge the chance the headline shows', () => {
+  // The headline's figure, as the saved line rounds it ("45%").
+  /** @param {import('../types.js').Headline} h @param {'active' | 'reactive'} side */
+  const shown = (h, side) => `${Math.round(100 * h.value[side])}%`;
+  // Matchup: a 'Gator' Chain Rifle against a Chaksa's Dodge, one roll.
+  const gator = {...EMPTY_SIDE, unitId: 1580, factionId: 501, groupId: 1, optionId: 1, weaponKey: '18:'};
+  const v = matchupView(army, {A: gator, B: {...chaksa, weaponKey: 'dodge'}, rangeCm: 20});
+  const mp = /** @type {Params} */ (v.params);
+  assert.deepEqual([mp.templateA, mp.ammoB, isUnopposed(mp)], [true, 'DODGE', false]);
+  const ms = /** @type {import('../types.js').Summary} */ (summarize(calculate(mp, runEngine), v.targets, mp));
+  const ml = matchupRollSummary(v, ms);
+  assert.equal(ml.rp, shown(headline(ms, 'win', mp, v.ledger?.ledger), 'reactive'));
+  assert.notEqual(ml.rp, '0%');
+  // Classic with Not opposed off: the same kind of roll typed in.
+  const cp = fullParams({burstA: 2, templateA: true, damageA: 14, burstB: 1, successValueB: 12, ammoB: 'DODGE'});
+  const cs = /** @type {import('../types.js').Summary} */ (results(cp));
+  const cl = classicRollSummary(cp, cs);
+  assert.equal(cl.rp, shown(headline(cs, 'win', cp), 'reactive'));
+  assert.notEqual(cl.rp, '0%');
 });

@@ -55,6 +55,13 @@ export function classicSide(c, s) {
   };
 }
 
+// The fixed die (AC2) only does something in a Face to Face Roll: with Not
+// opposed on each roll is its own and calculate.js alone() turns it off. So
+// its chip hides then (Alex, 2026-12-03); the player's choice is kept and
+// comes back with the chip.
+/** @param {Params} c */
+export const fixedDieHelps = (c) => !c.unopposed;
+
 // A roll as Classic shows it. Classic has no Smoke button: a Smoke or
 // Eclipse throw is a Dodge there (Alex, 2026-12-03). Both win without a
 // Saving Roll. But the engine counts Smoke as an attack and a Dodge not

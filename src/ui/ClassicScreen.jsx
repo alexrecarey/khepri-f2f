@@ -4,7 +4,8 @@
 import {useCallback, useMemo} from 'react';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
-import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide, classicTargets} from '../state/classicView.js';
+import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide, classicTargets, fixedDieHelps} from '../state/classicView.js';
+import {RollRow, RollToggle} from './ClassicToggles.jsx';
 import {ROLE, other} from '../state/schema.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {D20} from './icons.jsx';
@@ -143,22 +144,11 @@ function ClassicSide({side, params, setParam}) {
       <div className="row-wrap">
         {toggle('critImmune', t('classic.critImmune'))}
         {toggle('template', t('classic.directTemplate'))}
-        {side === 'B' && <RollToggle k="fixedFaceToFace" name={t('classic.fixedDie')} params={params} setParam={setParam} color={color} />}
-        {side === 'B' && <RollToggle k="unopposed" name={t('classic.notOpposed')} title={t('classic.notOpposedHint')} params={params} setParam={setParam} color={color} />}
+        {side === 'B' && fixedDieHelps(params) && (
+          <RollToggle k="fixedFaceToFace" name={t('classic.fixedDie')} params={params} setParam={setParam} pressed={`on ${color}`} />
+        )}
       </div>
     </section>
-  );
-}
-
-// A switch for the whole roll, in the reactive side's row: the fixed die, or
-// Not opposed (each side makes its own Normal Roll, no Face to Face Roll).
-/** @param {{k: 'fixedFaceToFace' | 'unopposed', name: string, title?: string, params: Params, setParam: (key: keyof Params) => (value: boolean) => void, color: string}} props */
-function RollToggle({k, name, title, params, setParam, color}) {
-  return (
-    <button type="button" className={`chip solid${params[k] ? ` on ${color}` : ''}`} aria-pressed={params[k]} title={title}
-      onClick={() => setParam(k)(!params[k])}>
-      {params[k] ? `${name} ✓` : name}
-    </button>
   );
 }
 
@@ -178,6 +168,7 @@ export default function ClassicScreen({params, engine}) {
     return (
       <>
         <main className="screen">
+          <RollRow params={params} setParam={setParam} />
           <ClassicSide side="A" params={params} setParam={setParam} />
           <ClassicSide side="B" params={params} setParam={setParam} />
         </main>
@@ -189,6 +180,7 @@ export default function ClassicScreen({params, engine}) {
   // reactive and a results rail.
   return (
     <main className={`workbench classic ${layout}`}>
+      <RollRow params={params} setParam={setParam} />
       <ClassicSide side="A" params={params} setParam={setParam} />
       <ClassicSide side="B" params={params} setParam={setParam} />
       <ResultsPanel s={s} status={status} pending={engine.pending} classic save={save} params={params} />

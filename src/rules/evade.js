@@ -41,7 +41,10 @@ function dodgeInputs(x, y, side, incoming, ctx) {
   const o = other(side);
   // Bangbomb on: struck where it can't help (a template).
   const bang = bangbombMod(x, incoming);
-  const noLof = noLofDodgeMods(x, incoming, side === 'B', attackerInZoc(side, ctx.rangeCm, ctx.rangeCmB));
+  // No LoF reads the declared attack, even one a zone blocks (Alex,
+  // 2026-12-03): the chip, its limits and this -3 agree. The blocked
+  // attacker's opposing MODs stay off (incoming is null then).
+  const noLof = noLofDodgeMods(x, y?.weapon, side === 'B', attackerInZoc(side, ctx.rangeCm, ctx.rangeCmB));
   const lines = compact([
     // Dodge (PH=14) replaces the Attribute, so it isn't a MOD (MOD_CAP).
     d.ph !== null ? line(d.ph, msg('ledger.dodgePh', {ph: d.ph}), side) : line(x.profile.ph ?? 0, statLabel(x, 'ph'), null),
