@@ -178,6 +178,27 @@ test('the fixed die hides while Not opposed is on, and comes back as the player 
   assert.equal(off.classic.fixedFaceToFace, true);
 });
 
+test('the fixed die stays while it still counts: Not opposed against an active side that rolls nothing is one roll', () => {
+  /** @param {Params} c */
+  const wounds = (c) => JSON.stringify(calculate(c, runEngine));
+  // A link (or a saved roll) can reach Active burst 0; Classic's own stepper can't.
+  const c = /** @type {Params} */ (stateFromUrl('?mode=basic&burstA=0&fixedFaceToFace=true&unopposed=true').classic);
+  assert.equal(isUnopposed(c), false);
+  assert.notEqual(wounds(c), wounds({...c, fixedFaceToFace: false}));   // it changes the result...
+  assert.equal(fixedDieHelps(c), true);                                 // ...so its chip shows
+  // Reactive burst 0 (Classic's "rolls nothing" die): one roll too, but nothing to fix: hidden.
+  const outB = {...DEFAULT_PARAMS, burstB: 0, fixedFaceToFace: true, unopposed: true};
+  assert.equal(wounds(outB), wounds({...outB, fixedFaceToFace: false}));
+  assert.equal(fixedDieHelps(outB), false);
+  // Everywhere Classic's controls reach (Active burst 1+), the chip is as before: hidden exactly while Not opposed is on.
+  for (const burstA of [1, 3]) for (const burstB of [0, 1, 4]) for (const templateA of [false, true]) for (const templateB of [false, true]) {
+    for (const ammoB of /** @type {const} */ (['N', 'DODGE'])) for (const unopposed of [false, true]) {
+      const p = {...DEFAULT_PARAMS, burstA, burstB, templateA, templateB, ammoB, unopposed};
+      assert.equal(fixedDieHelps(p), !unopposed, JSON.stringify(p));
+    }
+  }
+});
+
 test('a Dodge against a Direct Template: the saved line gives the Dodge the chance the headline shows', () => {
   // The headline's figure, as the saved line rounds it ("45%").
   /** @param {import('../types.js').Headline} h @param {'active' | 'reactive'} side */

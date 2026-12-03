@@ -1,6 +1,6 @@
 // The classic calculator's rules: what each side's inputs show, and the save
 // it forces as one number. Pure; used by the reducer, the URL and the screen.
-import {AMMO, isUnopposed} from '../engine/calculate.js';
+import {AMMO, acts, isUnopposed} from '../engine/calculate.js';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
 import {SIDES} from '../lib/side.js';
@@ -58,9 +58,11 @@ export function classicSide(c, s) {
 // The fixed die (AC2) only does something in a Face to Face Roll: with Not
 // opposed on each roll is its own and calculate.js alone() turns it off. So
 // its chip hides then (Alex, 2026-12-03); the player's choice is kept and
-// comes back with the chip.
+// comes back with the chip. But Not opposed against a side that rolls nothing
+// is one roll after all (isUnopposed): with the active side out the fixed die
+// still counts, so the chip stays; with the reactive out it has no roll to fix.
 /** @param {Params} c */
-export const fixedDieHelps = (c) => !c.unopposed;
+export const fixedDieHelps = (c) => !c.unopposed || (!isUnopposed(c) && acts(c, 'B'));
 
 // A roll as Classic shows it. Classic has no Smoke button: a Smoke or
 // Eclipse throw is a Dodge there (Alex, 2026-12-03). Both win without a
