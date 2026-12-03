@@ -1,9 +1,10 @@
 // The classic calculator's rules: what each side's inputs show, and the save
 // it forces as one number. Pure; used by the reducer, the URL and the screen.
-import {AMMO} from '../engine/calculate.js';
+import {AMMO, isUnopposed} from '../engine/calculate.js';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
 import {SIDES} from '../lib/side.js';
+import {dodgesByAmmo} from '../rules/evade.js';
 import {EVADED} from '../rules/smoke.js';
 import {woundStates} from '../rules/woundStates.js';
 import {tEn} from '../i18n/index.js';
@@ -56,30 +57,37 @@ export function classicSide(c, s) {
 
 // A roll as Classic shows it. Classic has no Smoke button: a Smoke or
 // Eclipse throw is a Dodge there (Alex, 2026-12-03). Both win without a
-// Saving Roll, and against a Dodge or a shot the dice are the same. Every
-// way into Classic goes through here: "Modify in Classic", a link, a saved roll.
+// Saving Roll. But the engine counts Smoke as an attack and a Dodge not
+// (calculate.js isUnopposed): Smoke against a Direct Template is two rolls,
+// a Dodge one. So Not opposed is set from whether the roll really was two
+// rolls, and Classic rolls the same dice. Every way into Classic goes
+// through here: "Modify in Classic", a link, a saved roll.
 /**
  * @param {Params} c
  * @returns {Params}
  */
 export function toClassic(c) {
-  let out = c;
+  if (!SIDES.some((s) => c[`ammo${s}`] === 'SMOKE')) return c;
+  let out = {...c, unopposed: isUnopposed(c)};
   for (const s of SIDES) if (out[`ammo${s}`] === 'SMOKE') out = {...out, [`ammo${s}`]: 'DODGE'};
   return out;
 }
 
 // What each side's win shows in place of wounds (results/summary.js): Classic
-// has no troopers, so only a Dodge rolled on its own (Not opposed) has one,
-// "Dodged", as in the Matchup (rules/smoke.js winState). null: wounds.
+// has no troopers, so only a Dodge rolled on its own has one, "Dodged", as in
+// the Matchup (rules/smoke.js winState). null: wounds. On its own means the
+// engine really makes two rolls (calculate.js isUnopposed), not only that
+// Not opposed is on: against burst 0 the Dodge is one roll, and its win is
+// no wound.
 /**
  * @param {Params} c
  * @param {import('../types.js').Translator} [t]
  * @returns {{active: import('../types.js').WoundStep[] | null, reactive: import('../types.js').WoundStep[] | null} | null}
  */
 export function classicTargets(c, t = tEn) {
-  if (!c.unopposed) return null;
+  if (!isUnopposed(c)) return null;
   /** @param {import('../types.js').Side} s */
-  const evaded = (s) => (c[`ammo${s}`] === 'DODGE'
+  const evaded = (s) => (dodgesByAmmo(c, s)
     ? woundStates(null, null, {state: EVADED.dodge, onWin: true}).map((st) => ({...st, label: render(t, st.label)})) : null);
   return {active: evaded('A'), reactive: evaded('B')};
 }

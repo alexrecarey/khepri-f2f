@@ -619,6 +619,7 @@
  * @property {{active: string, reactive: string}} text the value as shown
  * @property {{active: string, reactive: string}} label under the value: wins / dodges / resets, or the State's name
  * @property {[string, string]} small the line under the bar: [left, right]
+ * @property {Record<'active' | 'reactive', 'dodge' | 'reset' | null>} [evasion] each side's roll when it is a Dodge or a Reset (rules/evade.js evasionOf)
  */
 
 // ---- The trooper search (search/buildIndex.js, search/search.js) ----
@@ -877,7 +878,8 @@
  * @property {boolean} coverOn the Cover chip is on (in cover, not in its Foxhole)
  * @property {boolean} hacked the other side's pick is a Comms Attack
  * @property {boolean} firewallRequired the trooper has its own Firewall, which can't be switched off
- * @property {boolean} fireteamChip the pick gets a bonus from a Fireteam
+ * @property {boolean} fireteamChip the Fireteam chip shows (rules/noLof.js fireteamChipHelps)
+ * @property {boolean} fireteamNamed the saved roll and share card name the team (rules/noLof.js fireteamNamed)
  * @property {boolean} targetedChip the other side's shot or program gains from Targeted, or this side Resets
  * @property {boolean} hackedChip the pick is a Reset
  * @property {boolean} noLofChip No LoF can change the side's roll (rules/noLof.js noLofHelps)

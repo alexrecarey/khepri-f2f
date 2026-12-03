@@ -84,17 +84,11 @@ function AttackDetail({a, side, name, dice, evade}) {
 }
 
 // Sheet body: why it's two attacks, how the order can end, each attack in detail.
-// Classic has no ledger: its Dodge is a side with Dodge ammunition (as
-// results/headline.js reads it).
-/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null, params?: import('../types.js').Params | null}} props */
-export function UnopposedSheetBody({s, ledger, diceLine, params}) {
+// evasion: which side's roll is a Dodge or Reset (headline.js h.evasion).
+/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null, evasion?: Record<Role, Evasion | null>}} props */
+export function UnopposedSheetBody({s, ledger, diceLine, evasion}) {
   const t = useT();
   const names = ledger?.names ?? {A: t('side.active'), B: t('side.reactive')};
-  /** @param {'A' | 'B'} side @returns {Evasion | null} */
-  const evasion = (side) => {
-    const kind = ledger?.ledger[side]?.kind;
-    return kind === 'dodge' || kind === 'reset' ? kind : params?.[`ammo${side}`] === 'DODGE' ? 'dodge' : null;
-  };
   const {joint} = s;
   // A side whose hit is a State (Smoke placed) says that, not "wounded"; the
   // trooper's name too when both sides' States read the same (two Dodges).
@@ -124,8 +118,8 @@ export function UnopposedSheetBody({s, ledger, diceLine, params}) {
           </div>
         ))}
       </div>
-      <AttackDetail a={s.attacks.active} side="active" name={names.A} dice={diceLine?.active} evade={evasion('A')} />
-      <AttackDetail a={s.attacks.reactive} side="reactive" name={names.B} dice={diceLine?.reactive} evade={evasion('B')} />
+      <AttackDetail a={s.attacks.active} side="active" name={names.A} dice={diceLine?.active} evade={evasion?.active ?? null} />
+      <AttackDetail a={s.attacks.reactive} side="reactive" name={names.B} dice={diceLine?.reactive} evade={evasion?.reactive ?? null} />
     </>
   );
 }

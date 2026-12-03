@@ -17,7 +17,7 @@ export default function ResultsPanel({s, status, diceLine, classic, ledger, save
     <section className="results-panel" aria-label={t('results.title')}>
       <div className="panel-head"><span className="label">{t('results.title')}</span><span className="sheet-actions"><SheetActions save={save} onShare={shareLink} /></span></div>
       {wait ? <WaitPanel picked={wait} />
-        : s ? <ResultsBody s={s} h={h} choice={choice} b={b} classic={classic} ledger={ledger} diceLine={diceLine} pending={pending} ui={ui} params={params} />
+        : s ? <ResultsBody s={s} h={h} choice={choice} b={b} classic={classic} ledger={ledger} diceLine={diceLine} pending={pending} ui={ui} />
         : pending ? <EngineLoading label={status} /> : <span className="empty">{status}</span>}
       {s && status && <span className="status">{status}</span>}
       {classic && <UnifiedSaveLink />}

@@ -13,7 +13,7 @@ import {army} from '../army/testArmy.mjs';
 import {classicSide, classicTargets, toClassic} from './classicView.js';
 import {matchupView} from './matchupView.js';
 import {reduce} from './reduce.js';
-import {classicRollSummary} from './rolls.js';
+import {classicRollSummary, currentSetup, makeRoll, setupKey} from './rolls.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {stateFromUrl, urlFromState} from './url.js';
 
@@ -112,4 +112,57 @@ test('a not-opposed Classic roll: each side\'s own chance in the results and the
   const r = classicRollSummary(shot, /** @type {import('../types.js').Summary} */ (results(shot)));
   assert.equal(r.rp, '55%');
   assert.notEqual(r.ap, '0%');
+});
+
+test('Smoke setups: Classic after "Modify in Classic" rolls the Matchup\'s dice (a Direct Template, a shot or a Dodge opposite)', () => {
+  // 'Gator' Chain Rifle and a Chain Rifle ARO (Direct Templates), Corax's Viral Combi Rifle, a Chaksa's Dodge, a 112's Smoke Grenades.
+  const gator = {...EMPTY_SIDE, unitId: 1580, factionId: 501, groupId: 1, optionId: 1, weaponKey: '18:'};
+  const chainAro = {...EMPTY_SIDE, unitId: 239, factionId: 302, groupId: 1, optionId: 2, weaponKey: '18:'};
+  for (const [A, B, name] of /** @type {const} */ ([
+    [gator, smoker, 'a Chain Rifle against a Smoke ARO'],
+    [smoker, chainAro, 'Smoke against a Chain Rifle ARO'],
+    [corax, smoker, 'a rifle against a Smoke ARO'],
+    [smoker, corax, 'Smoke against a rifle ARO'],
+    [smoker, {...chaksa, weaponKey: 'dodge'}, 'Smoke against a Dodge'],
+  ])) {
+    const {matchup, classic} = openInClassic(A, B);
+    assert.ok(matchup.ammoA === 'SMOKE' || matchup.ammoB === 'SMOKE', name);
+    assert.ok(classic.ammoA !== 'SMOKE' && classic.ammoB !== 'SMOKE', name);
+    // Win chances and wounds, row for row.
+    assert.deepEqual(calculate(classic, runEngine), calculate(matchup, runEngine), name);
+  }
+  // Against the Direct Template it is two rolls: Classic's Not opposed is on.
+  assert.equal(openInClassic(gator, smoker).matchup.templateA, true);
+  assert.equal(openInClassic(gator, smoker).classic.unopposed, true);
+  // An old link with Smoke against a template opens the same way.
+  assert.equal(stateFromUrl('?mode=basic&ammoB=SMOKE&templateA=true').classic?.unopposed, true);
+});
+
+test('a Dodge whose roll is not really two rolls never shows as wounds, whatever Not opposed says', () => {
+  // Not opposed on, the other side rolls nothing (burst 0): one roll. Both ways round.
+  for (const [dodger, idle, role] of /** @type {const} */ ([['A', 'B', 'active'], ['B', 'A', 'reactive']])) {
+    const p = fullParams({[`burst${dodger}`]: 2, [`successValue${dodger}`]: 14, [`ammo${dodger}`]: 'DODGE', [`burst${idle}`]: 0, unopposed: true});
+    assert.equal(classicTargets(p), null, dodger);
+    const s = /** @type {import('../types.js').Summary} */ (results(p));
+    assert.equal(s.wpo[role], 0, dodger);
+    assert.equal(s.atLeast[role][0], 0, dodger);
+    assert.ok(s.win[role] > 0.9, dodger);
+  }
+});
+
+test('a Classic roll saved with Smoke loads as a Dodge, still counts as saved, and the stored roll is left as it was', () => {
+  const stored = fullParams({burstA: 1, successValueA: 14, ammoA: 'SMOKE', burstB: 1, successValueB: 11, ammoB: 'DODGE', unopposed: true});
+  const roll = makeRoll({mode: 'basic', setup: stored, summary: {a: '', r: '', ad: '', rd: '', setup: '', ap: '', rp: ''}, now: 1});
+  const before = {...initialState(), lists: {...initialState().lists, saved: [roll]}};
+  const loaded = reduce(before, {type: 'loadRoll', id: roll.id});
+  assert.equal(loaded.mode, 'basic');
+  assert.equal(loaded.classic.ammoA, 'DODGE');
+  // Loading doesn't rewrite the stored roll.
+  assert.deepEqual(loaded.lists.saved, before.lists.saved);
+  assert.equal(/** @type {Params} */ (loaded.lists.saved[0].setup).ammoA, 'SMOKE');
+  // The Save button's check (ui/useSaveRoll.js): this setup is that roll.
+  const key = setupKey(loaded.mode, currentSetup(loaded));
+  assert.equal(loaded.lists.saved.find((r) => setupKey(r.mode, r.setup) === key)?.id, roll.id);
+  // So tapping it removes the stored roll instead of adding a second one.
+  assert.deepEqual(reduce(loaded, {type: 'deleteRoll', id: roll.id}).lists.saved, []);
 });

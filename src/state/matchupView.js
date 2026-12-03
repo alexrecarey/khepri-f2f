@@ -15,7 +15,7 @@ import {deriveInputs} from '../rules/matchup.js';
 import {
   bangbombHelps, firewallMod, hackedHelps, hasNoCover, immAHelps, surpriseAttackOffered, targetedHelps, targetedResetHelps,
 } from '../rules/modifiers.js';
-import {attackerInZoc, fireteamChipHelps, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
+import {attackerInZoc, fireteamChipHelps, fireteamNamed, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
 import {RANGE_BANDS, rangeModFor} from '../rules/ranges.js';
 import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
@@ -178,6 +178,8 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     // Fireteam, only while the pick gets a bonus from it, or its Sixth Sense
     // would lift No LoF.
     fireteamChip: fireteamChipHelps(resolved, other?.weapon, side === 'B', inZoc),
+    // The saved roll and the share card name the team only when it does something for the pick.
+    fireteamNamed: fireteamNamed(resolved, other?.weapon, side === 'B', inZoc),
     targetedChip: targetedHelps(other) || targetedResetHelps(resolved),
     hackedChip: hackedHelps(resolved),
     noLofChip: noLofHelps(resolved, other?.weapon, side === 'B', inZoc),

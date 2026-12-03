@@ -4,7 +4,7 @@
 // under the bar carries what the headline gave up, so wounds per order never
 // leaves the card.
 import {tEn} from '../i18n/index.js';
-import {dodgeWinsByNone} from '../rules/evade.js';
+import {dodgeWinsByNone, dodgesByAmmo, evasionOf} from '../rules/evade.js';
 import {onlyState, pct} from './summary.js';
 
 // The choices. Their names and hints are src/i18n's headline.<choice> /
@@ -72,7 +72,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
   // A Dodging or Resetting side's label ('dodges' / 'resets'), or null. A
   // Dodge against Smoke rolls on its own (not face to face): a State, Dodged.
   const evade = per((side) => (state[side] ? null : sides?.[letter(side)]?.kind === 'reset' ? t('headline.resets')
-    : params?.[`ammo${letter(side)}`] === 'DODGE' ? t('headline.dodges') : null));
+    : dodgesByAmmo(params, letter(side)) ? t('headline.dodges') : null));
   // Each side's big number and what it is. A Dodge causes no wounds, so it
   // shows its chance to dodge (rules/evade.js dodgeWinsByNone: against a
   // Direct Template that is the chance nobody wins).
@@ -109,5 +109,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
       : state[side] ?? (kind === 'wpo' ? t('headline.wpoLabel') : t('headline.woundLabel')))),
     // The line under the bar: [left, right].
     small: [small.active, small.reactive],
+    // What each side's roll is, for the not-opposed sheet's titles.
+    evasion: per((side) => evasionOf(params, letter(side), sides)),
   };
 }
