@@ -8,33 +8,61 @@ results of the Python engine it replaced (kept as a fixed reference), and the
 dice rules are tested in engine-rs/tests (`cargo test`). Layout and dependency
 rules are in README.md ("How it's put together").
 
-CLAUDE.md is a symlink to this file, so every agent reads the same text:
-edit AGENTS.md, never replace the link with a copy.
+This file is for anyone (human or agent) changing the repo. CLAUDE.md is a
+symlink to it, so every agent reads the same text: edit AGENTS.md, never
+replace the link with a copy. How we write code here, with examples and the
+checklist to run before a PR: STYLE.md. The game rulings the code relies on:
+GAME_RULES.md.
 
 ## Commands
 
 - Node 24 LTS (`.nvmrc`, Volta pin); `yarn` installs (yarn 3.3.0; packages come from the registry, `.yarn/cache` is not committed)
 - `yarn test` — type check + JS tests (`node --test` over src/ and worker/, including the WASM engine against
   engine.golden.json) + engine tests (`cargo test` in engine-rs/; needs rustup)
-- `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/ and worker/, strict, JSDoc-typed; `tsconfig.json`).
+- `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/ and worker/, strict, JSDoc-typed, `noUnusedLocals`; `tsconfig.json`).
   The tests run under `tsconfig.tests.json`, strict but without `noImplicitAny`: fixtures pass the minimum a function reads (Alex, 2026-10-24)
 - `yarn build` — production build (CI runs this too)
 - `yarn build:engine` — rebuild src/engine/wasm/ from engine-rs/ (rustup + wasm-pack); commit the output.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
 - `yarn dev` — dev server
+- `scripts/fetch-army.mjs` needs network access to api.corvusbelli.com.
 
-## Working conventions
+## Branches, pull requests and history
 
 - One branch per feature off `dev`; its PR goes into `dev`
   (`gh pr create --base dev`: GitHub's default branch is still `main`).
-  PRs are rebase-merged.
 - `main` is production (infinitythecalculator.com). Alex merges `dev` into
   `main` by hand, and that merge is the release. Never commit to `main` or
   `dev` directly.
-- Keep the short "why" comments when refactoring.
-- `scripts/fetch-army.mjs` needs network access to api.corvusbelli.com.
+- One change per PR. Everything in the diff is in the description; an
+  unrelated fix or feature is its own PR. Product changes (what the picker
+  lists, how it sorts) are agreed with Alex before the PR.
+- Fill every section of the PR template (`.github/pull_request_template.md`),
+  including which screens the change reaches.
+- Every commit is a good tree: no file added in one commit and deleted in
+  the next, no caches or binaries (`.yarn/cache`). Squash fixups before
+  review: with rebase-merge, every commit lands on `dev`.
+- Alex merges; never merge your own PR, and never as a merge commit.
+  PRs are rebase-merged, with one exception: when a contributor's PR needs
+  changes, the maintainer (or an agent working for him) pushes commits onto
+  that PR's branch (never a force-push) and squash-merges it. No replacement
+  PR.
 
-## Every change gets a preview URL
+### Before opening a PR
+
+Run STYLE.md "Before you open a PR" over `git diff dev...` and fix what it
+finds, then `gh pr create --base dev`.
+
+### Reviewing a contributor's PR
+
+Read the diff against this file and STYLE.md's checklist; grep for every new
+condition, helper and constant to see whether it already existed. Report
+each finding with file:line, the rule it breaks and what it should be, split
+into behaviour fixes and cleanups (as #117 and #118 were). Check that the
+description covers the whole diff, the base is `dev`, and every new ruling
+is flagged for Alex (see "Rulings" below).
+
+### Every change gets a preview URL
 
 Alex tests on Cloudflare preview deploys, not on a local machine. So for any
 change, without being asked:
@@ -53,9 +81,22 @@ change, without being asked:
 
 # Code quality rules
 
-Rules for anyone (human or agent) changing this repo. They come from the
-calculator-redesign review (PR #42); each one guards against a bug or a cost
-that review found. Layout: README.md; commands: above.
+Each rule guards against a bug or a cost a review found: the
+calculator-redesign review (PR #42) and the review of the October-November
+contributor PRs (#117, #118).
+
+## Before you write
+- Search before you write a condition, helper or constant: grep the kind
+  check (`kind === 'dodge'`), the number, the skill or the word. Most review
+  findings are a second copy of something that already existed
+  (`isEvasion`, `TEAM_SIZE.HARIS`, `saveAttribute`, `extraNumbers`).
+- A feature reaches every way into and out of a roll: the Matchup, Classic,
+  a share link and its card, a saved roll, the Settings figures. Every
+  caller of a function you change passes what you added. Say in the PR
+  which ones it doesn't touch and why.
+- A change that widens `engine/params.js` (a new AMMO key, a bigger LIMIT)
+  or `state/schema.js` (a new field) changes the URL and saved rolls: say
+  so in the PR.
 
 ## Layering
 - Dependencies point one way: `ui -> state -> rules -> army`, with
@@ -70,6 +111,18 @@ that review found. Layout: README.md; commands: above.
   don't decide which MODs apply, which inputs show, or which weapon is default.
 - Small shared helpers (short unit name, Lieutenant, non-lethal weapon...) are
   written once, next to the data they read (`src/army/`), and imported.
+- Code that only `scripts/` uses (and its own test) lives in `scripts/`;
+  `src/` holds what the app, the Worker and the tests run.
+
+## Functional at the boundary
+- A function never writes to its inputs (the army, the state, a side, a
+  weapon): it returns a new value (`{...x, weapon}`).
+  `src/state/purity.test.mjs` runs on deep-frozen inputs; a new pure entry
+  point (a view, a `results/` function) is added there.
+- Build a value in one go; don't patch it after it's built (a loop that
+  rewrites `inputs.arm` at the end is the rule written twice). Builders
+  return their lines; nothing is pushed into a shared list.
+- Local `let`, loops and Map building inside a function are fine.
 
 ## One source of truth
 - Each game rule is one function or constant in `src/rules/`. The engine input
@@ -81,9 +134,12 @@ that review found. Layout: README.md; commands: above.
   it (`immAChip: kind === 'dodge'`): the chip and the roll would drift apart.
 - Bracketed values (`Silent (-6)`, `Dodge (+3)`, `BS Attack (-3)`) are read
   with `extraNumbers` (`src/army/traits.js`), never with a hand-written loop.
-- Numbers from the rules or the engine are named constants (`MOD_CAP`,
-  `LIMITS`, `COVER_BS_MOD`...), never typed again elsewhere.
-- Never classify things by their display label (`label.startsWith(...)`).
+- Numbers and names from the rules or the engine are named constants
+  (`MOD_CAP`, `LIMITS`, `COVER_BS_MOD`, `TEAM_SIZE`, `SKILL_NAME`...), never
+  typed again elsewhere. Export the table rather than copy a value from it.
+- Never classify things by their display label (`label.startsWith(...)`,
+  `hit.parent` as "is Team-Ops", two rendered strings compared): carry a
+  flag or a key.
 - State stores what the player chose, not what can be derived (default
   weapons, summaries, results).
 - What crosses a boundary from outside (URL, localStorage, `?card=`) is
@@ -92,7 +148,17 @@ that review found. Layout: README.md; commands: above.
   and `lib/parse.js` `parseOr` is the one parse policy (never throw; a bad
   field falls back to its default, the rest is kept). No hand-written check
   beside a schema.
-- Write the rule in GAME_RULES.md when Alex rules on it.
+
+## Rulings
+- Every game rule the code relies on is a line in GAME_RULES.md. A ruling
+  (a reading where the wiki is unclear or silent) says who made it and when:
+  Alex's read `(Alex, <date>)`, in GAME_RULES.md and in the code comment
+  that states the rule.
+- A contributor may add or change a ruling, flagged on its line and in the
+  code comment as `(proposed by <name>, <date>, awaiting Alex)`, and ticks
+  the rulings box in the PR template. Alex replaces the flag with
+  `(Alex, <date>)` when he confirms. Never record a ruling under your own
+  name alone: rulings have gone wrong that way before.
 
 ## Async and data loading
 - A cached lazy promise (`x ??= import(...)`) resets on rejection so the next
@@ -126,22 +192,36 @@ that review found. Layout: README.md; commands: above.
 
 ## Dead code and dev tools
 - Delete code, files, tests and dependencies together with the feature that
-  used them. Don't keep "maybe later" code paths.
+  used them. Don't keep "maybe later" code paths, fallbacks that can't be
+  reached, or lookups only a test uses. `yarn typecheck` (`noUnusedLocals`)
+  fails on an unused variable or import.
 - Dev and preview-only tools (fixtures, debug overlays) are gated on
   `import.meta.env.DEV || __PREVIEW__` and never write to the user's storage.
 
 ## Tests
 - Pure logic gets `node --test` tests next to it. Property tests are good, but
   every rule interaction that matters (ARM=0 x Dodge, MOD cap, immunities...)
-  also gets a deterministic case.
+  also gets a deterministic case. A new chip or State gets a case with each
+  existing chip that touches the same roll (No LoF x Smoke zone).
+- A rule that reads army data, or a bound it must fit (`LIMITS`), gets a
+  sweep over army.json that checks the invariant.
+- A search change adds its queries, and the ones it could make worse, to
+  `src/search/eval/hard-cases.json`.
 - Bug fixes come with a test that fails without the fix.
-- Generated files (`src/search/index.json`, `src/army/army.json`) are checked
-  in CI against their sources.
+- A refactor pins the behaviour first (a "Tests: pin ..." commit that passes
+  before and after) and shows in the PR that nothing changed.
+- Generated files have a CI check in `.github/workflows/test.yml`:
+  regenerated and diffed (`src/search/index*.json`: `yarn
+  check-search-index`), or validated (`src/army/army.json`:
+  `src/army/pipeline.test.mjs`). A PR that adds a generated file adds its
+  check.
 - `yarn test:js` and `yarn build` pass before every commit.
 
 ## Comments
 - Short files, short "why" comments. Keep them when refactoring; adapt the
   wording, don't drop the reason.
+- When code changes, the comments above it change with it (a file's header
+  too).
 
 # Reference
 
