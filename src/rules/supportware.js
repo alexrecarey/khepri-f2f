@@ -55,7 +55,7 @@ export const assistedFireHelps = (x) => x?.weapon?.kind === 'bs' && !ownMarksman
 
 // Enhanced Reaction can change x's roll: a BS Attack in ARO. It is always B2
 // in ARO, whatever the weapon's Burst, so a B1 weapon rolls two dice too
-// (Brandon, 2026-11-03). Only a full Burst (modifiers.js shotBurst) of 2 or
+// (Alex, 2026-12-04). Only a full Burst (modifiers.js shotBurst) of 2 or
 // more that Total Reaction or Neurocinetics keeps already gains nothing.
 /**
  * @param {import('../types.js').ResolvedSide | null | undefined} x
