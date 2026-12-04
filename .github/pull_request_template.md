@@ -14,10 +14,10 @@
 <!-- Tick what this touches; say why for anything it should touch but doesn't. -->
 - [ ] Matchup
 - [ ] Classic
-- [ ] Share card
-- [ ] Saved roll
+- [ ] share card
+- [ ] saved roll
 - [ ] Settings
-- [ ] Worker card (`/s?<setup>`)
+- [ ] Worker card
 - [ ] URL or saved-state schema (`engine/params.js`, `state/schema.js`)
 
 ## Rulings

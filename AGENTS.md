@@ -20,7 +20,8 @@ GAME_RULES.md.
 - `yarn test` — type check + JS tests (`node --test` over src/ and worker/, including the WASM engine against
   engine.golden.json) + engine tests (`cargo test` in engine-rs/; needs rustup)
 - `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/ and worker/, strict, JSDoc-typed, `noUnusedLocals`; `tsconfig.json`).
-  The tests run under `tsconfig.tests.json`, strict but without `noImplicitAny`: fixtures pass the minimum a function reads (Alex, 2026-10-24)
+  The tests run under `tsconfig.tests.json`, strict but without `noImplicitAny`: fixtures pass the minimum a function reads (Alex, 2026-10-24).
+  It also turns `noUnusedLocals` off, for now, for the tests, scripts/, the skills' scripts and vite.config.js (34 unused names to clean up first)
 - `yarn build` — production build (CI runs this too)
 - `yarn build:engine` — rebuild src/engine/wasm/ from engine-rs/ (rustup + wasm-pack); commit the output.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
@@ -90,10 +91,11 @@ contributor PRs (#117, #118).
   check (`kind === 'dodge'`), the number, the skill or the word. Most review
   findings are a second copy of something that already existed
   (`isEvasion`, `TEAM_SIZE.HARIS`, `saveAttribute`, `extraNumbers`).
-- A feature reaches every way into and out of a roll: the Matchup, Classic,
-  a share link and its card, a saved roll, the Settings figures. Every
-  caller of a function you change passes what you added. Say in the PR
-  which ones it doesn't touch and why.
+- A feature reaches every way into and out of a roll:
+  Matchup, Classic, share card, saved roll, Settings, Worker card
+  (the card the Worker works out from a setup, `worker/setupCard.js`, tested
+  at `/s?<setup>`). Every caller of a function you change passes what you
+  added. Say in the PR which ones it doesn't touch and why.
 - A change that widens `engine/params.js` (a new AMMO key, a bigger LIMIT)
   or `state/schema.js` (a new field) changes the URL and saved rolls: say
   so in the PR.
@@ -194,7 +196,8 @@ contributor PRs (#117, #118).
 - Delete code, files, tests and dependencies together with the feature that
   used them. Don't keep "maybe later" code paths, fallbacks that can't be
   reached, or lookups only a test uses. `yarn typecheck` (`noUnusedLocals`)
-  fails on an unused variable or import.
+  fails on an unused variable or import in src/ and worker/ (not yet in the
+  tests, scripts/ or vite.config.js: `tsconfig.tests.json`).
 - Dev and preview-only tools (fixtures, debug overlays) are gated on
   `import.meta.env.DEV || __PREVIEW__` and never write to the user's storage.
 
