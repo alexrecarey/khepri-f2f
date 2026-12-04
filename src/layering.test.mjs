@@ -42,19 +42,22 @@ function* modules(dir) {
 
 // Static `import x from '…'` / `export … from '…'` and dynamic `import('…')`
 // specifiers. Lines that are comments are skipped, so prose about imports
-// does not count; a JSDoc type (`{import('...').T}`) on them is not prose and
-// is read.
+// does not count. A JSDoc block (`/** … */`) is types, not prose: every
+// `import('…')` in it is read, on whichever line of the block it sits.
 const STATIC = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]/;
 const SIDE_EFFECT = /^\s*import\s*['"]([^'"]+)['"]/;
 const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-const JSDOC_TYPE = /\{[^}]*\}/g;
 export function specifiers(source) {
   const out = [];
+  let inJsdoc = false;
   for (const line of source.split('\n')) {
-    if (/^\s*(\/\/|\*|\/\*)/.test(line)) {
-      for (const [type] of line.matchAll(JSDOC_TYPE)) for (const d of type.matchAll(DYNAMIC)) out.push(d[1]);
+    if (inJsdoc || /^\s*\/\*\*/.test(line)) {
+      for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
+      // The block goes on unless it closes on this line (after its `/**`).
+      inJsdoc = !line.replace(/^\s*\/\*\*/, '').includes('*/');
       continue;
     }
+    if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
     const m = STATIC.exec(line) ?? SIDE_EFFECT.exec(line);
     if (m) out.push(m[1]);
     for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
@@ -125,9 +128,15 @@ test('layering: specifiers() reads static, re-export, dynamic and JSDoc type imp
     "// import x from './comment.js';",
     " * import y from './doc.js';",
     "const f = () => import('./f.js');",
+    "/**",
     " * @param {import('../ui/x.js').T | import('../ui/y.js').U} g",
+    " * @param {{a: number,",
+    " *   b: import('../ui/Chips.jsx').Foo}} p",
+    " */",
     "/** @typedef {import('../h.js').H} H */",
+    "const v = /** @type {import('../i.js').I} */ (w);",
     "// a type import('./prose.js') in prose",
+    "// x ??= import('./lazy.js')",
   ].join('\n');
-  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../h.js']);
+  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../ui/Chips.jsx', '../h.js', '../i.js']);
 });
