@@ -42,14 +42,19 @@ function* modules(dir) {
 
 // Static `import x from '…'` / `export … from '…'` and dynamic `import('…')`
 // specifiers. Lines that are comments are skipped, so prose about imports
-// does not count.
+// does not count; a JSDoc type (`{import('...').T}`) on them is not prose and
+// is read.
 const STATIC = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]/;
 const SIDE_EFFECT = /^\s*import\s*['"]([^'"]+)['"]/;
 const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
+const JSDOC_TYPE = /\{[^}]*\}/g;
 export function specifiers(source) {
   const out = [];
   for (const line of source.split('\n')) {
-    if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+    if (/^\s*(\/\/|\*|\/\*)/.test(line)) {
+      for (const [type] of line.matchAll(JSDOC_TYPE)) for (const d of type.matchAll(DYNAMIC)) out.push(d[1]);
+      continue;
+    }
     const m = STATIC.exec(line) ?? SIDE_EFFECT.exec(line);
     if (m) out.push(m[1]);
     for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
@@ -111,7 +116,7 @@ test('layering: army/ imports only i18n/message.js from i18n/', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('layering: specifiers() reads static, re-export and dynamic imports, not comments', () => {
+test('layering: specifiers() reads static, re-export, dynamic and JSDoc type imports, not comments', () => {
   const src = [
     "import a from './a.js';",
     "import {b, c as d} from '../b/c.js';",
@@ -120,6 +125,9 @@ test('layering: specifiers() reads static, re-export and dynamic imports, not co
     "// import x from './comment.js';",
     " * import y from './doc.js';",
     "const f = () => import('./f.js');",
+    " * @param {import('../ui/x.js').T | import('../ui/y.js').U} g",
+    "/** @typedef {import('../h.js').H} H */",
+    "// a type import('./prose.js') in prose",
   ].join('\n');
-  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js']);
+  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../h.js']);
 });
