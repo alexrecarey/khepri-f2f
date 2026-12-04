@@ -14,7 +14,10 @@
     "jsx": "react-jsx",
     "lib": ["es2022", "dom", "dom.iterable"],
     "types": ["node"],
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // Unused variables and imports are dead code (AGENTS.md). Parameters stay
+    // allowed: positional signatures like (x, y, side, ctx) are the house style.
+    "noUnusedLocals": true
   },
   "include": ["src", "worker"],
   "exclude": ["src/engine/wasm/*.js", "**/*.test.mjs"]
