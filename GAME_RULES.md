@@ -4,6 +4,11 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
 (fireteam charts: `src/army/fireteams.js`). Checked against
 [infinitythewiki.com](https://infinitythewiki.com/), which tracks N5.3.
 
+Each ruling says who made it and when: `(Alex, <date>)`. Anyone may add or
+change one, flagged `(proposed by <name>, <date>, awaiting Alex)` on its line
+and in the code comment, with the rulings box ticked in the PR; Alex replaces
+the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
+
 ## Rolls
 - d20 against a Success Value (SV). Roll ≤ SV succeeds; roll = SV is a critical. SV above 20 crits from 1 up.
 - MODs total at most ±12. Fireteam +1 BS is a MOD and counts; Dodge PH=14 replaces the Attribute and doesn't.
