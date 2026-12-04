@@ -68,8 +68,8 @@ Constants carry their unit or kind: `ZOC_CM`, `NO_LOF_DODGE_MOD`,
   // - In ARO it can react only to an attacker inside its ZoC, ...
   // A Deployable's -3 (Mines) isn't modelled.
   ```
-- A ruling not yet confirmed carries its flag in the comment too:
-  `(proposed by <name>, <date>, awaiting Alex)`, as in GAME_RULES.md.
+- A ruling not yet confirmed carries its flag in the comment too, as in
+  GAME_RULES.md (AGENTS.md, "Rulings").
 - The "why" goes in `//` lines above a function; the types go in their own
   `/** @param */` block. Typedef aliases sit at the top of the file.
 - Present tense, short sentences. Use the game's capitalised terms: Dodge,
@@ -115,7 +115,7 @@ Use No LoF (`rules/noLof.js`) as the model:
 5. **The ledger line** comes from the same MOD function as the engine
    input.
 6. **GAME_RULES.md** gets the rule, with Alex's ruling and its date, or
-   flagged `(proposed by <name>, <date>, awaiting Alex)` until he confirms.
+   flagged as AGENTS.md "Rulings" says until he confirms.
 7. **Tests:**
    - a deterministic case for each interaction with the existing chips
      (Fireteam of 5, Sixth Sense, zones)
@@ -147,7 +147,8 @@ Use No LoF (`rules/noLof.js`) as the model:
 - **Files and names.**
   - Group tests by game topic (`dodge.test.mjs`, `zones.test.mjs`), not one
     per module.
-  - Each file starts with a one-line header and `// Run with: yarn test:js`.
+  - A new test file starts with a one-line header and
+    `// Run with: yarn test:js`, as most do.
   - A test name is a sentence that states the rule: `'Dodge (-3): the
     attacker takes -3 while the user Dodges; not its own Dodge'`.
   - Put the arithmetic in a comment on the assertion: `// BS 12 +3 range -3`.
@@ -180,10 +181,10 @@ Use No LoF (`rules/noLof.js`) as the model:
 - The template (`.github/pull_request_template.md`) asks for:
   - What changes for the player, with a before/after figure for a behaviour
     change ("Immobilize-A goes from 22.6% to 19.7%").
-  - One section per item, each with its ruling: (Alex, date), or flagged
-    as proposed and awaiting Alex.
-  - The screens it reaches (Matchup, Classic, share card, saved roll,
-    Settings, Worker card), and those it doesn't.
+  - One section per item, each with its ruling: `(Alex, <date>)`, or the
+    flag from AGENTS.md "Rulings".
+  - The screens it reaches, and those it doesn't:
+    Matchup, Classic, share card, saved roll, Settings, Worker card.
   - Checks: typecheck, test:js, test:engine, build, layering with no new
     exemption.
   - Worth a hard look: the parts you are least sure of.
@@ -203,11 +204,12 @@ the same list.
    a computed "is on", a comparison of labels)? Move it to the view.
 4. Anything classified by a name or a label? Carry a flag or a key instead.
 5. Each function whose signature you changed: did every caller change
-   (Matchup, Classic, share card, saved roll, Settings, the Worker)?
+   (Matchup, Classic, share card, saved roll, Settings, Worker card)?
 6. Comments: does every header and "why" above changed code still say what
    the code does?
 7. Dead code: fallbacks that can't happen, lookups only a test uses,
-   unused variables (`yarn typecheck` reports them).
+   unused variables (`yarn typecheck` reports them in src/ and worker/;
+   check tests and scripts/ by eye).
 8. Tests:
    - each new interaction has a case
    - a bug fix's test fails without the fix
