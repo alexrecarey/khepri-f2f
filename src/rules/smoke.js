@@ -61,9 +61,10 @@ export function smokeNotOpposed(x, y) {
   return null;
 }
 
-// Smoke Grenades and Eclipse Grenades are thrown at a point near the user:
-// their 0 MOD stops at 8", so picking one moves the user's own range there
-// (state/reduce.js pickWeapon), the other trooper's stays. A Launcher keeps
+// Smoke Grenades and Eclipse Grenades have no target trooper, so by default
+// they use their best range band, 0-8": picking one moves the user's own
+// range there (state/reduce.js pickWeapon), the other trooper's stays. The
+// calculator's default, not a game rule (Alex, 2026-12-09). A Launcher keeps
 // its 0 MOD to 24": its pick leaves the range alone.
 /** @param {import('../types.js').WeaponEntry} w */
 export const throwsClose = (w) => w.kind === 'smoke' && bestBandTo(w.row) <= RANGE_BANDS[0].to;

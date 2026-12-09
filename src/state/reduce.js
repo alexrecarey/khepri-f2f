@@ -161,8 +161,8 @@ export function reduce(state, action) {
     // does so from there (Alex, 2026-10-19). The CC side has no range, so a
     // split range closes on both. Any other pick drops Berserk (a CC Attack).
     // A Zone of Control weapon (Jammer) reaches 8", so it closes the range too.
-    // A Smoke grenade (throwsClose, rules/smoke.js) is thrown within 8" of its
-    // user, wherever the other trooper stands: the range splits, the
+    // A Smoke grenade (throwsClose, rules/smoke.js) has no target trooper, so
+    // by default it uses its best range band: the range splits, the
     // thrower's side goes to 0-8", the other side keeps the distance it had.
     // Leaving the grenade joins the range again at the other trooper's
     // distance, unless the player had split it before (unsplit).
