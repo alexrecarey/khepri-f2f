@@ -2,6 +2,7 @@
 // Rolls, as the lines it adds up to (lines.js); and the empty inputs of a
 // side that rolls nothing. ctx: matchup.js deriveInputs.
 import {ZERO_PAIN} from '../army/hacking.js';
+import {isEvasion} from '../army/weapons.js';
 import {
   LIMITS, bangbombMod, dodgeExtras, evades, fireteamBonuses, hackedResetMod, immADodgeMod, targetedResetMod,
 } from './modifiers.js';
@@ -41,7 +42,10 @@ function dodgeInputs(x, y, side, incoming, ctx) {
   const o = other(side);
   // Bangbomb on: struck where it can't help (a template).
   const bang = bangbombMod(x, incoming);
-  const noLof = noLofDodgeMods(x, incoming, side === 'B', attackerInZoc(side, ctx.rangeCm, ctx.rangeCmB));
+  // No LoF reads the declared attack, even one a zone blocks (Alex,
+  // 2026-12-03): the chip, its limits and this -3 agree. The blocked
+  // attacker's opposing MODs stay off (incoming is null then).
+  const noLof = noLofDodgeMods(x, y?.weapon, side === 'B', attackerInZoc(side, ctx.rangeCm, ctx.rangeCmB));
   const lines = compact([
     // Dodge (PH=14) replaces the Attribute, so it isn't a MOD (MOD_CAP).
     d.ph !== null ? line(d.ph, msg('ledger.dodgePh', {ph: d.ph}), side) : line(x.profile.ph ?? 0, statLabel(x, 'ph'), null),
@@ -99,9 +103,9 @@ function resetInputs(x, y, side, ctx) {
 }
 
 // A Dodge or Reset that can't evade the attack it faces (modifiers.js
-// evades) isn't rolled against it: the attack is a Normal Roll. Except
-// against Smoke: a Normal Roll under the template, rolled on its own next to
-// the throw's (rules/smoke.js smokeNotOpposed), so no opposing MODs.
+// evades) isn't rolled against it: the attack is a Normal Roll. Against
+// Smoke it is rolled, on its own next to the throw (rules/smoke.js
+// smokeNotOpposed), so with no opposing MODs.
 /**
  * @param {Evader} x
  * @param {Trooper | null} y
@@ -112,7 +116,7 @@ function resetInputs(x, y, side, ctx) {
  */
 export function evadeInputs(x, y, side, incoming, ctx) {
   const reset = x.weapon.kind === 'reset';
-  if (!evades(x, incoming) && incoming?.kind !== 'smoke') {
+  if (!evades(x, incoming)) {
     // Only an attack (a weapon) can't be evaded.
     const weapon = /** @type {import('../types.js').WeaponEntry} */ (incoming).row.name;
     return {
@@ -150,4 +154,27 @@ export const dodgeWinsByNone = (p, side) => Boolean(p?.[`template${other(side)}`
  * @param {Partial<Params> | null | undefined} p the engine params
  * @returns {Side | null}
  */
-export const templateDodger = (p) => SIDES.find((side) => p?.[`ammo${side}`] === 'DODGE' && dodgeWinsByNone(p, side)) ?? null;
+export const templateDodger = (p) => SIDES.find((side) => dodgesByAmmo(p, side) && dodgeWinsByNone(p, side)) ?? null;
+
+// Side evades by its engine params: a Dodge or a Reset rolls DODGE
+// ammunition (dodgeInputs, resetInputs), and so does Classic's Dodge button.
+/**
+ * @param {Partial<Params> | null | undefined} p the engine params
+ * @param {Side} side
+ */
+export const dodgesByAmmo = (p, side) => p?.[`ammo${side}`] === 'DODGE';
+
+// What side's roll is, as the not-opposed results title it: a Dodge, a
+// Reset, or null (an attack). The Matchup's ledger says which; Classic has
+// none, so a side with DODGE ammunition is a Dodge there.
+/**
+ * @param {Partial<Params> | null | undefined} p the engine params
+ * @param {Side} side
+ * @param {import('../types.js').Ledger | null | undefined} sides the ledger's sides, or null (Classic)
+ * @returns {'dodge' | 'reset' | null}
+ */
+export function evasionOf(p, side, sides) {
+  const l = sides?.[side];
+  if (isEvasion(l)) return l.kind;
+  return !sides && dodgesByAmmo(p, side) ? 'dodge' : null;
+}

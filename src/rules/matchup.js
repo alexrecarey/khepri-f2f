@@ -5,7 +5,7 @@
 // one each side makes and what the two sides do to each other's roll. Every
 // helper returns what it found (inputs, lines, notes); this is the one place
 // that puts the two sides' results together.
-import {isNonLethal, stateCaused} from '../army/weapons.js';
+import {isEvasion, isNonLethal, stateCaused} from '../army/weapons.js';
 import {attackStat, opposingMods, reaches} from './modifiers.js';
 import {SIDES, other} from '../lib/side.js';
 import {compact, line, note, section} from './lines.js';
@@ -100,7 +100,7 @@ function sideRoll(x, y, s, ctx) {
   // The branches below pick the roll by w's kind, so each cast of x says
   // what w is.
   if (!w) return {incomplete: true};
-  if (w.kind === 'dodge' || w.kind === 'reset') {
+  if (isEvasion(w)) {
     return {roll: evadeInputs(/** @type {Evader} */ (x), y, s, vis[other(s)].blocked ? null : y?.weapon, ctx)};
   }
   if (w.kind === 'none') {

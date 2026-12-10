@@ -13,14 +13,14 @@ import {defaultWeapon, sortWeapons} from '../rules/defaultWeapon.js';
 import {buildLedger, renderDerived} from '../rules/ledger.js';
 import {deriveInputs} from '../rules/matchup.js';
 import {
-  bangbombHelps, fireteamHelps, firewallMod, hackedHelps, hasNoCover, immAHelps, surpriseAttackOffered, targetedHelps, targetedResetHelps,
+  bangbombHelps, firewallMod, hackedHelps, hasNoCover, immAHelps, surpriseAttackOffered, targetedHelps, targetedResetHelps,
 } from '../rules/modifiers.js';
-import {attackerInZoc, fireteamLiftsNoLof, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
+import {attackerInZoc, fireteamChipHelps, fireteamNamed, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
 import {RANGE_BANDS, rangeModFor} from '../rules/ranges.js';
 import {outOfFireteam, suppressiveFireChoices, suppressiveFireHelps, withSuppressiveFire} from '../rules/suppressiveFire.js';
 import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
-import {supportwareChips} from '../rules/supportware.js';
+import {supportwareChips, supportwareInUse} from '../rules/supportware.js';
 import {resolveSelection, withWeapon} from '../rules/trooper.js';
 import {modeLabels, orderModes} from '../rules/weaponModes.js';
 import {woundStates} from '../rules/woundStates.js';
@@ -213,8 +213,10 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     // shot or program gains from it, or this side Resets (-3 to it). No LoF:
     // in ARO against a shot or template, or on a Dodge it changes.
     // Fireteam, only while the pick gets a bonus from it, or its Sixth Sense
-    // would lift No LoF. Not in Suppressive Fire: it is out of its Fireteam.
-    fireteamChip: !only.suppressiveFire && (fireteamHelps(resolved) || (side === 'B' && fireteamLiftsNoLof(resolved, other?.weapon, inZoc))),
+    // would lift No LoF.
+    fireteamChip: fireteamChipHelps(resolved, other?.weapon, side === 'B', inZoc),
+    // The saved roll and the share card name the team only when it does something for the pick.
+    fireteamNamed: fireteamNamed(resolved, other?.weapon, side === 'B', inZoc),
     targetedChip: targetedHelps(other) || targetedResetHelps(resolved),
     hackedChip: hackedHelps(resolved),
     noLofChip: noLofHelps(resolved, other?.weapon, side === 'B', inZoc),
@@ -230,6 +232,7 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     // while it can change the pick: Assisted Fire for a BS Attack, Enhanced
     // Reaction for one in ARO.
     supportware: supportwareChips(resolved, side),
+    supportwareOn: supportwareInUse(resolved, side),
     // Team-Ops: the chart and TacBall options, by label (the Army's, in
     // inches: renderMatchup puts them in the language's unit), for their chips.
     // teamOps: the unit has upgrades (rules/trooper.js). A unit means a
@@ -301,7 +304,7 @@ export function matchupCore(army, matchup) {
    * @param {ResolvedSide | null} attacker
    */
   const statesOf = (target, shock, attacker) => (target?.profile
-    ? woundStates(target.profile, target.traits, {shock, state: winState(attacker, Boolean(/** @type {import('../types.js').Params} */ (params).unopposed))}) : null);
+    ? woundStates(target.profile, target.traits, {shock, ...winState(attacker, Boolean(/** @type {import('../types.js').Params} */ (params).unopposed))}) : null);
   const targets = complete
     ? {active: statesOf(B.resolved, /** @type {import('../types.js').Params} */ (params).shockA, A.resolved), reactive: statesOf(A.resolved, /** @type {import('../types.js').Params} */ (params).shockB, B.resolved)} : null;
   // Each band's Range MOD per side, for the range selector's stripes.

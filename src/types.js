@@ -560,6 +560,7 @@
  * @property {boolean} outOfFight takes the trooper out of the fight: the results offer its chance over several orders
  * @property {true} [shock] Shock against VITA 1: straight to Dead
  * @property {true} [state] a State (Isolated, Stunned) in place of wounds
+ * @property {true} [onWin] the win itself causes the State, with no Saving Roll (Smoke placed, Dodged): its chance is the side's win (results/summary.js)
  * @property {number} index
  * @property {number} exactly its own share of the rolls
  * @property {number} atLeast that state or worse
@@ -567,7 +568,7 @@
  */
 
 /** A wound state as the rules list it (rules/woundStates.js), before results/summary.js adds its share of the rolls.
- * @typedef {Pick<WoundState, 'key' | 'label' | 'wounds' | 'glyph' | 'outOfFight' | 'shock' | 'state'>} WoundStep */
+ * @typedef {Pick<WoundState, 'key' | 'label' | 'wounds' | 'glyph' | 'outOfFight' | 'shock' | 'state' | 'onWin'>} WoundStep */
 
 /** One part of the face to face bar, left to right. dodger: on the nobody
  * part, the side that Dodges a Direct Template; nobody wins exactly when it
@@ -589,6 +590,7 @@
  * @property {number} saved won the roll (or hit), but every hit was saved
  * @property {number} miss
  * @property {Message | null} state what a hit causes instead of wounds (Smoke placed, Isolated), else null; rendered by then
+ * @property {string | null} stateKey that State's key (rules/woundStates.js), else null
  */
 
 /**
@@ -620,6 +622,7 @@
  * @property {{active: string, reactive: string}} text the value as shown
  * @property {{active: string, reactive: string}} label under the value: wins / dodges / resets, or the State's name
  * @property {[string, string]} small the line under the bar: [left, right]
+ * @property {Record<'active' | 'reactive', 'dodge' | 'reset' | null>} [evasion] each side's roll when it is a Dodge or a Reset (rules/evade.js evasionOf)
  */
 
 // ---- The trooper search (search/buildIndex.js, search/search.js) ----
@@ -666,6 +669,7 @@
  * @property {number} rowId
  * @property {string} key the listed unit it belongs to (UnitHit.key)
  * @property {string | null} parent a Team-Ops trooper's unit (UnitHit.parent), else null
+ * @property {boolean} teamOps a Team-Ops trooper, listed on its own (search/search.js)
  * @property {number} unitId
  * @property {number} factionId the vanilla faction it is listed under
  * @property {number} armyFactionId the real faction the selection loads it from
@@ -703,7 +707,7 @@
  * @typedef {object} Searcher
  * @property {(q?: {query?: string, factionId?: number | null, recentIds?: number[]}) => SearchResult} search
  * @property {(q?: {factionId?: number | null, recentIds?: number[]}) => {recent: ProfileHit[], types: {type: string, count: number}[], units: UnitHit[]}} browse the empty-box view
- * @property {(key: string | number, factionId?: number | null) => ProfileHit[]} unitRows every loadout of one listed unit (a UnitHit's key, or a unit id) in scope
+ * @property {(key: string | number, factionId?: number | null) => ProfileHit[]} unitRows every loadout of one listed unit (a UnitHit's key: a unit's id, but for a Team-Ops trooper) in scope
  * @property {(type: string, factionId?: number | null) => UnitHit[]} unitsOfType
  * @property {(pick: {unitId: number, groupId: number, optionId: number, armyFactionId: number}) => number | null} findRow a saved pick's row id today
  * @property {(factionId: number) => number} unitCount units per vanilla faction
@@ -880,7 +884,8 @@
  * @property {boolean} coverOn the Cover chip is on (in cover, not in its Foxhole)
  * @property {boolean} hacked the other side's pick is a Comms Attack
  * @property {boolean} firewallRequired the trooper has its own Firewall, which can't be switched off
- * @property {boolean} fireteamChip the pick gets a bonus from a Fireteam
+ * @property {boolean} fireteamChip the Fireteam chip shows (rules/noLof.js fireteamChipHelps)
+ * @property {boolean} fireteamNamed the saved roll and share card name the team (rules/noLof.js fireteamNamed)
  * @property {boolean} targetedChip the other side's shot or program gains from Targeted, or this side Resets
  * @property {boolean} hackedChip the pick is a Reset
  * @property {boolean} noLofChip No LoF can change the side's roll (rules/noLof.js noLofHelps)
@@ -889,6 +894,7 @@
  * @property {number} surprise Surprise Attack's MOD (active side), 0 without
  * @property {{mod: number} | null} berserk Berserk's MOD (active side, a CC weapon picked)
  * @property {import('./rules/supportware.js').Supportware[]} supportware the Supportware chips that can change the pick (rules/supportware.js)
+ * @property {import('./rules/supportware.js').Supportware | null} supportwareOn the chosen one while its chip shows (rules/supportware.js supportwareInUse)
  * @property {{chart: string[], ball: string[]} | null} teamOps the Team-Ops options by label (the Army's, in inches until rendered)
  * @property {string | null} faction the vanilla faction's name
  * @property {number | null} vanilla the vanilla faction id (its crest stands in for a missing unit crest)

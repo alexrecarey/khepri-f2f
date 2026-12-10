@@ -120,3 +120,15 @@ test('a Dodge against Smoke (not face to face) shows its chance of Dodged, not o
   const h = headline(dodged, 'win', /** @type {import('../types.js').Params} */ ({ammoA: 'SMOKE', ammoB: 'DODGE'}));
   assert.deepEqual([h.text.reactive, h.label.reactive], ['60.0%', 'Dodged']);
 });
+
+test('the headline carries what each side\'s roll is, for the not-opposed sheet\'s titles', () => {
+  const evading = /** @type {import('../types.js').Summary} */ ({...unopposed,
+    attacks: {active: {wpo: 0.7, wounded: 0.7, state: 'Dodged'}, reactive: {wpo: 1.1, wounded: 0.5, state: null}}});
+  // Classic (no ledger): its Dodge button, against a shot.
+  const classic = headline(evading, 'win', /** @type {import('../types.js').Params} */ ({ammoA: 'DODGE', ammoB: 'N'}), null);
+  assert.deepEqual(classic.evasion, {active: 'dodge', reactive: null});
+  // Matchup: the ledger says a Dodge and a Reset (both DODGE ammunition).
+  const sides = /** @type {import('../types.js').Ledger} */ (/** @type {unknown} */ ({A: {kind: 'dodge'}, B: {kind: 'reset'}}));
+  const matchup = headline(evading, 'win', /** @type {import('../types.js').Params} */ ({ammoA: 'DODGE', ammoB: 'DODGE'}), sides);
+  assert.deepEqual(matchup.evasion, {active: 'dodge', reactive: 'reset'});
+});

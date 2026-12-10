@@ -83,7 +83,9 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
             </button>
           ))}
         </span>
-      ) : selected === g.w.key && g.w.kind === 'dodge' && dodgeToggles.length > 0 ? (
+      ) : selected === g.w.key && dodgeToggles.length > 0 ? (
+        // The toggles are the picked Dodge's (state/matchupView.js): there are
+        // some only while a Dodge is picked.
         <DodgeGroup key={g.key} side={side} w={g.w} toggles={dodgeToggles} color={color} />
       ) : (
         <button type="button" key={g.key} className={`btn${selected === g.w.key ? ` on ${color}` : ''}`}

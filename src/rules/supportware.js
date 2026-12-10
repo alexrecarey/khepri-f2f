@@ -7,9 +7,9 @@
 // Not here: Fairy Dust (Firewall (-3) against Comms Attacks: the Firewall
 // chip already offers it) and Controlled Jump (Combat Jump only).
 import {runsSupportware} from '../army/hacking.js';
-import {SKILL} from '../army/ids.js';
+import {SKILL, SKILL_NAME} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
-import {attackBonuses, keepsAroBurst} from './modifiers.js';
+import {keepsAroBurst, shotBurst} from './modifiers.js';
 
 export const SUPPORTWARE = /** @type {const} */ (['assistedFire', 'enhancedReaction']);
 /** @typedef {typeof SUPPORTWARE[number]} Supportware */
@@ -41,7 +41,7 @@ const ownMarksmanship = (traits) => (traits?.skills ?? []).some((s) => s.id === 
  */
 export function assistedFireTraits(traits) {
   if (hasSkill(traits, SKILL.MARKSMANSHIP)) return traits;
-  return {...traits, skills: [...traits.skills, {id: SKILL.MARKSMANSHIP, name: 'Marksmanship', supportware: 'assistedFire'}]};
+  return {...traits, skills: [...traits.skills, {id: SKILL.MARKSMANSHIP, name: SKILL_NAME.MARKSMANSHIP, supportware: 'assistedFire'}]};
 }
 
 // Is x's Marksmanship Assisted Fire's?
@@ -55,8 +55,8 @@ export const assistedFireHelps = (x) => x?.weapon?.kind === 'bs' && !ownMarksman
 
 // Enhanced Reaction can change x's roll: a BS Attack in ARO. It is always B2
 // in ARO, whatever the weapon's Burst, so a B1 weapon rolls two dice too
-// (Brandon, 2026-11-03). Only a full Burst of 2 or more that Total Reaction
-// or Neurocinetics keeps already gains nothing.
+// (Alex, 2026-12-04). Only a full Burst (modifiers.js shotBurst) of 2 or
+// more that Total Reaction or Neurocinetics keeps already gains nothing.
 /**
  * @param {import('../types.js').ResolvedSide | null | undefined} x
  * @param {import('../types.js').Side} side
@@ -64,8 +64,9 @@ export const assistedFireHelps = (x) => x?.weapon?.kind === 'bs' && !ownMarksman
 export function enhancedReactionHelps(x, side) {
   const w = x?.weapon;
   if (side !== 'B' || w?.kind !== 'bs') return false;
-  const r = /** @type {import('../types.js').ResolvedSide} */ (x);
-  return !keepsAroBurst(r) || (w.row.burst ?? 1) + attackBonuses(r).burst < ENHANCED_REACTION_BURST;
+  const r = /** @type {import('../types.js').ResolvedSide & {weapon: import('../types.js').WeaponEntry}} */ (x);
+  const b = shotBurst(r, side);
+  return !keepsAroBurst(r) || b.weapon + b.bonus + b.neuro < ENHANCED_REACTION_BURST;
 }
 
 // x rolls with Enhanced Reaction: chosen and it changes the roll.
@@ -74,6 +75,10 @@ export function enhancedReactionHelps(x, side) {
  * @param {import('../types.js').Side} side
  */
 export const usesEnhancedReaction = (x, side) => x?.supportware === 'enhancedReaction' && enhancedReactionHelps(x, side);
+
+// When each Supportware can change x's pick.
+/** @type {Record<Supportware, (x: import('../types.js').ResolvedSide, side: import('../types.js').Side) => boolean>} */
+const HELPS = {assistedFire: (x) => assistedFireHelps(x), enhancedReaction: enhancedReactionHelps};
 
 // The Supportware chips a side card offers: none unless the trooper can be a
 // target (resolveSelection), then each that can change its pick.
@@ -84,7 +89,7 @@ export const usesEnhancedReaction = (x, side) => x?.supportware === 'enhancedRea
  */
 export function supportwareChips(x, side) {
   if (!x?.canSupportware) return [];
-  return SUPPORTWARE.filter((id) => (id === 'assistedFire' ? assistedFireHelps(x) : enhancedReactionHelps(x, side)));
+  return SUPPORTWARE.filter((id) => HELPS[id](x, side));
 }
 
 // The Supportware x rolls with, for the saved roll's line: the chosen one
