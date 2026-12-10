@@ -68,18 +68,20 @@ function approximationWarnings(s, side, target) {
 // The MODs y's skills put on x's Face to Face Roll (modifiers.js
 // opposingMods), one line each in y's colour; one x ignores is struck with the
 // reason, and noted. Nothing when y has no line of fire (it doesn't attack).
+// A MOD that depends on the distance reads y's own (Suppressive Fire's -3).
 /**
  * @param {Trooper | null} y
  * @param {Trooper | null} x
  * @param {Side} s
  * @param {import('../types.js').Visibility} vis
- * @param {number} rangeCm the distance the active side attacks from
+ * @param {number} rangeCm
+ * @param {number | null | undefined} rangeCmB the reactive's own distance, when split
  * @returns {{lines: Line[], notes: Message[]}}
  */
-function opposingLines(y, x, s, vis, rangeCm) {
+function opposingLines(y, x, s, vis, rangeCm, rangeCmB) {
   const o = other(s);
   if (vis[o].blocked) return {lines: [], notes: []};
-  const lines = opposingMods(y, x, o === 'A', rangeCm).map((m) => line(m.value, m.label, o, m.ignoredBy));
+  const lines = opposingMods(y, x, o === 'A', rangeOf(o, rangeCm, rangeCmB)).map((m) => line(m.value, m.label, o, m.ignoredBy));
   return {lines, notes: compact(lines.map((l) => l.struck && note(s, 'note.ignoresMod', {by: l.struck, mod: l.label})))};
 }
 
@@ -177,7 +179,7 @@ export function deriveInputs({active, reactive, rangeCm, rangeCmB, zones}) {
   // Smoke / White Noise between them. A side with no line of fire doesn't
   // attack, so its skills put no MODs on the other side's roll.
   const vis = visibility(a, b, zones);
-  const opposing = {A: opposingLines(b, a, 'A', vis, rangeCm), B: opposingLines(a, b, 'B', vis, rangeCm)};
+  const opposing = {A: opposingLines(b, a, 'A', vis, rangeCm, rangeCmB), B: opposingLines(a, b, 'B', vis, rangeCm, rangeCmB)};
   /** @type {Ctx} */
   const ctx = {vis, rangeCm, rangeCmB, opposing: {A: opposing.A.lines, B: opposing.B.lines}};
   const sides = {A: a ? sideInputs(a, b, 'A', ctx) : null, B: b ? sideInputs(b, a, 'B', ctx) : null};

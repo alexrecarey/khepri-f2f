@@ -312,62 +312,137 @@ test('No LoF and a Fireteam: both chips stay, and a team of 5 (Sixth Sense) lift
   assert.deepEqual(lines.find((l) => l.label === 'No LoF'), {value: -3, label: 'No LoF', by: 'B', struck: 'Sixth Sense (Dodge)'});
 });
 
-test('Suppressive Fire on the reactive: only its weapons with the Trait can be picked, in SF Mode', () => {
-  // Corax shoots a Zhanshi (Combi Rifle, Pistol, CC Weapon) in Suppressive Fire.
-  const zhanshi = first(unitByIsc('Zhanshi'), 201);
-  const plain = matchupView(army, {A: corax, B: zhanshi, rangeCm: 40});
+// Suppressive Fire (rules/suppressiveFire.js): an Alguacil (Combi Rifle)
+// shoots a Fusilier (HMG); both weapons have the Trait.
+const alguacil = {...EMPTY_SIDE, unitId: 296, factionId: 501, groupId: 1, optionId: 1};
+const fusilier = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 2};
+/** @param {Partial<import('../types.js').Selection>} [over] @param {number} [rangeCm] */
+const suppressing = (over = {}, rangeCm = 40) => matchupView(army, {A: alguacil, B: {...fusilier, suppressiveFire: true, ...over}, rangeCm});
+/** @param {MatchupView} v */
+const sfLine = (v) => /** @type {Section} */ (/** @type {LedgerSide} */ (v.ledger?.ledger.A).sv).lines.find((l) => l.label === 'Suppressive Fire');
+
+test('Suppressive Fire on the reactive: the chip, SF Mode on the picked HMG, and nothing else off', () => {
+  const plain = matchupView(army, {A: alguacil, B: fusilier, rangeCm: 40});
   assert.ok(plain.B.suppressiveFireChip);
-  assert.ok(plain.B.groups.every((g) => !g.off));
-  assert.equal(plain.params?.burstB, 1);
-  // The active side gets no chip, and one left on it does nothing.
-  assert.equal(plain.A.suppressiveFireChip, false);
-  assert.deepEqual(matchupView(army, {A: {...corax, suppressiveFire: true}, B: zhanshi, rangeCm: 40}).params, plain.params);
-  // On: a Dodge reads as the Combi Rifle, B 3, and Corax takes -3.
-  const on = {...zhanshi, suppressiveFire: true, weaponKey: 'dodge'};
-  const v = matchupView(army, {A: corax, B: on, rangeCm: 40});
-  assert.deepEqual(v.B.groups.filter((g) => !g.off).map((g) => g.name), ['Combi Rifle']);
-  assert.equal(v.B.resolved?.weapon?.name, 'Combi Rifle');
-  assert.equal(v.B.sel.weaponKey, v.B.resolved?.weapon?.key);
+  assert.equal(plain.B.suppressiveFireOn, false);
+  assert.equal(plain.A.suppressiveFireChip, false, 'the active side');
+  // The active side's chip, left on, does nothing.
+  assert.deepEqual(matchupView(army, {A: {...alguacil, suppressiveFire: true}, B: fusilier, rangeCm: 40}).params, plain.params);
+  const v = suppressing();
+  assert.ok(v.B.suppressiveFireOn);
+  assert.ok(v.B.groups.every((g) => !g.off), 'Dodge, No ARO and the Pistol stay open');
   assert.equal(v.params?.burstB, 3);
   assert.equal(v.params?.successValueA, /** @type {import('../types.js').Params} */ (plain.params).successValueA - 3);
+  assert.deepEqual(sfLine(v), {value: -3, label: 'Suppressive Fire', by: 'B'});
   // The range selector's stripes are SF Mode's: 0, 0, -3, then out of range.
   assert.deepEqual(v.bands.map((b) => b.B), [0, 0, -3, null, null, null, null]);
-  // Out of its Fireteam: no chip, no bonus; the chip off gives the team back.
-  assert.ok(matchupView(army, {A: corax, B: {...zhanshi, ftSize: 4}, rangeCm: 40}).B.fireteamChip);
-  const team = matchupView(army, {A: corax, B: {...on, ftSize: 4}, rangeCm: 40});
-  assert.equal(team.B.fireteamChip, false);
-  assert.equal(team.B.resolved?.ftSize, 1);
-  assert.deepEqual(team.params, v.params);
-  // A team of 5's Sixth Sense doesn't lift No LoF either: beyond the ZoC, No ARO.
-  assert.equal(matchupView(army, {A: corax, B: {...on, ftSize: 5, noLof: true}, rangeCm: 40}).B.sel.weaponKey, 'none');
-  // Derived, like a default weapon: the document keeps what was picked.
-  assert.equal(on.weaponKey, 'dodge');
   assert.match(matchupRollSummary(v, null).setup, /Suppressive Fire/);
   assert.doesNotMatch(matchupRollSummary(plain, null).setup, /Suppressive Fire/);
-  // Against a CC Attack (Engaged cancels it): no chip, nothing limited.
-  const ccKey = /** @type {string} */ (plain.A.ccWeapons[0]?.key);
-  const cc = matchupView(army, {A: {...corax, weaponKey: ccKey}, B: on, rangeCm: 20});
-  assert.equal(cc.B.suppressiveFireChip, false);
-  assert.equal(cc.B.sel.weaponKey, 'dodge');
-  // No LoF wins: it can't shoot, so No LoF's choices stand.
-  const blind = matchupView(army, {A: corax, B: {...on, noLof: true}, rangeCm: 20});
-  assert.deepEqual(blind.B.groups.filter((g) => !g.off).map((g) => g.key), ['dodge', 'none']);
-  assert.equal(blind.B.sel.weaponKey, 'dodge');
-  assert.doesNotMatch(matchupRollSummary(blind, null).setup, /Suppressive Fire/);
 });
 
-test('Suppressive Fire: a MULTI Rifle keeps its AP and Shock Modes, not Anti-materiel', () => {
+test('Suppressive Fire: a Dodge, No ARO or the Pistol roll as with the chip off; picking one drops the chip (Alex, 2026-12-10)', () => {
+  for (const key of ['dodge', 'none', '69:']) {
+    const v = suppressing({weaponKey: key});
+    assert.equal(v.B.suppressiveFireChip, false, key);
+    assert.equal(v.B.suppressiveFireOn, false, key);
+    assert.deepEqual(v.params, matchupView(army, {A: alguacil, B: {...fusilier, weaponKey: key}, rangeCm: 40}).params, key);
+  }
+  /** @param {AppState} s @param {import('../types.js').Action} a */
+  const after = (s, a) => reduce(s, a).matchup.B.suppressiveFire;
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, suppressiveFire: true}}});
+  assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: 'dodge', kind: 'dodge'}), false);
+  assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: '69:', kind: 'bs'}), false);
+  assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: '2:', kind: 'bs', suppressive: true}), true);
+});
+
+test('Suppressive Fire beyond 24": the HMG is out of SF Mode\'s range, no -3, and a Dodge is open', () => {
+  const far = suppressing({}, 80);
+  assert.equal(far.params?.successValueB, 0);
+  assert.equal(sfLine(far), undefined);
+  assert.ok(far.B.groups.every((g) => !g.off));
+  assert.ok(suppressing({weaponKey: 'dodge'}, 80).complete);
+});
+
+test('Suppressive Fire against a CC Attack: the chip stays, the CC roll takes -3 (Alex, 2026-12-10)', () => {
+  const ccKey = /** @type {string} */ (matchupView(army, {A: alguacil, B: fusilier, rangeCm: 20}).A.ccWeapons[0]?.key);
+  const v = matchupView(army, {A: {...alguacil, weaponKey: ccKey}, B: {...fusilier, suppressiveFire: true}, rangeCm: 20});
+  assert.ok(v.B.suppressiveFireChip);
+  assert.ok(v.B.suppressiveFireOn);
+  assert.equal(v.params?.burstB, 3);
+  assert.deepEqual(sfLine(v), {value: -3, label: 'Suppressive Fire', by: 'B'});
+});
+
+test('Suppressive Fire x Fireteam: no chip, no bonus, a ledger note; the State dropped gives the team back', () => {
+  assert.ok(matchupView(army, {A: alguacil, B: {...fusilier, ftSize: 4}, rangeCm: 40}).B.fireteamChip);
+  const team = suppressing({ftSize: 4});
+  assert.equal(team.B.fireteamChip, false);
+  assert.equal(team.B.resolved?.ftSize, 1);
+  assert.deepEqual(team.params, suppressing().params);
+  assert.ok(team.ledger?.notes.some((n) => /out of its Fireteam of 4/.test(n)));
+  assert.ok(suppressing({ftSize: 4, weaponKey: 'dodge'}).B.fireteamChip);
+});
+
+test('Suppressive Fire x No LoF: No LoF wins, a team of 5 doesn\'t lift it', () => {
+  const blind = suppressing({noLof: true}, 40);
+  assert.equal(blind.B.suppressiveFireChip, false);
+  assert.equal(blind.B.sel.weaponKey, 'none');
+  assert.doesNotMatch(matchupRollSummary(blind, null).setup, /Suppressive Fire/);
+  // A team of 5 lifts No LoF: it shoots, as a team member, not in the State.
+  const five = suppressing({noLof: true, ftSize: 5}, 40);
+  assert.equal(five.B.suppressiveFireOn, false);
+  assert.equal(five.B.resolved?.ftSize, 5);
+});
+
+test('Suppressive Fire x a Hacking Program and a Smoke throw: -3 on the hacker\'s and the thrower\'s roll', () => {
+  // Acontecimento Regulars (Hacking Device): Spotlight.
+  const hacker = {...EMPTY_SIDE, unitId: 21, factionId: 102, groupId: 1, optionId: 5, weaponKey: 'hack:spotlight'};
+  const hacked = (on = true) => matchupView(army, {A: hacker, B: {...fusilier, suppressiveFire: on}, rangeCm: 40});
+  assert.ok(hacked().B.suppressiveFireOn);
+  assert.deepEqual(sfLine(hacked()), {value: -3, label: 'Suppressive Fire', by: 'B'});
+  assert.equal(hacked().params?.successValueA, /** @type {import('../types.js').Params} */ (hacked(false).params).successValueA - 3);
+  // A 112 throws Smoke Grenades (PH) at 0-8".
+  const smoker = {...EMPTY_SIDE, unitId: 1284, factionId: 301, groupId: 1, optionId: 4761, weaponKey: '45:'};
+  const smoke = (on = true) => matchupView(army, {A: smoker, B: {...fusilier, suppressiveFire: on}, rangeCm: 20});
+  assert.deepEqual(sfLine(smoke()), {value: -3, label: 'Suppressive Fire', by: 'B'});
+  assert.equal(smoke().params?.successValueA, /** @type {import('../types.js').Params} */ (smoke(false).params).successValueA - 3);
+  assert.equal(smoke().params?.burstB, 3);
+});
+
+test('Suppressive Fire: a MULTI Rifle\'s AP and Shock Modes fire in SF Mode, its Anti-materiel Mode cancels the State', () => {
   // Agent Dukash: MULTI Rifle. Its Anti-Materiel Mode has no Suppressive Fire Trait.
   const dukash = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2, suppressiveFire: true};
   const v = matchupView(army, {A: corax, B: dukash, rangeCm: 40});
   const multi = /** @type {import('../types.js').WeaponGroup} */ (v.B.groups.find((g) => g.name === 'MULTI Rifle'));
-  assert.equal(multi.off, undefined);
-  assert.deepEqual(multi.offModes?.map((k) => multi.modes?.find((w) => w.key === k)?.mode), ['Anti-Materiel Mode']);
-  assert.ok(multi.modes?.some((w) => w.key === v.B.sel.weaponKey && !multi.offModes?.includes(w.key)));
-  // Picking the Anti-materiel Mode reads as one of the others.
-  const am = matchupView(army, {A: corax, B: {...dukash, weaponKey: multi.offModes?.[0] ?? null}, rangeCm: 40});
-  assert.notEqual(am.B.sel.weaponKey, multi.offModes?.[0]);
-  assert.equal(am.params?.burstB, 3);
+  const am = /** @type {import('../types.js').WeaponEntry} */ (multi.modes?.find((w) => w.mode === 'Anti-Materiel Mode'));
+  assert.ok(multi.modes?.filter((w) => w !== am).every((w) => w.suppressive));
+  assert.equal(am.suppressive, undefined);
+  const amView = matchupView(army, {A: corax, B: {...dukash, weaponKey: am.key}, rangeCm: 40});
+  assert.equal(amView.B.suppressiveFireChip, false);
+  assert.equal(amView.B.suppressiveFireOn, false);
+});
+
+test('army.json: every weapon with the Suppressive Fire Trait is a BS Attack that fires in SF Mode on the reactive', () => {
+  let checked = 0;
+  for (const unit of army.units) {
+    for (const [factionId, f] of Object.entries(unit.byFaction)) {
+      for (const group of f.groups) {
+        for (const o of group.options) {
+          const base = {...EMPTY_SIDE, unitId: unit.id, factionId: Number(factionId), groupId: group.id, profileId: group.profiles[0].id, optionId: o.id};
+          const plain = matchupView(army, {A: alguacil, B: base, rangeCm: 40});
+          for (const w of plain.B.weapons.filter((x) => x.row.props.includes('Suppressive Fire'))) {
+            const where = `${unit.isc} ${o.name} ${w.key}`;
+            assert.equal(w.kind, 'bs', where);
+            assert.equal(w.suppressive, true, where);
+            const v = matchupView(army, {A: alguacil, B: {...base, weaponKey: w.key, suppressiveFire: true}, rangeCm: 40});
+            assert.ok(v.B.suppressiveFireChip && v.B.suppressiveFireOn, where);
+            assert.equal(v.params?.burstB, 3, where);
+            checked++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 500, `${checked} weapons`);
 });
 
 test('Dodge toggles: the view lists them for the picked Dodge, on or off; none for another pick', () => {

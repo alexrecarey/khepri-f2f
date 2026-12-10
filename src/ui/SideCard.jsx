@@ -61,7 +61,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
   const t = useT();
   const color = ROLE[side];
   // A side card is drawn for a picked trooper (MatchupScreen).
-  const {sel, resolved, groups, cc, ccAllies, ccAlliesMax, noCover, coverOn, hacked, firewallRequired, fireteamChip, targetedChip, hackedChip, noLofChip, suppressiveFireChip, dodgeToggles, surprise,
+  const {sel, resolved, groups, cc, ccAllies, ccAlliesMax, noCover, coverOn, hacked, firewallRequired, fireteamChip, targetedChip, hackedChip, noLofChip, suppressiveFireChip, suppressiveFireOn, dodgeToggles, surprise,
     berserk, supportware, supportwareOn, teamOps, faction, crest, short, loadout} = /** @type {import('../types.js').SideView & {resolved: import('../types.js').ResolvedSide}} */ (view[side]);
   const unit = resolved?.unit;
   const option = resolved?.option;
@@ -75,7 +75,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
           ? <span className="unit-name">{short}{loadout ? ` · ${loadout}` : ''} <span className="faction">{faction} ›</span></span>
           : <span className="unit-empty">{t('side.choose')} ›</span>}
       </button>
-      {option && <WeaponButtons side={side} groups={groups} selected={sel.weaponKey} color={color} dodgeToggles={dodgeToggles} />}
+      {option && <WeaponButtons side={side} groups={groups} selected={sel.weaponKey} color={color} dodgeToggles={dodgeToggles} sfOn={suppressiveFireOn} />}
       {unit && (
         <div className="row-wrap">
           {/* Cover first, whenever it is there (Alex, 2026-10-22). Hacked:

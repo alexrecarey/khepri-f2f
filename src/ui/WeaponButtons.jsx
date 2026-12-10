@@ -32,7 +32,14 @@ const weaponTitle = (w, t) => `${w.name}${modeText(w, t)}`;
  * @param {import('../types.js').Side} side
  * @param {import('../types.js').Choice} w
  */
-const pick = (side, w) => dispatch({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), throwsClose: Boolean(w.throwsClose)});
+const pick = (side, w) => dispatch({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), throwsClose: Boolean(w.throwsClose),
+  suppressive: Boolean(w.suppressive)});
+
+// On the picked weapon in Suppressive Fire State: it fires in SF Mode.
+function SfTag() {
+  const t = useT();
+  return <span className="sf-tag" title={t('ledger.suppressiveFireMode')}>{t('weapon.sfTag')}</span>;
+}
 
 /**
  * @param {import('../types.js').Side} side
@@ -59,27 +66,28 @@ function DodgeGroup({side, w, toggles, color}) {
   );
 }
 
-/** @param {{side: import('../types.js').Side, groups: import('../types.js').WeaponGroup[], selected: string | null, color: string, dodgeToggles?: import('../types.js').DodgeToggle[]}} props */
-export default function WeaponButtons({side, groups, selected, color, dodgeToggles = []}) {
+// sfOn: the picked weapon fires in SF Mode (state/matchupView.js suppressiveFireOn).
+/** @param {{side: import('../types.js').Side, groups: import('../types.js').WeaponGroup[], selected: string | null, color: string, dodgeToggles?: import('../types.js').DodgeToggle[], sfOn?: boolean}} props */
+export default function WeaponButtons({side, groups, selected, color, dodgeToggles = [], sfOn = false}) {
   const t = useT();
   return (
     <div className="row-wrap" role="group" aria-label={t('side.weapon')}>
       {groups.map((g) => (g.modes ? (
         // One weapon, several fire modes, best first for this side: the
-        // name picks the first that can be picked; name and chosen mode are
-        // filled, the other modes outlined.
+        // name picks the first; name and chosen mode are filled, the
+        // other modes outlined.
         <span key={g.key} className={`btn-group ${color}${g.modes.some((w) => w.key === selected) ? ' on' : ''}`}
           role="group" aria-label={shortWeaponName(g.name, t.lang)}>
           {/* A group with modes has their labels, rendered (renderMatchup). */}
           <button type="button" className="g-name" title={`${g.name}: ${/** @type {Map<string, string>} */ (g.labels).get(g.modes[0].key)}`}
-            aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off}
-            onClick={() => pick(side, /** @type {WeaponEntry} */ (/** @type {WeaponEntry[]} */ (g.modes).find((w) => !g.offModes?.includes(w.key))))}>
+            aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off} onClick={() => pick(side, /** @type {WeaponEntry[]} */ (g.modes)[0])}>
             {shortWeaponName(g.name, t.lang)}
           </button>
           {/** @type {WeaponEntry[]} */ (g.modes).map((w) => (
             <button type="button" key={w.key} className={`g-mode${selected === w.key ? ' on' : ''}`}
-              aria-pressed={selected === w.key} title={weaponTitle(w, t)} disabled={g.off || g.offModes?.includes(w.key)} onClick={() => pick(side, w)}>
+              aria-pressed={selected === w.key} title={weaponTitle(w, t)} disabled={g.off} onClick={() => pick(side, w)}>
               {/** @type {Map<string, string>} */ (g.labels).get(w.key)}
+              {sfOn && selected === w.key && <SfTag />}
             </button>
           ))}
         </span>
@@ -92,6 +100,7 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
           aria-pressed={selected === g.w.key} title={isPseudo(g.w) ? undefined : weaponTitle(g.w, t)}
           disabled={g.off} onClick={() => pick(side, g.w)}>
           {isPseudo(g.w) ? render(t, pseudoName(g.w)) : weaponText(g.w, t)}
+          {sfOn && selected === g.w.key && <SfTag />}
         </button>
       )))}
     </div>

@@ -100,10 +100,10 @@ const SILENT = /^Silent \((-\d+)\)$/;
 /** @param {MaybeRow} row */
 export const silentMod = (row) => extraNumbers(row?.props ?? [], SILENT)[0] ?? 0;
 
-// Suppressive Fire (wiki, Traits): the weapon can be fired in SF Mode
-// (rules/suppressiveFire.js).
+// Suppressive Fire (wiki, Traits): a BS Attack with it can be fired in SF
+// Mode (rules/suppressiveFireMode.js); its entry is marked `suppressive`.
 /** @param {MaybeRow} row */
-export const hasSuppressiveFire = (row) => (row?.props ?? []).includes('Suppressive Fire');
+const hasSuppressiveFire = (row) => (row?.props ?? []).includes('Suppressive Fire');
 
 // Close combat weapons: the CC Trait, or a Chest Mine's CC Mode ("CC Attack
 // (+3)"). They need a Saving Roll to cause anything: ARM / BTS, or PH for
@@ -408,7 +408,7 @@ function loadoutWeapons(option, weapons, keep, cc) {
       /** @type {WeaponEntry['kind']} */
       const kind = cc ? 'cc' : isTemplate(row) ? 'template' : isSmoke(row) ? 'smoke' : 'bs';
       out.push({key, kind, id: w.id, name: row.name, mode: row.mode, row, mods, label: weaponLabel(row, mods),
-        ...(inZoneOfControl(row) && {zoc: true})});
+        ...(inZoneOfControl(row) && {zoc: true}), ...(kind === 'bs' && hasSuppressiveFire(row) && {suppressive: true})});
     }
   }
   return out;

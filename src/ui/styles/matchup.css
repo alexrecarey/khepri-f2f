@@ -53,6 +53,9 @@
 .btn-group.active .g-toggle.on, .btn-group.reactive .g-toggle.on { font-weight: 600; color: var(--text); }
 .btn-group.active .g-toggle.on { background: var(--active-half); }
 .btn-group.reactive .g-toggle.on { background: var(--reactive-half); }
+/* SF Mode on the picked weapon (Suppressive Fire State): a small outlined tag
+   in the button's own ink. */
+.sf-tag { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 
 .chip { all: unset; box-sizing: border-box; cursor: pointer; padding: 7px 12px; border-radius: 999px; border: 1px dashed var(--line-strong); color: var(--text-3); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
 .chip.on { border-style: solid; color: var(--text); }

@@ -9,7 +9,7 @@ import {ZERO_PAIN, canTarget} from '../army/hacking.js';
 import {attackAttribute, isCommsAttack, isEvasion, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
 import {ccOpposingMods, isCcAttack, naturalBornWarrior} from './closeCombat.js';
 import {notOpposed} from './opposed.js';
-import {suppressiveFireMod, usesSuppressiveFire} from './suppressiveFire.js';
+import {suppressiveFireMod, usesSuppressiveFire} from './suppressiveFireMode.js';
 import {msg} from '../i18n/message.js';
 
 /** @typedef {import('../types.js').Traits | null | undefined} MaybeTraits */
@@ -399,8 +399,9 @@ export function evades(x, incoming) {
 //   Combat Instinct, or a Multispectral Visor L3 against a CC Attack. Against
 //   a BS Attack or a Hacking Program MSV3 only ignores it on table conditions
 //   the calculator can't see, so the player decides by leaving the chip on.
-// - x shoots in Suppressive Fire State and y is within 24" (`rangeCm`, the
-//   distance y attacks from): y takes -3 (rules/suppressiveFire.js).
+// - x shoots in Suppressive Fire State and y is within 24" of it (`xRangeCm`,
+//   x's own distance, the one its shot is rolled at): y takes -3
+//   (rules/suppressiveFireMode.js; Alex, 2026-12-10).
 // - y Dodges with Sixth Sense (the skill or a Fireteam of 5): none of these
 //   negative MODs apply to its Dodge.
 // - y answers x's CC Attack with its own and has Natural Born Warrior: none
@@ -409,10 +410,10 @@ export function evades(x, incoming) {
  * @param {ResolvedSide | null} x
  * @param {ResolvedSide | null} y
  * @param {boolean} xActive
- * @param {number | null} [rangeCm] the distance the active side attacks from; none: not known
+ * @param {number} xRangeCm x's own distance (rules/ranges.js rangeOf)
  * @returns {import('../types.js').OpposingMod[]}
  */
-export function opposingMods(x, y, xActive, rangeCm = null) {
+export function opposingMods(x, y, xActive, xRangeCm) {
   if (!rollsDice(x) || !rollsDice(y)) return [];
   // A program that can't target the other trooper isn't rolled.
   if (!reaches(x, y) || !reaches(y, x)) return [];
@@ -442,8 +443,7 @@ export function opposingMods(x, y, xActive, rangeCm = null) {
   } else {
     const bs = bsAttackMod(x.traits);
     if (bs) out.push({value: bs, label: msg('skill.bsAttackMod', {mod: bs}), ignoredBy: hasSkill(y.traits, SKILL.WARHORSE) ? msg('skill.warhorse') : sixth});
-    // Only the reactive is in Suppressive Fire: its enemy is the active side.
-    const sf = xActive ? 0 : suppressiveFireMod(x, rangeCm);
+    const sf = suppressiveFireMod(x, xRangeCm);
     if (sf) out.push({value: sf, label: msg('chip.suppressiveFire'), ignoredBy: sixth});
   }
   const surprise = x.surpriseAttack ? surpriseAttackOffered(x, xActive) : 0;
@@ -456,8 +456,8 @@ export function opposingMods(x, y, xActive, rangeCm = null) {
 }
 
 // Only Total Reaction / Neurocinetics keep their full burst in ARO, and only
-// for a BS Attack: a Hacking Program is B 1 in ARO. Suppressive Fire reacts
-// with the SF Mode's full B (rules/suppressiveFire.js).
+// for a BS Attack: a Hacking Program is B 1 in ARO. SF Mode keeps its B 3
+// (rules/suppressiveFireMode.js).
 /** @param {ResolvedSide} x */
 export const keepsAroBurst = (x) => x.weapon?.kind !== 'program'
   && (hasSkill(x.traits, SKILL.TOTAL_REACTION) || hasSkill(x.traits, SKILL.NEUROCINETICS) || usesSuppressiveFire(x));
@@ -470,15 +470,18 @@ export const neurocineticsAroBurst = (traits) =>
 
 // A shot's Burst before the ARO rule (one die, or Enhanced Reaction's two):
 // the weapon's B, its +B (attackBonuses) and, in ARO, Neurocinetics' +B (a
-// program keeps its own Burst). attack.js burstLines shows each as a line;
+// program keeps its own Burst). SF Mode is B 3 with no Burst MOD on top
+// (rules/suppressiveFireMode.js). attack.js burstLines shows each as a line;
 // supportware.js reads their total.
 /**
  * @param {ResolvedSide & {weapon: import('../types.js').WeaponEntry}} x
  * @param {import('../types.js').Side} side
  */
 export function shotBurst(x, side) {
+  const weapon = x.weapon.row.burst ?? 1;
+  if (usesSuppressiveFire(x)) return {weapon, bonus: 0, neuro: 0};
   const neuro = side === 'B' && x.weapon.kind !== 'program' ? neurocineticsAroBurst(x.traits) : 0;
-  return {weapon: x.weapon.row.burst ?? 1, bonus: attackBonuses(x).burst, neuro};
+  return {weapon, bonus: attackBonuses(x).burst, neuro};
 }
 
 // Burst, SD and BS bonuses on a BS Attack, summed over the weapon's loadout

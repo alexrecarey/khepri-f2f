@@ -97,8 +97,9 @@ test('matchupView and the action creators never write to the army or the matchup
   const state = deepFreeze({...initialState(), matchup: {...initialState().matchup, A: sample[0], B: sample[1]}});
   for (const [i, a] of sample.entries()) {
     const b = sample[(i + 7) % sample.length];
-    const base = deepFreeze({A: {...a, inCover: true, ftSize: 3}, B: {...b, sapper: true}, rangeCm: 40, rangeCmB: 80, smoke: i % 2 === 0, whiteNoise: false});
-    // Each of A's weapons, so every kind of roll (shot, CC, Dodge, Reset, program) is derived.
+    const base = deepFreeze({A: {...a, inCover: true, ftSize: 3}, B: {...b, sapper: true, suppressiveFire: true}, rangeCm: 40, rangeCmB: 80, smoke: i % 2 === 0, whiteNoise: false});
+    // Each of A's weapons, so every kind of roll (shot, CC, Dodge, Reset, program) is derived,
+    // against B in Suppressive Fire State where it can be.
     const view = matchupView(army, base);
     for (const g of view.A.groups) {
       for (const w of g.modes ?? [g.w]) matchupView(army, deepFreeze({...base, A: {...base.A, weaponKey: w.key}}));
