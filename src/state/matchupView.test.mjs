@@ -1,7 +1,7 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pickTrooper, pickWeapon, setUpgrade} from './actions.js';
+import {pickTrooper, pickWeapon, setNoLof, setUpgrade} from './actions.js';
 import {stateFromUrl} from './url.js';
 import {matchupCore, matchupView, renderMatchup} from './matchupView.js';
 import {translator} from '../i18n/index.js';
@@ -366,17 +366,38 @@ test('Suppressive Fire: a stale sfB=1 on a Dodge stays off when the HMG is picke
   const next = reduce(s, pickWeapon('B', hmg, before.B.suppressiveFireOn));
   assert.equal(next.matchup.B.suppressiveFire, false);
   assert.equal(matchupView(army, next.matchup).B.suppressiveFireOn, false);
-  // In the State, switching weapons keeps it.
-  const on = matchupView(army, {...s.matchup, B: {...s.matchup.B, weaponKey: hmg.key}});
-  assert.equal(reduce(s, pickWeapon('B', hmg, on.B.suppressiveFireOn)).matchup.B.suppressiveFire, true);
 });
 
-test('Suppressive Fire: No LoF lifted by a team of 5 hides the chip; the next pick drops it', () => {
+test('Suppressive Fire: in the State, switching to another Fire Mode with the Trait keeps it', () => {
+  // Agent Dukash's MULTI Rifle: its AP and Shock Modes both have the Trait.
+  const dukash = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2};
+  const modes = /** @type {import('../types.js').WeaponEntry[]} */ (matchupView(army, {A: corax, B: dukash, rangeCm: 40}).B.weapons.filter((w) => w.suppressive));
+  assert.ok(modes.length >= 2);
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: corax, B: {...dukash, weaponKey: modes[0].key, suppressiveFire: true}}});
+  const v = matchupView(army, s.matchup);
+  assert.ok(v.B.suppressiveFireOn);
+  const next = reduce(s, pickWeapon('B', modes[1], v.B.suppressiveFireOn));
+  assert.equal(next.matchup.B.weaponKey, modes[1].key);
+  assert.equal(next.matchup.B.suppressiveFire, true);
+  assert.ok(matchupView(army, next.matchup).B.suppressiveFireOn);
+});
+
+test('Suppressive Fire: No LoF lifted by a team of 5 hides the chip; the next pick or a switch of No LoF drops it', () => {
   const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, noLof: true, ftSize: 5, suppressiveFire: true}}});
   const v = matchupView(army, s.matchup);
   assert.equal(v.B.suppressiveFireChip, false);
   const hmg = /** @type {import('../types.js').Choice} */ (v.B.weapons.find((w) => w.suppressive));
   assert.equal(reduce(s, pickWeapon('B', hmg, v.B.suppressiveFireOn)).matchup.B.suppressiveFire, false);
+  // Switching No LoF off doesn't wake it either.
+  const off = reduce(s, setNoLof('B', false, v.B.suppressiveFireChip));
+  assert.equal(off.matchup.B.suppressiveFire, false);
+  assert.equal(matchupView(army, off.matchup).B.suppressiveFireOn, false);
+  // A chip in effect stays through No LoF: switching it off gives the State back.
+  const live = {...s.matchup, B: {...s.matchup.B, noLof: false, ftSize: 1}};
+  const lv = matchupView(army, live);
+  assert.ok(lv.B.suppressiveFireOn);
+  const blind = reduce({...s, matchup: live}, setNoLof('B', true, lv.B.suppressiveFireChip));
+  assert.equal(blind.matchup.B.suppressiveFire, true);
 });
 
 test('Suppressive Fire beyond 24": the HMG is out of SF Mode\'s range, no -3, and a Dodge is open', () => {

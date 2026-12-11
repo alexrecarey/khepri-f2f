@@ -212,7 +212,9 @@ export function reduce(state, action) {
           ...matchup,
           // Declaring an Order cancels Suppressive Fire: the new active trooper leaves it.
           A: {...matchup.B, suppressiveFire: false, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
-          B: {...matchup.A, surpriseAttack: false, berserk: false},
+          // Suppressive Fire too: the active side can't be in the State, so a
+          // flag it carries (a hand-edited sfA=1) is stale.
+          B: {...matchup.A, surpriseAttack: false, berserk: false, suppressiveFire: false},
           // A split range follows the troopers too, and so does whose grenade split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),
           splitBy: matchup.splitBy ? other(matchup.splitBy) : null,
