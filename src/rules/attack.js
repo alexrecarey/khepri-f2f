@@ -1,20 +1,22 @@
 // A shot or a CC Attack as calculator inputs: Success Value, Burst and
 // Special Dice, each as the lines it adds up to (lines.js) and summed into
 // its input, with what the hit does (hit.js). A shot is a BS Attack, a
-// Direct Template or a Hacking Program; the CC Attack's own MODs are in
-// closeCombat.js. ctx: matchup.js deriveInputs. Every builder here returns
-// its lines (and the notes it makes); nothing is pushed into a shared list.
+// Direct Template, a Hacking Program or a Smoke throw (smoke.js); the CC
+// Attack's own MODs are in closeCombat.js. ctx: matchup.js deriveInputs.
+// Every builder here returns its lines (and the notes it makes); nothing is
+// pushed into a shared list.
 import {SKILL} from '../army/ids.js';
 import {hasSkill, msvName} from '../army/traits.js';
-import {attackAttribute, isCommsAttack, needsLof, noSavingRoll, rolledBsAttack} from '../army/weapons.js';
+import {attackAttribute, isCommsAttack, needsLof, noSavingRoll} from '../army/weapons.js';
 import {
-  COVER_BS_MOD, LIMITS, albedoMod, albedoValue, attackBonuses, attackStat, benefitsFromCover, coverBsMod, fireteamBonuses, firewallOf, hasNanoscreen, keepsAroBurst, mimetismMod, mimetismValue, neurocineticsAroBurst, programSvMods, targetedMod,
+  COVER_BS_MOD, LIMITS, albedoMod, albedoValue, attackBonuses, attackStat, benefitsFromCover, coverBsMod, firewallOf, hasNanoscreen, keepsAroBurst, mimetismMod, mimetismValue, programSvMods, shotBurst, targetedMod,
 } from './modifiers.js';
 import {clamp} from '../lib/clamp.js';
 import {other} from '../lib/side.js';
 import {RANGE_BANDS, bandFrom, rangeModFor} from './ranges.js';
 import {ccAttackMods, ccBurst, ccSd} from './closeCombat.js';
 import {isSmokeAttack, smokeHit} from './smoke.js';
+import {usesSuppressiveFire} from './suppressiveFireMode.js';
 import {ENHANCED_REACTION_BURST, marksmanshipFromAssistedFire, usesEnhancedReaction} from './supportware.js';
 import {distance, list, msg} from '../i18n/message.js';
 import {hitInputs, stateHit} from './hit.js';
@@ -46,17 +48,19 @@ function mimetismLabel(y, full) {
 }
 
 // The target's Mimetism on x's shot: struck without LoF (a Jammer or a
-// program has none); what x's MSV cancels struck, or part of it applied
-// (the MSV cancelled the rest).
+// program has none) or with no target (Smoke, `targetless`); what x's MSV
+// cancels struck, or part of it applied (the MSV cancelled the rest).
 /**
  * @param {Attacker} x
  * @param {Trooper} y
  * @param {Side} o the target's side (the line's colour)
+ * @param {Message | null} targetless why a Smoke throw takes none of it, else null
  * @returns {Line | null}
  */
-function mimetismLine(x, y, o) {
+function mimetismLine(x, y, o, targetless) {
   const full = mimetismValue(y.traits);
   if (!full) return null;
+  if (targetless) return line(full, mimetismLabel(y, full), o, targetless);
   if (!needsLof(x.weapon.row)) return line(full, msg('skill.mimetismMod', {mod: full}), o, msg('ledger.noLof'));
   const applied = mimetismMod(y.traits, x.traits);
   const name = mimetismLabel(y, full);
@@ -84,27 +88,19 @@ const marksmanshipName = (traits) =>
 function targetSvLines(x, y, s) {
   const o = other(s);
   const {row} = x.weapon;
-  if (isSmokeAttack(x)) {
-    const why = msg('ledger.targetless');
-    const mim = mimetismValue(y.traits);
-    return compact([
-      mim && line(mim, mimetismLabel(y, mim), o, why),
-      albedoValue(y.traits) && line(albedoValue(y.traits), msg('equip.albedo'), o, why),
-      (benefitsFromCover(y) || hasNanoscreen(y)) && line(COVER_BS_MOD, coverLabel(y), o, why),
-    ]);
-  }
+  const targetless = isSmokeAttack(x) ? msg('ledger.targetless') : null;
   const lof = needsLof(row);
-  const albedo = lof ? albedoMod(y.traits, x.traits) : 0;
+  const albedo = lof && !targetless ? albedoMod(y.traits, x.traits) : 0;
   const comms = isCommsAttack(row);
-  const cover = coverBsMod(y, x.traits, row);
+  const cover = targetless ? 0 : coverBsMod(y, x.traits, row);
   const coverName = coverLabel(y);
   // Cover that does nothing to this shot, struck with the reason.
-  const coverWhy = comms ? msg('ledger.commsAttack') : hasSkill(x.traits, SKILL.MARKSMANSHIP) ? marksmanshipName(x.traits) : msg('skill.limitedCover');
+  const coverWhy = targetless ?? (comms ? msg('ledger.commsAttack') : hasSkill(x.traits, SKILL.MARKSMANSHIP) ? marksmanshipName(x.traits) : msg('skill.limitedCover'));
   const firewall = comms ? firewallOf(y) : 0;
   return compact([
-    mimetismLine(x, y, o),
+    mimetismLine(x, y, o, targetless),
     albedo && line(albedo, msg('equip.albedo'), o),
-    !albedo && albedoValue(y.traits) && line(albedoValue(y.traits), msg('equip.albedo'), o, lof ? msg('ledger.albedoOnly') : msg('ledger.noLof')),
+    !albedo && albedoValue(y.traits) && line(albedoValue(y.traits), msg('equip.albedo'), o, targetless ?? (lof ? msg('ledger.albedoOnly') : msg('ledger.noLof'))),
     cover && line(cover, coverName, o),
     !cover && (benefitsFromCover(y) || hasNanoscreen(y)) && line(COVER_BS_MOD, coverName, o, coverWhy),
     firewall && line(firewall, msg('equip.firewallMod', {mod: firewall}), o),
@@ -155,7 +151,9 @@ function attackSv(x, y, rangeCm, s, ctx) {
 
 // A shot's Burst: the weapon's, the loadout's and BS Attack's +B, and in ARO
 // one die unless Total Reaction or Neurocinetics keep it (two with Enhanced
-// Reaction, rules/supportware.js).
+// Reaction, rules/supportware.js). SF Mode: its B 3 alone, kept in ARO, and a
+// note when entering the State took the trooper out of its Fireteam
+// (rules/suppressiveFire.js).
 /**
  * @param {Attacker} x
  * @param {Side} s
@@ -169,12 +167,13 @@ function burstLines(x, s) {
   if (s === 'A' && neuro && hasSkill(x.traits, SKILL.NEUROCINETICS)) {
     return {lines: [line(1, msg('skill.neurocinetics'), s)], notes: [note(s, 'note.neurocinetics')]};
   }
-  const bonus = attackBonuses(x).burst;
-  const aro = s === 'B' && neuro ? neurocineticsAroBurst(x.traits) : 0;
+  const b = shotBurst(x, s);
+  const sf = usesSuppressiveFire(x);
+  const name = x.weapon.name ?? row.name;
   const base = compact([
-    line(row.burst ?? 1, x.weapon.name ?? row.name, null),
-    bonus && line(bonus, msg('ledger.loadoutOrBsAttack'), s),
-    aro && line(aro, msg('skill.neurocinetics'), s),
+    line(b.weapon, sf ? list([name, msg('ledger.suppressiveFireMode')]) : name, null),
+    b.bonus && line(b.bonus, msg('ledger.loadoutOrBsAttack'), s),
+    b.neuro && line(b.neuro, msg('skill.neurocinetics'), s),
   ]);
   // In ARO a trooper rolls one die, whatever its burst (Total Reaction aside).
   // Enhanced Reaction makes it two, whatever the weapon's Burst (a B1 weapon
@@ -185,7 +184,8 @@ function burstLines(x, s) {
     return {lines: [...base, line(ENHANCED_REACTION_BURST - sum(base), label, s)], notes: []};
   }
   const oneDie = s === 'B' && !keepsAroBurst(x) && sum(base) !== 1 ? [line(1 - sum(base), msg('ledger.aroOneDie'), null)] : [];
-  return {lines: [...base, ...oneDie], notes: []};
+  const leftTeam = sf && x.leftFireteam ? [note(s, 'note.suppressiveFireTeam', {size: x.leftFireteam})] : [];
+  return {lines: [...base, ...oneDie], notes: leftTeam};
 }
 
 // A shot's Special Dice: the loadout's and BS Attack's (+1SD), the Fireteam's.
@@ -197,8 +197,8 @@ function burstLines(x, s) {
  * @returns {Line[]}
  */
 function sdLines(x, s) {
-  const ft = rolledBsAttack(x.weapon) ? fireteamBonuses(x.ftSize).sd : 0;
-  const own = attackBonuses(x).sd - ft;
+  const {sd, ftSd: ft} = attackBonuses(x);
+  const own = sd - ft;
   return compact([
     own && line(own, msg('ledger.loadoutOrBsAttack'), s),
     ft && line(ft, msg('ledger.fireteam', {size: x.ftSize}), s),

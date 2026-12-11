@@ -59,6 +59,8 @@ const EQUIPS = {
 const ids = (table) => Object.fromEntries(Object.entries(table).map(([k, [id]]) => [k, id]));
 
 export const SKILL = ids(SKILLS);
+// The Army data's name of each skill, for one the rules add (Assisted Fire's Marksmanship).
+export const SKILL_NAME = Object.fromEntries(Object.entries(SKILLS).map(([k, [, name]]) => [k, name]));
 export const EQUIP = ids(EQUIPS);
 
 // {skill: [[id, name], ...], equip: [...]} for the pipeline's check.

@@ -57,7 +57,15 @@ export const WEAPON_KINDS = ['bs', 'smoke', 'template', 'cc', 'program', 'dodge'
  * @param {Choice | null | undefined} w
  * @returns {w is import('../types.js').PseudoEntry}
  */
-export const isPseudo = (w) => w?.kind === 'dodge' || w?.kind === 'reset' || w?.kind === 'none';
+export const isPseudo = (w) => isEvasion(w) || w?.kind === 'none';
+// A Dodge or a Reset (Zero Pain too): a roll that evades and causes no
+// Saving Roll. Reads a choice, or a ledger side (both have a kind).
+/**
+ * @template {{kind?: string} | null | undefined} T
+ * @param {T} w
+ * @returns {w is T & {kind: 'dodge' | 'reset'}}
+ */
+export const isEvasion = (w) => w?.kind === 'dodge' || w?.kind === 'reset';
 
 // Name of a choice that is not a weapon: "Dodge", "Reset", "Zero Pain", "No
 // ARO" (a message descriptor, i18n/message.js).
@@ -76,7 +84,7 @@ export const rolledBsAttack = (w) => w?.kind === 'bs' || w?.kind === 'smoke';
  * @param {Choice | null | undefined} w
  * @returns {w is WeaponEntry | (import('../types.js').PseudoEntry & {kind: 'dodge' | 'reset'})}
  */
-export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || w?.kind === 'dodge' || w?.kind === 'reset';
+export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || isEvasion(w);
 
 // Blast Mode weapons. The only Impact Template in the Army data is (Circular);
 // the pipeline stops if another shape appears (scripts/army-validate.mjs).
@@ -91,6 +99,11 @@ export const isTemplateWeapon = (row) => isTemplate(row) || isImpactTemplate(row
 const SILENT = /^Silent \((-\d+)\)$/;
 /** @param {MaybeRow} row */
 export const silentMod = (row) => extraNumbers(row?.props ?? [], SILENT)[0] ?? 0;
+
+// Suppressive Fire (wiki, Traits): a BS Attack with it can be fired in SF
+// Mode (rules/suppressiveFireMode.js); its entry is marked `suppressive`.
+/** @param {MaybeRow} row */
+const hasSuppressiveFire = (row) => (row?.props ?? []).includes('Suppressive Fire');
 
 // Close combat weapons: the CC Trait, or a Chest Mine's CC Mode ("CC Attack
 // (+3)"). They need a Saving Roll to cause anything: ARM / BTS, or PH for
@@ -244,7 +257,7 @@ const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'I
 // The State a failed save causes in place of wounds, or null. A Hacking
 // Program names its own (army/hacking.js): Immobilized-B, Targeted, Possessed.
 // Smoke / Eclipse: winning places the template ('Smoke', 'Eclipse'), which
-// the results show the way they show a State (engine/calculate.js).
+// the results show the way they show a State (rules/smoke.js winState).
 /**
  * @param {MaybeRow} row
  * @returns {string | null}
@@ -408,7 +421,7 @@ function loadoutWeapons(option, weapons, keep, cc) {
       /** @type {WeaponEntry['kind']} */
       const kind = cc ? 'cc' : isTemplate(row) ? 'template' : isSmoke(row) ? 'smoke' : 'bs';
       out.push({key, kind, id: w.id, name: row.name, mode: row.mode, row, mods, label: weaponLabel(row, mods),
-        ...(inZoneOfControl(row) && {zoc: true})});
+        ...(inZoneOfControl(row) && {zoc: true}), ...(kind === 'bs' && hasSuppressiveFire(row) && {suppressive: true})});
     }
   }
   return out;

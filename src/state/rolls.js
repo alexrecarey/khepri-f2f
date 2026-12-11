@@ -12,6 +12,7 @@
 //   fa / fr            vanilla faction ids, whose crest stands in
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
 import {supportwareInUse} from '../rules/supportware.js';
+import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
 import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
 import {shortIsc, shortWeaponName} from '../army/names.js';
@@ -20,7 +21,8 @@ import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
-import {classicAmmoKey} from './classicView.js';
+import {winShown} from '../results/headline.js';
+import {classicAmmoKey, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
 import {pseudoName} from '../army/weapons.js';
 import {MatchupSchema, emptyMatchup} from './schema.js';
@@ -60,14 +62,18 @@ const canonical = (x) => (Array.isArray(x) ? x.map(canonical)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canonical(/** @type {Record<string, unknown>} */ (x)[k])])) : x);
 
 // The roll's identity: two rolls with the same setup are the same roll.
-// Whose grenade split the range (matchup.splitBy) is no part of the roll.
+// Whose grenade split the range (matchup.splitBy) is no part of the roll. A
+// Classic roll is keyed as Classic shows it (classicView.js toClassic): one
+// saved with Smoke is the same roll as its Dodge once loaded, while the
+// stored roll itself stays as it was saved.
 /**
  * @param {string} mode
  * @param {import('../types.js').SavedRoll['setup']} setup
  */
 export const setupKey = (mode, setup) => {
   const s = normalizeSetup(mode, setup);
-  return JSON.stringify(canonical([mode, 'splitBy' in s ? {...s, splitBy: null} : s]));
+  const roll = 'splitBy' in s ? {...s, splitBy: null} : toClassic(s);
+  return JSON.stringify(canonical([mode, roll]));
 };
 
 /** @param {import('../types.js').AppState} state */
@@ -75,12 +81,17 @@ export function currentSetup(state) {
   return state.mode === MODES.matchup ? state.matchup : state.classic;
 }
 
-/** @param {import('../types.js').Summary | null | undefined} s */
-function chances(s) {
+// params: the engine params, for a Dodge against a Direct Template
+// (results/headline.js winShown, the figure the headline shows).
+/**
+ * @param {import('../types.js').Summary | null | undefined} s
+ * @param {Partial<import('../types.js').Params> | null | undefined} params
+ */
+function chances(s, params) {
   if (!s) return {ap: '', rp: ''};
   // An unopposed summary carries each attack on its own.
   if (s.unopposed) return {ap: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).active.wounded), rp: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).reactive.wounded)};
-  return {ap: pct0(s.win.active), rp: pct0(s.win.reactive)};
+  return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
 /**
@@ -117,13 +128,15 @@ const ownChips = (x, t) => [
   immADodgeMod(x.resolved) && t('chip.immA'),
   x.dodgeToggles.some((d) => d.key === 'bangbomb' && d.on) && t('chip.bangbomb'),
   x.noLofChip && x.resolved.noLof && t('chip.noLof'),
+  usesSuppressiveFire(x.resolved) && t('chip.suppressiveFire'),
 ];
-// Only while it gives the pick a bonus (the chip is hidden otherwise).
+// Only while the team does something for the pick (rules/noLof.js
+// fireteamNamed); the chip can show without it (on a No ARO).
 /**
  * @param {FilledSide} x
  * @param {Translator} t
  */
-const fireteam = (x, t) => (x.fireteamChip && x.resolved.ftSize > 1 ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
+const fireteam = (x, t) => (x.fireteamNamed ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
 /**
  * @param {FilledSide} x
  * @param {Side} role
@@ -240,7 +253,7 @@ export function matchupRollSummary(view, s, t = tEn) {
     ad: view.ledger?.ledger.A?.dice ?? '',
     rd: view.ledger?.ledger.B?.dice ?? '',
     setup: bits.filter(Boolean).join(' · '),
-    ...chances(s),
+    ...chances(s, view.params),
   };
 }
 
@@ -293,7 +306,7 @@ export function classicRollSummary(params, s, t = tEn) {
     ad: classicDice(params, 'A', t),
     rd: classicDice(params, 'B', t),
     setup: [params.ammoA, params.ammoB].map((a) => (classicAmmoKey(a) ? t(/** @type {string} */ (classicAmmoKey(a))) : a)).join(` ${t('roll.vs')} `),
-    ...chances(s),
+    ...chances(s, params),
   };
 }
 

@@ -21,7 +21,7 @@
 // - A Multispectral Visor of any level draws LoF through Smoke, so its user
 //   makes no Face to Face Roll against it. Eclipse is Reflective: it does.
 // Not modelled: Speculative Attack (a Long Skill at -6 without LoF).
-import {ammoMsg, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
+import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
 import {mark, section} from './lines.js';
@@ -61,9 +61,10 @@ export function smokeNotOpposed(x, y) {
   return null;
 }
 
-// Smoke Grenades and Eclipse Grenades are thrown at a point near the user:
-// their 0 MOD stops at 8", so picking one moves the user's own range there
-// (state/reduce.js pickWeapon), the other trooper's stays. A Launcher keeps
+// Smoke Grenades and Eclipse Grenades have no target trooper, so by default
+// they use their best range band, 0-8": picking one moves the user's own
+// range there (state/reduce.js pickWeapon), the other trooper's stays. The
+// calculator's default, not a game rule (Alex, 2026-12-09). A Launcher keeps
 // its 0 MOD to 24": its pick leaves the range alone.
 /** @param {import('../types.js').WeaponEntry} w */
 export const throwsClose = (w) => w.kind === 'smoke' && bestBandTo(w.row) <= RANGE_BANDS[0].to;
@@ -93,16 +94,22 @@ export function smokeHit(x, side) {
 /** @type {Record<'dodge' | 'reset', string>} */
 export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 
-// The State x's win shows in place of wounds, or null for wounds: the
-// weapon's (army/weapons.js stateCaused: Isolated, Smoke...), or Dodged /
-// Reset for an evasion rolled on its own (params.unopposed).
+// What x's win shows in place of wounds (rules/woundStates.js): the State's
+// English name, or null for wounds, and whether the win itself causes it.
+// - A Jammer's or a Flash Pulse's State (army/weapons.js stateCaused) comes
+//   with each failed Saving Roll, like a wound: onWin false.
+// - A Smoke or Eclipse throw rolls no Saving Roll: winning places the
+//   template. So does a Dodge or Reset rolled on its own (params.unopposed):
+//   winning is the evasion. onWin true.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {boolean} unopposed
- * @returns {string | null}
+ * @returns {{state: string | null, onWin: boolean}}
  */
 export function winState(x, unopposed) {
-  const kind = x?.weapon?.kind;
-  if (kind === 'dodge' || kind === 'reset') return unopposed ? EVADED[kind] : null;
-  return stateCaused(x?.weapon?.row);
+  const w = x?.weapon;
+  if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
+  const row = x?.weapon?.row;
+  const state = stateCaused(row);
+  return {state, onWin: state !== null && state === smokeAmmo(row)};
 }

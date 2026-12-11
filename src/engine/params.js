@@ -32,7 +32,10 @@ export const LIMITS = {
   // 0 = always fails, no crit (e.g. a weapon out of range in Matchup mode).
   successValue: [0, 30],
   damage: [0, 30],
-  arm: [0, 13],
+  // A PARA weapon's save carries no PS: a PH 17 target in cover saves on
+  // PH 17 -6 +3 = 14 in this input alone. Alex ruled 15 (2026-12-03), one
+  // spare; realData.test.mjs checks army.json stays within it.
+  arm: [0, 15],
   bts: [0, 12],
 };
 

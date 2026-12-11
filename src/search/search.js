@@ -84,18 +84,12 @@ export function createSearch(index) {
     /** @type {NonNullable<Vocab['best']>} */ (v.best).set(rowId, p);
     v.postings.push(p);
   };
-  // Rows by entry key. A Team-Ops unit's are also all filed under its bare
-  // id, so unitRows(unitId) is the whole unit for any unit (by section).
+  // Rows by entry key: a Team-Ops trooper's under its own key, not its unit's.
   /** @type {Map<string, IndexRow[]>} */
   const rowsByEntry = new Map();
-  /**
-   * @param {string} key
-   * @param {IndexRow} row
-   */
-  const file = (key, row) => /** @type {IndexRow[]} */ (rowsByEntry.get(key) ?? rowsByEntry.set(key, []).get(key)).push(row);
   for (const row of rows) {
-    file(rowKey(row), row);
-    if (split.has(row.unitId)) file(`${row.unitId}`, row);
+    const key = rowKey(row);
+    /** @type {IndexRow[]} */ (rowsByEntry.get(key) ?? rowsByEntry.set(key, []).get(key)).push(row);
   }
   for (const unit of index.units) {
     for (const row of rowsByEntry.get(keyOfUnit(unit)) ?? []) {
@@ -221,6 +215,7 @@ export function createSearch(index) {
       rowId: row.id,
       key,
       parent: unitByKey.get(key)?.parent ?? null,
+      teamOps: split.has(row.unitId),
       unitId: row.unitId,
       factionId: scope,
       armyFactionId: row.factions[scope],
@@ -344,7 +339,7 @@ export function createSearch(index) {
   // Every loadout of one listed unit in scope, cheapest first: the unit
   // drill-in page. A Team-Ops trooper's key gives only that trooper's.
   /**
-   * @param {string | number} key a UnitHit's key, or a unit id (the whole unit)
+   * @param {string | number} key a UnitHit's key (a unit's id, but for a Team-Ops trooper)
    * @param {number | null} [factionId]
    */
   function unitRows(key, factionId = null) {

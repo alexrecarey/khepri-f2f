@@ -216,6 +216,8 @@ export function resolveSelection(army, sel, side = 'B') {
     hackedReset: sel.hackedReset ?? 0,
     immA: Boolean(sel.immA),
     noLof: Boolean(sel.noLof),
+    // In Suppressive Fire State (the chip; rules/suppressiveFire.js): read on the reactive side only.
+    suppressiveFire: Boolean(sel.suppressiveFire),
     bangbomb: Boolean(sel.bangbomb),
     // Its Firewall against a Comms Attack (the chip): -3, -6 or 0.
     firewall: firewallChip(sel.firewall, traits),

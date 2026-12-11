@@ -7,7 +7,7 @@ import {RANGE_BANDS} from '../rules/ranges.js';
 import {SIDES} from '../lib/side.js';
 import {MODES} from './modes.js';
 import {fullParams} from '../engine/params.js';
-import {classicSave} from './classicView.js';
+import {classicSave, toClassic} from './classicView.js';
 import {normalizeSetup, setupKey} from './rolls.js';
 import {EMPTY_SIDE, EMPTY_UI, MAX_RECENT_FACTIONS, MAX_RECENTS, initialState, other} from './schema.js';
 
@@ -161,8 +161,11 @@ export function reduce(state, action) {
     // does so from there (Alex, 2026-10-19). The CC side has no range, so a
     // split range closes on both. Any other pick drops Berserk (a CC Attack).
     // A Zone of Control weapon (Jammer) reaches 8", so it closes the range too.
-    // A Smoke grenade (throwsClose, rules/smoke.js) is thrown within 8" of its
-    // user, wherever the other trooper stands: the range splits, the
+    // Any pick but a weapon with the Suppressive Fire Trait cancels the
+    // State: it drops the chip, unless the pick keeps the State it is in
+    // (`keepsSuppressiveFire`, state/actions.js pickWeapon).
+    // A Smoke grenade (throwsClose, rules/smoke.js) has no target trooper, so
+    // by default it uses its best range band: the range splits, the
     // thrower's side goes to 0-8", the other side keeps the distance it had.
     // Leaving the grenade joins the range again at the other trooper's
     // distance, unless the player had split it before (unsplit).
@@ -170,7 +173,7 @@ export function reduce(state, action) {
     case 'pickWeapon': {
       const cc = action.kind === 'cc';
       const close = RANGE_BANDS[0].to;
-      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false})};
+      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.keepsSuppressiveFire && {suppressiveFire: false})};
       if (action.throwsClose) {
         const otherRange = action.side === 'A' ? matchup.rangeCmB ?? matchup.rangeCm : matchup.rangeCm;
         const ranges = action.side === 'A' ? {rangeCm: close, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: close};
@@ -207,7 +210,8 @@ export function reduce(state, action) {
         ...state,
         matchup: {
           ...matchup,
-          A: {...matchup.B, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
+          // Declaring an Order cancels Suppressive Fire: the new active trooper leaves it.
+          A: {...matchup.B, suppressiveFire: false, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
           B: {...matchup.A, surpriseAttack: false, berserk: false},
           // A split range follows the troopers too, and so does whose grenade split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),
@@ -228,8 +232,9 @@ export function reduce(state, action) {
       return {...state, classic: {...state.classic, [action.key]: action.value}};
     // A matchup's Face to Face Roll copied into the classic calculator, every
     // number worked out, so the player can tweak it by hand. The matchup stays.
+    // Smoke shows as a Dodge there (classicView.js toClassic).
     case 'openInClassic':
-      return {...state, mode: MODES.basic, classic: fullParams(action.params), ui: {...EMPTY_UI}};
+      return {...state, mode: MODES.basic, classic: toClassic(fullParams(action.params)), ui: {...EMPTY_UI}};
     case 'setClassicSave':
       return {...state, classic: classicSave(state.classic, action.side, action.which, action.total)};
 
@@ -260,7 +265,7 @@ export function reduce(state, action) {
       if (!roll) return state;
       const setup = normalizeSetup(roll.mode, roll.setup);
       // normalizeSetup returns the mode's own slice.
-      const slice = roll.mode === MODES.matchup ? {matchup: /** @type {import('../types.js').Matchup} */ (setup), scopes: {}} : {classic: /** @type {import('../types.js').Params} */ (setup)};
+      const slice = roll.mode === MODES.matchup ? {matchup: /** @type {import('../types.js').Matchup} */ (setup), scopes: {}} : {classic: toClassic(/** @type {import('../types.js').Params} */ (setup))};
       return {...state, mode: roll.mode, ...slice, ui: {...EMPTY_UI}};
     }
     case 'setSavedTab':
