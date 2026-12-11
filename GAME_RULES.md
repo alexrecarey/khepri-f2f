@@ -94,12 +94,17 @@ From the wiki (Smoke Ammunition, Eclipse Ammunition, Multispectral Visor, Dodge,
 ## Forward Observer
 Read from the wiki (Forward Observer, Targeted State, BS Weapon (WIP); N5 FAQ on Skills with the BS Attack Label) by Brandon; none of it ruled on yet. Code: `src/army/forwardObserver.js`, `src/army/weapons.js` (noSavingRoll), `src/rules/hit.js` (noSaveHit), `src/rules/smoke.js` (winState).
 - A skill, not a weapon in the Army data: troopers with it get a Forward Observer weapon choice, built from the wiki's chart. B2, no PS, Range MODs 0 to 24", −3 to 48", −6 to 96" (proposed by Brandon, 2026-11-24, awaiting Alex).
-- A BS Attack with a BS Weapon (WIP): it rolls WIP with every BS Attack MOD (range, cover, Mimetism, Albedo, Smoke and White Noise, Fireteam +1 BS / +1 SD, BS Attack (+1B / +1SD / −X), Surprise Attack, an enemy's Suppressive Fire within 24"; the +3 against a Targeted target too), capped at ±12 like any roll. It needs LoF. B1 in ARO like any shot (proposed by Brandon, 2026-11-24, awaiting Alex).
+- A BS Attack with a BS Weapon (WIP): it rolls WIP with every BS Attack MOD (range, cover, Mimetism, Albedo, Smoke and White Noise, Fireteam +1 BS / +1 SD, BS Attack (−X), Surprise Attack, an enemy's Suppressive Fire within 24"; the +3 against a Targeted target too), capped at ±12 like any roll. It needs LoF: no Smoke zone, and No LoF limits the target's ARO as against any shot. B1 in ARO like any shot. A profile with no WIP can't make it (proposed by Brandon, 2026-11-24, awaiting Alex). So:
+  - BS Attack (+1B) makes it B3 in the Active Turn; BS Attack (+1SD) adds a Special Die (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Enhanced Reaction makes it B2 in ARO (Enhanced Reaction is always B2: Alex, 2026-12-04) (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Assisted Fire applies: its Marksmanship ignores the target's cover MOD (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Against a Direct Template it is not Face to Face: each side rolls on its own, and Targeted is the observer's own success (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Smoke thrown against it is Face to Face, as against any shot that needs LoF (proposed by Brandon, 2026-11-24, awaiting Alex).
 - No Saving Roll: a hit is Targeted. The results show Targeted in place of wounds, with the chance of winning the roll. No Immunity stops it (none is to Targeted, and Immunity (ARM) / (BTS) have no save to change). A Critical only wins (proposed by Brandon, 2026-11-24, awaiting Alex).
 - Face to Face like a shot: against an attack, or the Dodge that evades it. A Reset doesn't evade it (proposed by Brandon, 2026-11-24, awaiting Alex).
-- Forward Observer (+1SD): the bracketed MOD is the weapon's (proposed by Brandon, 2026-11-24, awaiting Alex).
+- The skill has no bracketed value in the Army data; the data pipeline stops if one appears (`scripts/army-validate.mjs`).
 - Never the default weapon while there is another (proposed by Brandon, 2026-11-24, awaiting Alex).
-- Classic has no Forward Observer button: "Modify in Classic" keeps its roll, a win with no Saving Roll and no wounds, like an attack the target is immune to (proposed by Brandon, 2026-11-24, awaiting Alex).
+- Classic has no Forward Observer button: "Modify in Classic" keeps its roll, a win with no Saving Roll and no wounds, like an attack the target is immune to; a saved Classic roll names it "no Saving Roll", with no PS (proposed by Brandon, 2026-11-24, awaiting Alex).
 - Not modelled: what Targeted does to later orders (that is the Targeted chip).
 
 ## Comms Attacks

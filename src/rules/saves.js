@@ -101,7 +101,8 @@ export const hasNoEffect = (targetTraits, row) => Boolean(noEffectBy(targetTrait
  */
 export function noEffectBy(targetTraits, row) {
   // No Saving Roll, so no Immunity has anything to stop: Smoke hits nobody
-  // (rules/smoke.js), Forward Observer's hit is Targeted (no Immunity to it).
+  // (rules/smoke.js), Forward Observer's hit is Targeted (no Immunity to it;
+  // proposed by Brandon, 2026-11-24, awaiting Alex).
   if (noSavingRoll(row)) return null;
   /** @param {string} what */
   const immune = (what) => msg('skill.immunity', {what: term('extras', what)});

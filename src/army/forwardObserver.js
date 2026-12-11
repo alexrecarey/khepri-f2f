@@ -5,9 +5,10 @@
 //
 // The Army data lists it as a skill, not a weapon, so its row is built here
 // from the wiki's chart (as army/hacking.js does for the programs): B2, no
-// PS, 0 to 24", -3 to 48", -6 to 96".
+// PS, 0 to 24", -3 to 48", -6 to 96". Its props are the ones an Army row
+// would carry, so weapons.js reads it as it reads any row (attackAttribute,
+// isNonLethal, stateCaused).
 import {SKILL, SKILL_NAME} from './ids.js';
-import {skillExtras} from './traits.js';
 import {parseWeaponMods, weaponLabel} from './weapons.js';
 
 const NAME = SKILL_NAME.FORWARD_OBSERVER;
@@ -26,10 +27,11 @@ const forwardObserverRow = (name) => ({
   props: ['BS Weapon (WIP)', 'State: Targeted', 'Non-lethal'],
 });
 
+// The skill has no bracketed value in the Army data, and the pipeline stops
+// if one appears (scripts/army-validate.mjs): the entry has no MODs of its own.
 /**
  * The trooper's Forward Observer as a weapon entry (kind 'bs': a rolled BS
- * Attack like any shot), with the skill's own MODs ("Forward Observer
- * (+1SD)"); none without the skill.
+ * Attack like any shot); none without the skill.
  * @param {import('../types.js').Traits | null | undefined} traits
  * @returns {import('../types.js').WeaponEntry[]}
  */
@@ -37,6 +39,6 @@ export function trooperForwardObserver(traits) {
   const skill = (traits?.skills ?? []).find((s) => s.id === SKILL.FORWARD_OBSERVER);
   if (!skill) return [];
   const row = forwardObserverRow(skill.name);
-  const mods = parseWeaponMods(skillExtras(traits, SKILL.FORWARD_OBSERVER));
+  const mods = parseWeaponMods();
   return [{key: FORWARD_OBSERVER_KEY, kind: 'bs', id: FORWARD_OBSERVER_KEY, name: row.name, mode: null, row, mods, label: weaponLabel(row, mods)}];
 }

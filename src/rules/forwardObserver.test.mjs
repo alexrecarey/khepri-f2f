@@ -3,30 +3,37 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {trooperForwardObserver} from '../army/forwardObserver.js';
 import {effectiveTraits} from '../army/traits.js';
-import {noSavingRoll, stateCaused} from '../army/weapons.js';
-import {engineInput} from '../engine/calculate.js';
+import {noSavingRoll, parseWeaponMods, stateCaused} from '../army/weapons.js';
+import {calculate, engineInput, isUnopposed} from '../engine/calculate.js';
+import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {fullParams} from '../engine/params.js';
 import {render} from '../i18n/message.js';
+import {summarize} from '../results/summary.js';
 import {tEn} from '../i18n/index.js';
 import {defaultWeapon} from './defaultWeapon.js';
 import {fireteamHelps, targetedHelps} from './modifiers.js';
+import {attackerInZoc, noLofHelps, withNoLofPick} from './noLof.js';
+import {assistedFireTraits} from './supportware.js';
 import {winState} from './smoke.js';
 import {derive, option, profile} from './testFixtures.mjs';
-import {W, combi, immune, label, mimetic, minus3, side} from './testMatchups.mjs';
+import {SMOKE, W, bsAttack, combi, flamer, immune, label, mimetic, minus3, side, surprise, using, zoneDuel} from './testMatchups.mjs';
 import {trooperWeapons} from './trooper.js';
 import {woundStates} from './woundStates.js';
 
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
+/** @typedef {import('../types.js').Trooper} Trooper */
+
+initSync({module: readFileSync(new URL('../engine/wasm/khepri_engine_bg.wasm', import.meta.url))});
 
 const FO = {id: 59, name: 'Forward Observer'};
 /**
  * A WIP 13 Forward Observer with a Combi Rifle, on its skill.
  * @param {Partial<import('../types.js').ProfileRow>} [over]
- * @param {string[]} [extra] the skill's bracketed values
  */
-const observer = (over = {}, extra) => side(profile({wip: 13, ...over, skills: [{...FO, ...(extra && {extra})}, ...(over.skills ?? [])]}), combi, 'fo');
+const observer = (over = {}) => side(profile({wip: 13, ...over, skills: [FO, ...(over.skills ?? [])]}), combi, 'fo');
 /** @param {Partial<import('../types.js').ProfileRow>} [over] */
 const rifle = (over = {}) => side(profile(over), combi, '1:');
 /**
@@ -36,7 +43,7 @@ const rifle = (over = {}) => side(profile(over), combi, '1:');
  */
 const at = (a, b, rangeCm = 40) => derive({active: a, reactive: b, rangeCm});
 
-test('the skill is a weapon choice: B2, no PS, Targeted; its bracketed MODs are the weapon\'s', () => {
+test('the skill is a weapon choice: B2, no PS, Targeted, no MODs of its own', () => {
   const traits = effectiveTraits(profile({skills: [FO]}), combi);
   const [fo, ...rest] = trooperForwardObserver(traits);
   assert.deepEqual(rest, []);
@@ -45,8 +52,7 @@ test('the skill is a weapon choice: B2, no PS, Targeted; its bracketed MODs are 
   // After the loadout's weapons in the list.
   assert.deepEqual(trooperWeapons(combi, W, traits).map((w) => w.key), ['1:', 'fo']);
   assert.deepEqual(trooperForwardObserver(effectiveTraits(profile(), combi)), [], 'no skill, no choice');
-  const sd = trooperForwardObserver(effectiveTraits(profile({skills: [{...FO, extra: ['+1SD']}]}), combi))[0];
-  assert.equal(label(sd), 'Forward Observer · B2+1SD · Targeted');
+  assert.deepEqual(fo.mods, parseWeaponMods(), 'no bracketed value read (scripts/army-validate.mjs stops on one)');
   // The army's own name, the English kept for the rules.
   const es = trooperForwardObserver({skills: [{id: 59, name: 'Observador de Artillería'}], equip: []})[0];
   assert.deepEqual([es.name, es.row.en], ['Observador de Artillería', 'Forward Observer']);
@@ -67,8 +73,6 @@ test('a BS Attack on WIP: Range MODs, the target\'s MODs, B2 in the Active Turn,
   assert.deepEqual([60, 61, 120, 121, 240].map((cm) => at(observer(), rifle(), cm).inputs.successValueA), [13, 10, 10, 7, 7]);
   // Mimetism (-3) and cover (-3): it has a target, unlike Smoke.
   assert.equal(at(observer(), side(mimetic(-3), combi, '1:', true)).inputs.successValueA, 7);
-  // The skill's +1SD.
-  assert.equal(at(observer({}, ['+1SD']), rifle()).inputs.bonusBurstA, 1);
 });
 
 test('in ARO it is one die, Face to Face against the shot', () => {
@@ -129,4 +133,72 @@ test('never the default weapon while there is another', () => {
     assert.equal(defaultWeapon(trooperWeapons(combi, W, traits), role)?.key, '1:', role);
     assert.equal(defaultWeapon(trooperWeapons(option([]), W, traits), role)?.key, 'fo', role);
   }
+});
+
+// Ruling 2 (proposed by Brandon, 2026-11-24, awaiting Alex): a BS Attack, so
+// every rule of one reaches it. One case per rule that touches the roll.
+
+test('BS Attack (+1B): B3 in the Active Turn, still B1 in ARO; Surprise Attack\'s MOD goes on the target', () => {
+  const plusB = observer({skills: [bsAttack('+1B')]});
+  assert.equal(at(plusB, rifle()).inputs.burstA, 3);
+  assert.equal(at(rifle(), plusB).inputs.burstB, 1);
+  // BS Attack (+1SD): a Special Die.
+  assert.equal(at(observer({skills: [bsAttack('+1SD')]}), rifle()).inputs.bonusBurstA, 1);
+  // Surprise Attack (-3) on the opponent's roll: BS 12, +3 range, -3.
+  const r = at(using(observer({skills: [surprise('-3')]})), rifle());
+  assert.equal(r.inputs.successValueB, 12);
+});
+
+/**
+ * A REM running a Supportware, as resolveSelection leaves it.
+ * @param {Trooper} s
+ * @param {'assistedFire' | 'enhancedReaction'} id
+ * @returns {Trooper}
+ */
+const running = (s, id) => ({
+  ...s, canSupportware: true, supportware: id,
+  ...(id === 'assistedFire' && {traits: assistedFireTraits(/** @type {import('../types.js').Traits} */ (s.traits))}),
+});
+
+test('Supportware: Enhanced Reaction makes it B2 in ARO (Alex, 2026-12-04: always B2); Assisted Fire ignores cover', () => {
+  const rem = observer({type: 'REM'});
+  assert.equal(at(rifle(), running(rem, 'enhancedReaction')).inputs.burstB, 2);
+  // Marksmanship from Assisted Fire: no -3 for the target's cover. WIP 13.
+  assert.equal(at(running(rem, 'assistedFire'), side(profile(), combi, '1:', true)).inputs.successValueA, 13);
+  assert.equal(at(rem, side(profile(), combi, '1:', true)).inputs.successValueA, 10);
+});
+
+test('No LoF: the target out of its LoF Dodges at -3 or takes No ARO; an observer out of LoF can\'t pick it in ARO', () => {
+  const fo = observer();
+  const blind = {...side(profile({ph: 12}), combi, 'dodge'), noLof: true};
+  assert.equal(noLofHelps(blind, fo.weapon, true, true), true, 'it needs LoF, like any shot');
+  // Inside the ZoC: the Dodge at -3 (PH 12).
+  assert.equal(derive({active: fo, reactive: withNoLofPick(blind, fo.weapon, attackerInZoc('B', 20, null)), rangeCm: 20}).inputs.successValueB, 9);
+  // Beyond it: No ARO is all it has.
+  const far = derive({active: fo, reactive: withNoLofPick(blind, fo.weapon, attackerInZoc('B', 40, null)), rangeCm: 40});
+  assert.equal(far.inputs.burstB, 0);
+  // Forward Observer picked in ARO with the chip on reads as the Dodge it may still make.
+  const observing = {...observer(), noLof: true};
+  assert.equal(withNoLofPick(observing, rifle().weapon, true).weapon?.kind, 'dodge');
+});
+
+test('Smoke zone: no LoF through it, so it can\'t be declared', () => {
+  const r = zoneDuel(observer(), rifle(), SMOKE);
+  assert.equal(r.inputs.burstA, 0);
+  assert.ok(r.notes.includes("Active: no line of fire through Smoke; its attack can't be declared"), r.notes.join(' | '));
+});
+
+test('Direct Template against it: not Face to Face; each rolls on its own, and Targeted is the observer\'s own success', () => {
+  const fo = observer();
+  const r = at(fo, side(profile(), flamer, '3:'), 20);
+  const p = fullParams(r.inputs);
+  assert.equal(isUnopposed(p), true);
+  const targets = {active: woundStates(profile(), null, winState(fo, true)), reactive: woundStates(profile(), null)};
+  const s = /** @type {import('../types.js').Summary} */ (summarize(calculate(p, runEngine), targets, p));
+  const own = /** @type {NonNullable<typeof s.attacks>} */ (s.attacks).active;
+  assert.equal(render(tEn, /** @type {import('../types.js').Message} */ (own.state)), 'Targeted');
+  // Every success is Targeted: no Saving Roll to pass.
+  assert.ok(own.wounded > 0);
+  assert.equal(own.saved, 0);
+  assert.equal(own.wounded, 1 - own.miss);
 });

@@ -11,7 +11,9 @@ import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {unitById} from '../army/lookup.js';
 import {army, unitByIsc} from '../army/testArmy.mjs';
-import {matchupRollSummary} from './rolls.js';
+import {matchupRollSummary, matchupShareCard} from './rolls.js';
+import {headline} from '../results/headline.js';
+import {LIMITS} from '../engine/params.js';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {calculate} from '../engine/calculate.js';
 import {summarize} from '../results/summary.js';
@@ -515,6 +517,49 @@ test('Forward Observer: Targeted is its win chance, in the Active Turn and in AR
     assert.deepEqual(targeted.map((t) => t.atLeast), [s.win[role]], role);
     assert.ok(s.win[role] > 0, role);
   }
+});
+
+test('Forward Observer on the share card and a saved roll: "Targeted", the dice with no PS', () => {
+  const {v, s: summary} = rolled({A: {...observer, weaponKey: 'fo'}, B: fusilier, rangeCm: 40});
+  const card = matchupShareCard(v, headline(summary, 'wound', v.params, v.ledger?.ledger));
+  assert.deepEqual([card.a.w, card.a.n, card.a.l], ['Forward Observer', '60.3%', 'Targeted']);
+  const roll = matchupRollSummary(v, summary);
+  assert.deepEqual([roll.aw, roll.ad, roll.ap], ['Forward Observer', 'B2 SV12', '60%']);
+});
+
+// Every trooper in army.json with the skill (59) gets the choice, never as
+// its default, rolled within LIMITS at every range band.
+test('army.json sweep: every Forward Observer loadout offers it, never by default, its SV within LIMITS', () => {
+  let loadouts = 0;
+  for (const u of army.units) {
+    for (const [fid, f] of Object.entries(u.byFaction)) {
+      for (const g of f.groups) {
+        for (const o of g.options) {
+          const A = {...EMPTY_SIDE, unitId: u.id, factionId: Number(fid), groupId: g.id, profileId: g.profiles[0].id, optionId: o.id};
+          const plain = matchupView(army, {A, B: fusilier, rangeCm: 40});
+          const has = Boolean(plain.A.resolved?.traits?.skills.some((k) => k.id === 59));
+          const where = [u.isc, fid, o.name].join(' / ');
+          assert.equal(plain.A.weapons.filter((w) => w.key === 'fo').length, has ? 1 : 0, where);
+          if (!has) continue;
+          loadouts++;
+          assert.notEqual(plain.A.resolved?.weapon?.key, 'fo', where);
+          for (const rangeCm of [20, 60, 120, 240, 300]) {
+            const v = matchupView(army, {A: {...A, weaponKey: 'fo'}, B: fusilier, rangeCm});
+            // A profile with no WIP (a Seed-Embryo's "-") can't roll it, as with
+            // any BS Weapon (WIP): rules/matchup.js names the profile.
+            if (/** @type {number} */ (plain.A.resolved?.profile?.wip) <= 0) {
+              assert.equal(v.params, null, where);
+              continue;
+            }
+            const p = /** @type {import('../types.js').Params} */ (v.params);
+            assert.ok(p.successValueA >= LIMITS.successValue[0] && p.successValueA <= LIMITS.successValue[1], where);
+            assert.equal(p.ammoA, 'STATE', where);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(loadouts > 100, String(loadouts));
 });
 
 test('Forward Observer against Suppressive Fire: -3 within 24", like any BS Attack; none beyond', () => {
