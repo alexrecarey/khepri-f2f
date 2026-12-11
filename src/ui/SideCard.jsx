@@ -1,7 +1,6 @@
 // One side of the matchup: the picked trooper's card (weapon buttons and the
 // situation chips), or the empty slot that asks for one.
 import {FIRETEAM_MIN, HACKED_RESET_MODS} from '../rules/modifiers.js';
-import {setNoLof} from '../state/actions.js';
 import {ROLE} from '../state/schema.js';
 import {dispatch} from '../state/store.js';
 import {FIREWALL_CHIPS} from '../rules/trooper.js';
@@ -101,7 +100,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
               with a weapon for it). Bangbomb and IMM-A are on the Dodge
               button itself (dodgeToggles). */}
           {targetedChip && <ToggleChip on={sel.targeted} label={t('chip.targeted')} color={color} onToggle={() => patch(side, {targeted: !sel.targeted})} />}
-          {noLofChip && <ToggleChip on={sel.noLof} label={t('chip.noLof')} color={color} onToggle={() => dispatch(setNoLof(side, !sel.noLof, suppressiveFireChip))} />}
+          {noLofChip && <ToggleChip on={sel.noLof} label={t('chip.noLof')} color={color} onToggle={() => patch(side, {noLof: !sel.noLof})} />}
           {suppressiveFireChip && (
             <ToggleChip on={sel.suppressiveFire} label={t('chip.suppressiveFire')} color={color}
               onToggle={() => patch(side, {suppressiveFire: !sel.suppressiveFire})} />

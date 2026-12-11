@@ -132,15 +132,3 @@ export function setUpgrade(army, state, side, pick) {
  */
 export const pickWeapon = (side, w, sfOn) => ({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), throwsClose: Boolean(w.throwsClose),
   keepsSuppressiveFire: sfOn && Boolean(w.suppressive)});
-
-// The No LoF chip switched. A Suppressive Fire chip that No LoF already hides
-// (`sfChip`: the view's suppressiveFireChip, rules/suppressiveFire.js
-// suppressiveFireHelps; a team of 5 lifting No LoF) is stale: it is dropped,
-// so switching No LoF off doesn't wake the State.
-/**
- * @param {Side} side
- * @param {boolean} on
- * @param {boolean} sfChip
- * @returns {import('../types.js').Action}
- */
-export const setNoLof = (side, on, sfChip) => ({type: 'patchSide', side, patch: {noLof: on, ...(!sfChip && {suppressiveFire: false})}});
