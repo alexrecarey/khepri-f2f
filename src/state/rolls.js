@@ -12,6 +12,7 @@
 //   fa / fr            vanilla faction ids, whose crest stands in
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
 import {supportwareInUse} from '../rules/supportware.js';
+import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
 import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
 import {shortIsc, shortWeaponName} from '../army/names.js';
@@ -127,6 +128,7 @@ const ownChips = (x, t) => [
   immADodgeMod(x.resolved) && t('chip.immA'),
   x.dodgeToggles.some((d) => d.key === 'bangbomb' && d.on) && t('chip.bangbomb'),
   x.noLofChip && x.resolved.noLof && t('chip.noLof'),
+  usesSuppressiveFire(x.resolved) && t('chip.suppressiveFire'),
 ];
 // Only while the team does something for the pick (rules/noLof.js
 // fireteamNamed); the chip can show without it (on a No ARO).

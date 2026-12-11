@@ -118,3 +118,17 @@ export function setUpgrade(army, state, side, pick) {
   if (sel.berserk && !hasBerserk(r?.traits)) patch.berserk = false;
   return {type: 'patchSide', side, patch};
 }
+
+// A weapon button's pick. It keeps Suppressive Fire State only while the
+// side is in it now (`sfOn`: the view's suppressiveFireOn) and the weapon has
+// the Trait: a chip left on where it can't apply (a shared link's sfB=1 with
+// a Dodge, a saved roll, No LoF lifted by a team of 5) is dropped, not woken
+// by the next pick (rules/suppressiveFire.js).
+/**
+ * @param {Side} side
+ * @param {import('../types.js').Choice} w
+ * @param {boolean} sfOn
+ * @returns {import('../types.js').Action}
+ */
+export const pickWeapon = (side, w, sfOn) => ({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), throwsClose: Boolean(w.throwsClose),
+  keepsSuppressiveFire: sfOn && Boolean(w.suppressive)});
