@@ -161,8 +161,9 @@ export function reduce(state, action) {
     // does so from there (Alex, 2026-10-19). The CC side has no range, so a
     // split range closes on both. Any other pick drops Berserk (a CC Attack).
     // A Zone of Control weapon (Jammer) reaches 8", so it closes the range too.
-    // Any pick but a weapon with the Suppressive Fire Trait (`suppressive`)
-    // cancels the State: it drops the chip (rules/suppressiveFire.js).
+    // Any pick but a weapon with the Suppressive Fire Trait cancels the
+    // State: it drops the chip, unless the pick keeps the State it is in
+    // (`keepsSuppressiveFire`, state/actions.js pickWeapon).
     // A Smoke grenade (throwsClose, rules/smoke.js) has no target trooper, so
     // by default it uses its best range band: the range splits, the
     // thrower's side goes to 0-8", the other side keeps the distance it had.
@@ -172,7 +173,7 @@ export function reduce(state, action) {
     case 'pickWeapon': {
       const cc = action.kind === 'cc';
       const close = RANGE_BANDS[0].to;
-      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.suppressive && {suppressiveFire: false})};
+      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.keepsSuppressiveFire && {suppressiveFire: false})};
       if (action.throwsClose) {
         const otherRange = action.side === 'A' ? matchup.rangeCmB ?? matchup.rangeCm : matchup.rangeCm;
         const ranges = action.side === 'A' ? {rangeCm: close, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: close};

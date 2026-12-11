@@ -1,7 +1,8 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pickTrooper, setUpgrade} from './actions.js';
+import {pickTrooper, pickWeapon, setUpgrade} from './actions.js';
+import {stateFromUrl} from './url.js';
 import {matchupCore, matchupView, renderMatchup} from './matchupView.js';
 import {translator} from '../i18n/index.js';
 import es from '../i18n/es.js';
@@ -352,7 +353,30 @@ test('Suppressive Fire: a Dodge, No ARO or the Pistol roll as with the chip off;
   const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, suppressiveFire: true}}});
   assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: 'dodge', kind: 'dodge'}), false);
   assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: '69:', kind: 'bs'}), false);
-  assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: '2:', kind: 'bs', suppressive: true}), true);
+  assert.equal(after(s, {type: 'pickWeapon', side: 'B', key: '2:', kind: 'bs', keepsSuppressiveFire: true}), true);
+});
+
+test('Suppressive Fire: a stale sfB=1 on a Dodge stays off when the HMG is picked again', () => {
+  // A shared link (or saved roll) with the chip left on and a Dodge picked.
+  const link = '?mode=matchup&unitA=296&factionA=501&groupA=1&profileA=1&optionA=1&unitB=1&factionB=101&groupB=1&profileB=1&optionB=2&weaponB=dodge&sfB=1&range=40';
+  const s = /** @type {AppState} */ ({...initialState(), ...stateFromUrl(link)});
+  const before = matchupView(army, s.matchup);
+  assert.equal(before.B.suppressiveFireOn, false);
+  const hmg = /** @type {import('../types.js').Choice} */ (before.B.weapons.find((w) => w.suppressive));
+  const next = reduce(s, pickWeapon('B', hmg, before.B.suppressiveFireOn));
+  assert.equal(next.matchup.B.suppressiveFire, false);
+  assert.equal(matchupView(army, next.matchup).B.suppressiveFireOn, false);
+  // In the State, switching weapons keeps it.
+  const on = matchupView(army, {...s.matchup, B: {...s.matchup.B, weaponKey: hmg.key}});
+  assert.equal(reduce(s, pickWeapon('B', hmg, on.B.suppressiveFireOn)).matchup.B.suppressiveFire, true);
+});
+
+test('Suppressive Fire: No LoF lifted by a team of 5 hides the chip; the next pick drops it', () => {
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, noLof: true, ftSize: 5, suppressiveFire: true}}});
+  const v = matchupView(army, s.matchup);
+  assert.equal(v.B.suppressiveFireChip, false);
+  const hmg = /** @type {import('../types.js').Choice} */ (v.B.weapons.find((w) => w.suppressive));
+  assert.equal(reduce(s, pickWeapon('B', hmg, v.B.suppressiveFireOn)).matchup.B.suppressiveFire, false);
 });
 
 test('Suppressive Fire beyond 24": the HMG is out of SF Mode\'s range, no -3, and a Dodge is open', () => {
