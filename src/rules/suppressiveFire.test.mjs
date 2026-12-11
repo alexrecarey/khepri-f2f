@@ -131,7 +131,7 @@ test('Suppressive Fire: B 3 with no Burst MOD on top; Total Reaction keeps its o
   const tr = {id: SKILL.TOTAL_REACTION, name: 'Total Reaction'};
   assert.equal(run(shot, side(profile({skills: [tr]}), plus, '1:'), 40).inputs.burstB, 4);
   assert.equal(run(shot, rifleSf({skills: [tr]}, plus), 40).inputs.burstB, 3);
-  // Neurocinetics' +1B in ARO: none on SF Mode either (Chaksa Auxiliars).
+  // Neurocinetics' +1B in ARO: none on SF Mode either (Alex, 2026-12-11; Chaksa Auxiliars).
   const neuro = {id: SKILL.NEUROCINETICS, name: 'Neurocinetics', extra: ['+1B']};
   assert.equal(run(shot, side(profile({skills: [neuro]}), combi, '1:'), 40).inputs.burstB, 4);
   assert.equal(run(shot, rifleSf({skills: [neuro]}), 40).inputs.burstB, 3);

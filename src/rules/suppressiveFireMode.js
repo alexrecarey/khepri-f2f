@@ -1,9 +1,8 @@
 // SF Mode: the profile a weapon with the Suppressive Fire Trait fires with in
 // Suppressive Fire State (wiki, Suppressive Fire State; Alex, 2026-12-10).
 // - B 3, kept in full in ARO, with no Burst MOD on top (the loadout's +1B,
-//   BS Attack (+1B); Neurocinetics' +1B neither: proposed by Claude,
-//   2026-12-10, awaiting Alex). Range 0 to 16" at 0, 16 to 24" at -3, out of
-//   range beyond. PS, Ammunition and Traits are the weapon's.
+//   BS Attack (+1B); Neurocinetics' +1B neither: Alex, 2026-12-11). Range
+//   0 to 16" at 0, 16 to 24" at -3, out of range beyond. PS, Ammunition and Traits are the weapon's.
 // - The enemy takes -3 on its Face to Face Roll while within 24" of the
 //   trooper: the trooper's own distance, the one its SF Mode shot is rolled
 //   at, when the range is split.
