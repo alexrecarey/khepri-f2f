@@ -5,7 +5,7 @@
 // together: the attacker's PS lines, then the target's (matchup.js). Every
 // builder returns its lines and notes; nothing is pushed into a shared list.
 import {
-  ammoMsg, ammoTypes, bioweaponParts, causesWounds, hasContinuousDamage, isCommsAttack, isPlasma, stateCaused, weaponPS,
+  ammoMsg, ammoTypes, bioweaponParts, causesWounds, hasContinuousDamage, isCommsAttack, isPlasma, isSmoke, smokeAmmo, stateCaused, stateMsg, weaponPS,
 } from '../army/weapons.js';
 import {
   COVER_SAVE_MOD, FIREWALL_SAVE_MOD, LIMITS, benefitsFromCover, dodgeExtras, firewallOf, hasNanoscreen, ignoresCoverOnSaves,
@@ -144,7 +144,7 @@ export function hitInputs(x, y, side) {
   const notes = compact([
     shock && note(side, 'note.shock'),
     // State-only weapons get a warning instead (no effect), or play as always (Stunned).
-    state && !noEffect && note(side, 'note.stateCaused', {weapon: row.name, state: msg(`state.${state.toLowerCase()}`)}),
+    state && !noEffect && note(side, 'note.stateCaused', {weapon: row.name, state: stateMsg(state)}),
     !immunity && contImmune && cont && note(side, 'note.contImmune'),
     immunityText && note(side, 'note.text', {text: immunityText}),
     lost && note(side, 'note.vulnerability', {vulnerable: term('extras', vulnerable), immunity: term('extras', lost)}),
@@ -218,27 +218,30 @@ export function defenseInputs(y, incoming, s, dodging) {
   return {inputs, lines};
 }
 
-// A hit that is the State itself (army/weapons.js noSavingRoll: Forward
-// Observer, Targeted): nothing to save. The calculator's STATE ammunition, no
-// PS lines (so no save section in the ledger), the ammunition section naming
-// the State.
+// A hit with no Saving Roll (army/weapons.js noSavingRoll): no PS lines (so
+// no save section in the ledger), the ammunition section naming what the win
+// does. Smoke / Eclipse places its template (the calculator's SMOKE,
+// rules/smoke.js); any other is the State itself (STATE: Forward Observer's
+// Targeted), and a note says so.
 /**
  * @param {Attacker} x
  * @param {Side} side
  * @returns {{inputs: Partial<Params>, ps: undefined, ammo: import('../types.js').Section, notes: Message[]}}
  */
-export function stateHit(x, side) {
+export function noSaveHit(x, side) {
   const {row} = x.weapon;
-  // noSavingRoll: the row causes a State.
-  const state = msg(`state.${/** @type {string} */ (stateCaused(row)).toLowerCase()}`);
+  const smoke = isSmoke(row);
+  // noSavingRoll: the row causes a State (Smoke's is its ammunition).
+  const what = smoke ? ammoMsg(/** @type {string} */ (smokeAmmo(row))) : stateMsg(/** @type {string} */ (stateCaused(row)));
   // Computed keys: tsc sees an index signature, so the shape is stated.
   const inputs = /** @type {Partial<Params>} */ ({
     [`damage${side}`]: 0,
-    [`ammo${side}`]: 'STATE',
+    [`ammo${side}`]: smoke ? 'SMOKE' : 'STATE',
     [`cont${side}`]: false,
     [`shock${side}`]: false,
   });
-  return {inputs, ps: undefined, ammo: section([mark('', state, null)], state), notes: [note(side, 'note.stateOnHit', {weapon: row.name, state})]};
+  const notes = smoke ? [] : [note(side, 'note.stateOnHit', {weapon: row.name, state: what})];
+  return {inputs, ps: undefined, ammo: section([mark('', what, null)], what), notes};
 }
 
 // The save against x's hits: x's PS lines (psLines), then the target's

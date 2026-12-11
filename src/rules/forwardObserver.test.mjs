@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {trooperForwardObserver} from '../army/forwardObserver.js';
 import {effectiveTraits} from '../army/traits.js';
 import {noSavingRoll, stateCaused} from '../army/weapons.js';
-import {calculate} from '../engine/calculate.js';
+import {engineInput} from '../engine/calculate.js';
 import {fullParams} from '../engine/params.js';
 import {render} from '../i18n/message.js';
 import {tEn} from '../i18n/index.js';
@@ -84,19 +84,16 @@ test('a Dodge evades it, Face to Face; a Reset doesn\'t', () => {
   assert.deepEqual([reset.inputs.burstA, reset.inputs.burstB], [2, 0]);
 });
 
-test('a hit is Targeted: each win counts as one, shown as that State', () => {
+test('a hit is Targeted: the win itself, no Saving Roll, so the results read the win chance', () => {
   const a = observer();
-  const p = fullParams(at(a, rifle()).inputs);
-  const result = calculate(p, () => ({rolls: 400, outcomes: [
-    {player: 'active', wounds: 0, chance: 0.5}, {player: 'reactive', wounds: 1, chance: 0.3}, {player: 'fail', wounds: 0, chance: 0.2},
-  ]}));
-  assert.deepEqual(result.expectedWounds.filter((x) => x.player === 'active').map((x) => [x.wounds, x.chance]), [[1, 0.5]]);
-  // The rifle's wounds are its own.
-  assert.deepEqual(result.expectedWounds.filter((x) => x.player === 'reactive').map((x) => x.wounds), [1]);
-  assert.equal(winState(a, false), 'Targeted');
-  const [step, ...rest] = woundStates(profile(), null, {state: winState(a, false)});
+  // No save: none per hit, and a Critical only wins (engine/calculate.js).
+  const e = engineInput(fullParams(at(a, rifle()).inputs));
+  assert.deepEqual([e.savesA, e.critSaveA], [0, false]);
+  assert.deepEqual(winState(a, false), {state: 'Targeted', onWin: true});
+  const [step, ...rest] = woundStates(profile(), null, winState(a, false));
   assert.deepEqual(rest, []);
-  assert.deepEqual([step.key, render(tEn, step.label)], ['targeted', 'Targeted']);
+  // Targeted takes nobody out of the fight.
+  assert.deepEqual([step.key, render(tEn, step.label), step.onWin, step.outOfFight], ['targeted', 'Targeted', true, false]);
 });
 
 test('it is a BS Attack: Fireteam, BS Attack (-X) and Targeted count; no Immunity stops it', () => {
@@ -115,6 +112,15 @@ test('it is a BS Attack: Fireteam, BS Attack (-X) and Targeted count; no Immunit
     assert.equal(i.inputs.ammoA, 'STATE', kind);
     assert.deepEqual(i.warnings, [], kind);
   }
+});
+
+test('its MODs are capped like any roll\'s: -6 range, Mimetism (-6), cover -3 is -12', () => {
+  // 96": -6. WIP 13 - 12 = 1, and the ledger says the cap bit.
+  const r = at(observer(), side(mimetic(-6), combi, '1:', true), 240);
+  assert.equal(r.inputs.successValueA, 1);
+  assert.equal(r.notes[0], 'Active: MODs add up to -15, capped at -12');
+  // The target's save MODs don't reach it: nothing to save.
+  assert.equal(/** @type {LedgerSide} */ (r.ledger.A).save, undefined);
 });
 
 test('never the default weapon while there is another', () => {

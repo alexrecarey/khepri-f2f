@@ -33,9 +33,9 @@ export const onlyState = (steps) => (steps?.length === 1 && steps[0].state ? ste
 const onlyStateKey = (steps) => (steps?.length === 1 && steps[0].state ? steps[0].key : null);
 
 // A side's rows as its target's steps count them. A State the win itself
-// causes (WoundStep.onWin: Smoke placed, Dodged) has no Saving Roll, so the
-// engine's rows for that side all have 0 wounds; its one step is reached by
-// winning, with the side's win chance.
+// causes (WoundStep.onWin: Smoke placed, Dodged, Forward Observer's
+// Targeted) has no Saving Roll, so the engine's rows for that side all have
+// 0 wounds; its one step is reached by winning, with the side's win chance.
 /**
  * @param {Reach[]} rows the side's own engine rows
  * @param {number} won the side's win chance

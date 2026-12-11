@@ -248,7 +248,7 @@ export const paralyses = (row) => hasAmmo(row, 'PARA');
 
 // Leaves the target in Targeted State (Forward Observer, army/forwardObserver.js).
 /** @param {MaybeRow} row */
-export const marksTargeted = (row) => isNonLethal(row) && (row?.props ?? []).includes('State: Targeted');
+const marksTargeted = (row) => isNonLethal(row) && (row?.props ?? []).includes('State: Targeted');
 
 // Weapons that cause a State in place of wounds, and that State.
 /** @type {Array<[(row: MaybeRow) => boolean, string]>} */
@@ -257,17 +257,23 @@ const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'I
 // The State a failed save causes in place of wounds, or null. A Hacking
 // Program names its own (army/hacking.js): Immobilized-B, Targeted, Possessed.
 // Smoke / Eclipse: winning places the template ('Smoke', 'Eclipse'), which
-// the results show the way they show a State (rules/smoke.js winState).
+// the results show the way they show a State; Forward Observer's hit is
+// Targeted with no save at all (noSavingRoll, rules/smoke.js winState).
 /**
  * @param {MaybeRow} row
  * @returns {string | null}
  */
 export const stateCaused = (row) => (row?.hack ? row.hack.state : STATE_CAUSED.find(([causes]) => causes(row))?.[1] ?? smokeAmmo(row));
 
-// A success that asks for no Saving Roll: the win itself is the State.
-// Smoke / Eclipse (it hits nobody) and Forward Observer (the hit is Targeted).
+// The State's name as the results show it ("Targeted", "Smoke placed").
+/** @param {string} state stateCaused's English name */
+export const stateMsg = (state) => msg(`state.${state.toLowerCase()}`);
+
+// A success that asks for no Saving Roll: a State and no save, so the win
+// itself is the State. Smoke / Eclipse (it hits nobody) and Forward Observer
+// (the hit is Targeted).
 /** @param {MaybeRow} row */
-export const noSavingRoll = (row) => isSmoke(row) || (Boolean(row) && !row?.save && stateCaused(row) !== null);
+export const noSavingRoll = (row) => !row?.save && stateCaused(row) !== null;
 
 // "Bioweapon (DA+SHOCK)" or null.
 /**
@@ -378,8 +384,7 @@ export function weaponLabel(row, mods) {
   // As players write it: "AP+EXP", not the data's "AP+Exp" (ammoMsg).
   const ammo = ammoTypes(row, mods);
   // No ammunition and no save (Forward Observer): the State it causes.
-  const state = noSavingRoll(row) && !ammo.length ? stateCaused(row) : null;
-  const effect = state ? msg(`state.${state.toLowerCase()}`) : ammo.length ? list(ammo.map(ammoMsg), '+') : 'N';
+  const effect = ammo.length ? list(ammo.map(ammoMsg), '+') : noSavingRoll(row) ? stateMsg(/** @type {string} */ (stateCaused(row))) : 'N';
   return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, effect], ' · ');
 }
 

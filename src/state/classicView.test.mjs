@@ -39,8 +39,8 @@ const openInClassic = (A, B) => {
 /** @param {Params} p */
 const results = (p) => summarize(calculate(p, runEngine), classicTargets(p), p);
 
-test('causesSaves reads the AMMO table: a Dodge, Smoke and NONE get no PS or ARM steppers', () => {
-  for (const ammo of /** @type {const} */ (['DODGE', 'SMOKE', 'NONE'])) {
+test('causesSaves reads the AMMO table: a Dodge, Smoke, STATE and NONE get no PS or ARM steppers', () => {
+  for (const ammo of /** @type {const} */ (['DODGE', 'SMOKE', 'STATE', 'NONE'])) {
     assert.equal(classicSide({...DEFAULT_PARAMS, ammoA: ammo}, 'A').causesSaves, false, ammo);
   }
   for (const ammo of /** @type {const} */ (['N', 'DA', 'EXP', 'T2', 'PLASMA'])) {
@@ -79,6 +79,17 @@ test('toClassic: only Smoke changes, to a Dodge; an old Classic link with Smoke 
   const p = /** @type {Params} */ ({...DEFAULT_PARAMS, ammoB: 'DA'});
   assert.equal(toClassic(p), p);
   assert.equal(stateFromUrl('?mode=basic&ammoA=SMOKE&unopposed=true').classic?.ammoA, 'DODGE');
+});
+
+test('Modify in Classic: Forward Observer keeps its STATE roll, the Matchup\'s dice, a win with no wounds (no Classic button)', () => {
+  const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8, weaponKey: 'fo'};
+  const {matchup, classic} = openInClassic(observer, chaksa);
+  assert.equal(matchup.ammoA, 'STATE');
+  assert.deepEqual(classic, matchup, 'toClassic changes only Smoke');
+  assert.equal(classicSide(classic, 'A').causesSaves, false);
+  const s = /** @type {import('../types.js').Summary} */ (results(classic));
+  assert.deepEqual(s.win, /** @type {import('../types.js').Summary} */ (summarize(calculate(matchup, runEngine))).win);
+  assert.deepEqual(s.atLeast.active, [0, 0, 0], 'Classic has no troopers, so no Targeted step');
 });
 
 test('Not opposed round-trips through the Classic URL; a link without it is a Face to Face Roll', () => {

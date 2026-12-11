@@ -21,10 +21,9 @@
 // - A Multispectral Visor of any level draws LoF through Smoke, so its user
 //   makes no Face to Face Roll against it. Eclipse is Reflective: it does.
 // Not modelled: Speculative Attack (a Long Skill at -6 without LoF).
-import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
+import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, noSavingRoll, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
-import {mark, section} from './lines.js';
 import {RANGE_BANDS, bestBandTo} from './ranges.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
@@ -69,26 +68,6 @@ export function smokeNotOpposed(x, y) {
 /** @param {import('../types.js').WeaponEntry} w */
 export const throwsClose = (w) => w.kind === 'smoke' && bestBandTo(w.row) <= RANGE_BANDS[0].to;
 
-// What x's smoke does to the target: nothing to save. The calculator's SMOKE
-// ammunition (no Saving Rolls), no PS lines (so no save section in the
-// ledger), the ammunition section naming it.
-/**
- * @param {ResolvedSide & {weapon: import('../types.js').WeaponEntry}} x
- * @param {import('../types.js').Side} side
- * @returns {{inputs: Partial<import('../types.js').Params>, ps: undefined, ammo: import('../types.js').Section, notes: Message[]}}
- */
-export function smokeHit(x, side) {
-  const ammo = smokeName(x.weapon);
-  // Computed keys: tsc sees an index signature, so the shape is stated.
-  const inputs = /** @type {Partial<import('../types.js').Params>} */ ({
-    [`damage${side}`]: 0,
-    [`ammo${side}`]: 'SMOKE',
-    [`cont${side}`]: false,
-    [`shock${side}`]: false,
-  });
-  return {inputs, ps: undefined, ammo: section([mark('', ammo, null)], ammo), notes: []};
-}
-
 // A Dodge or Reset rolled on its own (rules/opposed.js): its success, shown
 // in place of wounds the way a Smoke win is "Smoke placed" (rules/woundStates.js).
 /** @type {Record<'dodge' | 'reset', string>} */
@@ -99,8 +78,9 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 // - A Jammer's or a Flash Pulse's State (army/weapons.js stateCaused) comes
 //   with each failed Saving Roll, like a wound: onWin false.
 // - A Smoke or Eclipse throw rolls no Saving Roll: winning places the
-//   template. So does a Dodge or Reset rolled on its own (params.unopposed):
-//   winning is the evasion. onWin true.
+//   template. A Forward Observer's hit is Targeted, with no Saving Roll
+//   either (army/weapons.js noSavingRoll). So does a Dodge or Reset rolled
+//   on its own (params.unopposed): winning is the evasion. onWin true.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {boolean} unopposed
@@ -109,7 +89,6 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 export function winState(x, unopposed) {
   const w = x?.weapon;
   if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
-  const row = x?.weapon?.row;
-  const state = stateCaused(row);
-  return {state, onWin: state !== null && state === smokeAmmo(row)};
+  const row = w?.row;
+  return {state: stateCaused(row), onWin: noSavingRoll(row)};
 }

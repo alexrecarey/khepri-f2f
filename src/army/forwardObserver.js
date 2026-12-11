@@ -1,26 +1,28 @@
-// Forward Observer (wiki): a skill used as a BS Attack with a BS Weapon (WIP).
-// A hit puts the target in Targeted State, with no Saving Roll.
+// Forward Observer (wiki; proposed by Brandon, 2026-11-24, awaiting Alex): a
+// skill used as a BS Attack with a BS Weapon (WIP). A hit puts the target in
+// Targeted State, with no Saving Roll (army/weapons.js noSavingRoll): the
+// results read it from the win chance (rules/smoke.js winState).
 //
 // The Army data lists it as a skill, not a weapon, so its row is built here
 // from the wiki's chart (as army/hacking.js does for the programs): B2, no
 // PS, 0 to 24", -3 to 48", -6 to 96".
-import {SKILL} from './ids.js';
+import {SKILL, SKILL_NAME} from './ids.js';
 import {skillExtras} from './traits.js';
 import {parseWeaponMods, weaponLabel} from './weapons.js';
 
-const NAME = 'Forward Observer';
+const NAME = SKILL_NAME.FORWARD_OBSERVER;
 // Upper bounds in cm, as army.json writes range bands.
-const RANGES = [{to: 60, mod: 0}, {to: 120, mod: -3}, {to: 240, mod: -6}];
+const RANGES = Object.freeze([Object.freeze({to: 60, mod: 0}), Object.freeze({to: 120, mod: -3}), Object.freeze({to: 240, mod: -6})]);
 // The entry's key and id: no Army weapon id, so no `${id}:${mode}`.
-export const FORWARD_OBSERVER_KEY = 'fo';
+const FORWARD_OBSERVER_KEY = 'fo';
 
 /**
  * The skill as a weapon row. `name`: the skill's name in the army's language.
- * @param {string} [name]
+ * @param {string} name
  * @returns {import('../types.js').WeaponRow}
  */
-export const forwardObserverRow = (name = NAME) => ({
-  name, ...(name !== NAME && {en: NAME}), mode: null, burst: 2, dmg: null, ranges: RANGES, ammo: null,
+const forwardObserverRow = (name) => ({
+  name, ...(name !== NAME && {en: NAME}), mode: null, burst: 2, dmg: null, ranges: [...RANGES], ammo: null,
   props: ['BS Weapon (WIP)', 'State: Targeted', 'Non-lethal'],
 });
 

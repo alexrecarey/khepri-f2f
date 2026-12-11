@@ -15,11 +15,11 @@ import {clamp} from '../lib/clamp.js';
 import {other} from '../lib/side.js';
 import {RANGE_BANDS, bandFrom, rangeModFor} from './ranges.js';
 import {ccAttackMods, ccBurst, ccSd} from './closeCombat.js';
-import {isSmokeAttack, smokeHit} from './smoke.js';
+import {isSmokeAttack} from './smoke.js';
 import {usesSuppressiveFire} from './suppressiveFireMode.js';
 import {ENHANCED_REACTION_BURST, marksmanshipFromAssistedFire, usesEnhancedReaction} from './supportware.js';
 import {distance, list, msg} from '../i18n/message.js';
-import {hitInputs, stateHit} from './hit.js';
+import {hitInputs, noSaveHit} from './hit.js';
 import {compact, coverLabel, line, mark, note, section, statLabel, sum, svSection} from './lines.js';
 
 /** @typedef {import('../types.js').Side} Side */
@@ -206,8 +206,8 @@ function sdLines(x, s) {
 }
 
 // A shot (a BS Attack, a Direct Template, a Hacking Program, a Smoke throw,
-// Forward Observer):
-// Success Value, Burst and Special Dice as lines, each summed into its input.
+// Forward Observer): Success Value, Burst and Special Dice as lines, each
+// summed into its input.
 /**
  * @param {Attacker} x
  * @param {Trooper | null} y
@@ -221,9 +221,9 @@ export function attackInputs(x, y, rangeCm, side, ctx) {
   const b = burstLines(x, side);
   const burst = section(b.lines);
   const sd = section(sdLines(x, side));
-  // Smoke hits nobody: nothing to save (rules/smoke.js). Nor against a hit
-  // that is the State itself (Forward Observer).
-  const hit = isSmokeAttack(x) ? smokeHit(x, side) : noSavingRoll(x.weapon.row) ? stateHit(x, side) : hitInputs(x, y, side);
+  // Nothing to save: Smoke hits nobody (rules/smoke.js), Forward Observer's
+  // hit is the State itself.
+  const hit = noSavingRoll(x.weapon.row) ? noSaveHit(x, side) : hitInputs(x, y, side);
   // Computed keys: tsc sees an index signature, so the shape is stated. The
   // totals of these sections are numbers (lines.js sum).
   const inputs = /** @type {Partial<Params>} */ ({

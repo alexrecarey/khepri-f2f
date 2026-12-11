@@ -1,6 +1,7 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {pickTrooper, pickWeapon, setUpgrade} from './actions.js';
 import {stateFromUrl} from './url.js';
 import {matchupCore, matchupView, renderMatchup} from './matchupView.js';
@@ -11,12 +12,17 @@ import {EMPTY_SIDE, initialState} from './schema.js';
 import {unitById} from '../army/lookup.js';
 import {army, unitByIsc} from '../army/testArmy.mjs';
 import {matchupRollSummary} from './rolls.js';
+import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
+import {calculate} from '../engine/calculate.js';
+import {summarize} from '../results/summary.js';
 
 /** @typedef {import('../types.js').MatchupView} MatchupView */
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
 /** @typedef {import('../types.js').Section} Section */
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 /** @typedef {import('../types.js').AppState} AppState */
+
+initSync({module: readFileSync(new URL('../engine/wasm/khepri_engine_bg.wasm', import.meta.url))});
 
 // Share-link ids: Corax-1 (Viral) and Chaksa.
 const corax = {...EMPTY_SIDE, unitId: 1934, factionId: 603, groupId: 1, optionId: 4};
@@ -476,9 +482,18 @@ test('Dodge toggles: the view lists them for the picked Dodge, on or off; none f
   assert.deepEqual(matchupView(army, {A: corax, B: chaksa, rangeCm: 40}).B.dodgeToggles, []);
 });
 
+// Forward Observer (army/forwardObserver.js): a Fusilier with the skill
+// (option 8) against a Fusilier with an HMG (option 2, the Suppressive Fire
+// tests' `fusilier`).
+const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8};
+/** @param {Parameters<typeof matchupView>[1]} m */
+const rolled = (m) => {
+  const v = matchupView(army, m);
+  const p = /** @type {import('../types.js').Params} */ (v.params);
+  return {v, p, s: /** @type {import('../types.js').Summary} */ (summarize(calculate(p, runEngine), v.targets, p))};
+};
+
 test('a Fusilier Forward Observer: a weapon button from the skill, Face to Face, "Targeted"', () => {
-  const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8};
-  const fusilier = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 1};
   const plain = matchupView(army, {A: observer, B: fusilier, rangeCm: 40});
   assert.deepEqual(plain.A.weapons.filter((w) => w.key === 'fo').map((w) => [w.name, w.kind]), [['Forward Observer', 'bs']]);
   assert.notEqual(plain.A.resolved?.weapon?.key, 'fo', 'not the default weapon');
@@ -490,6 +505,29 @@ test('a Fusilier Forward Observer: a weapon button from the skill, Face to Face,
   assert.deepEqual(v.targets.active.map((t) => t.label), ['Targeted']);
   assert.equal(v.ledger.weapons.A, 'Forward Observer');
   assert.ok(v.bands.some((b) => b.A === -6), 'its range bands show on the range selector');
+});
+
+test('Forward Observer: Targeted is its win chance, in the Active Turn and in ARO (no Saving Roll, so no wounds to count)', () => {
+  const fo = {...observer, weaponKey: 'fo'};
+  for (const [m, role] of /** @type {const} */ ([[{A: fo, B: fusilier, rangeCm: 40}, 'active'], [{A: fusilier, B: fo, rangeCm: 40}, 'reactive']])) {
+    const {s} = rolled(m);
+    const targeted = /** @type {NonNullable<typeof s.states>} */ (s.states)[role];
+    assert.deepEqual(targeted.map((t) => t.atLeast), [s.win[role]], role);
+    assert.ok(s.win[role] > 0, role);
+  }
+});
+
+test('Forward Observer against Suppressive Fire: -3 within 24", like any BS Attack; none beyond', () => {
+  const fo = {...observer, weaponKey: 'fo'};
+  const plain = rolled({A: fo, B: fusilier, rangeCm: 40}).p;
+  const {v, p} = rolled({A: fo, B: {...fusilier, suppressiveFire: true}, rangeCm: 40});
+  // WIP 12 - 3, against SF Mode's B 3.
+  assert.deepEqual([p.successValueA, p.burstB], [plain.successValueA - 3, 3]);
+  assert.deepEqual(sfLine(v), {value: -3, label: 'Suppressive Fire', by: 'B'});
+  // 32": Forward Observer's -3 band, outside Suppressive Fire Range.
+  const far = rolled({A: fo, B: {...fusilier, suppressiveFire: true}, rangeCm: 80});
+  assert.equal(sfLine(far.v), undefined);
+  assert.equal(far.p.successValueA, 12 - 3);
 });
 
 test('Yojimbo throws Smoke in ARO: a weapon button, Face to Face against a Fusilier, "Smoke placed"', () => {
