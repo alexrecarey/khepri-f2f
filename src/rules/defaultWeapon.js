@@ -26,8 +26,9 @@ const impactTemplate = ({row}) => isImpactTemplate(row);
 
 // Sort keys per role, lower wins, ties keep menu order. Neither depends on the
 // shared range, so changing it never swaps the weapon. A Comms Attack (Jammer),
-// Smoke or Forward Observer only when there's nothing else: they isolate,
-// block LoF or mark, they don't wound. Then active:
+// Smoke or Forward Observer (proposed by Brandon, 2026-11-24, awaiting Alex)
+// only when there's nothing else: they isolate, block LoF or mark, they
+// don't wound. Then active:
 // highest burst, then Impact Template (Circular), then ammo. Reactive: a +SD
 // weapon, then the farthest best range band, then Impact Template
 // (Circular), then ammo.
