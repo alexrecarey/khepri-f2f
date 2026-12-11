@@ -104,6 +104,11 @@ test('a saved Classic roll names every ammunition and shows no PS where there is
   const none = fullParams({ammoA: 'NONE', ammoB: 'DODGE'});
   const line = classicRollSummary(none, /** @type {import('../types.js').Summary} */ (results(none)));
   assert.deepEqual([line.setup, line.ad, line.rd], ['no effect vs Dodge', 'B3 SV13', 'B1 SV13']);
+  // Burst 0 rolls nothing, so no PS either, whatever its ammunition (the screen hides it too).
+  const out = fullParams({burstB: 0, damageB: 7});
+  assert.equal(classicSide(out, 'B').causesSaves, false);
+  assert.equal(classicRollSummary(out, /** @type {import('../types.js').Summary} */ (results(out))).rd, 'B0 SV13');
+  assert.equal(classicRollSummary(fullParams({damageB: 7}), null).rd, 'B1 SV13 PS7');
   // Every ammunition has a label in both languages: none shows as its raw key.
   for (const a of AMMO_KEYS) {
     for (const lang of [en, es]) assert.equal(typeof lang[/** @type {keyof typeof en} */ (CLASSIC_AMMO_LABEL[a])], 'string', a);

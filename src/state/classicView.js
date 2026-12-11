@@ -16,9 +16,10 @@ import {other} from './schema.js';
 /** @typedef {import('../types.js').Ammo} Ammo */
 
 // Every ammunition's label (its src/i18n key), on the buttons and on a saved
-// roll's line. SMOKE, NONE and STATE have no button: a Matchup or an old link
-// brings them (Smoke, an attack with no effect, Forward Observer's win with
-// no Saving Roll).
+// roll's line. NONE and STATE have no button: a Matchup or an old link brings
+// them (an attack with no effect, Forward Observer's win with no Saving
+// Roll). SMOKE never reaches Classic (toClassic makes it a Dodge): its entry
+// is here because Record<Ammo, string> needs every key.
 /** @type {Record<Ammo, string>} */
 export const CLASSIC_AMMO_LABEL = {
   N: 'ammo.N', DA: 'ammo.DA', EXP: 'ammo.EXP', T2: 'ammo.T2', PLASMA: 'classic.plasma', DODGE: 'pseudo.dodge',
@@ -47,8 +48,8 @@ export const btsSave = (c, s) => c[`damage${s}`] + c[`bts${other(s)}`];
 
 // Which of side s's inputs mean anything: burst 0 rolls nothing; a Direct
 // Template hits automatically (no roll, so no Success Value); an ammunition
-// with no Saving Rolls (a Dodge; Smoke and NONE from a Matchup or an old
-// link) has no PS, and the opponent's ARM does nothing.
+// with no Saving Rolls (a Dodge; Smoke, NONE and STATE from a Matchup or an
+// old link) has no PS, and the opponent's ARM does nothing.
 /**
  * @param {Params} c
  * @param {Side} s

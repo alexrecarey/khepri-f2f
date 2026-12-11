@@ -5,7 +5,9 @@ import {readFileSync} from 'node:fs';
 import {pickTrooper, pickWeapon, setUpgrade} from './actions.js';
 import {stateFromUrl} from './url.js';
 import {matchupCore, matchupView, renderMatchup} from './matchupView.js';
-import {translator} from '../i18n/index.js';
+import {tEn, translator} from '../i18n/index.js';
+import {render} from '../i18n/message.js';
+import {SKILL} from '../army/ids.js';
 import es from '../i18n/es.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
@@ -527,7 +529,7 @@ test('Forward Observer on the share card and a saved roll: "Targeted", the dice 
   assert.deepEqual([roll.aw, roll.ad, roll.ap], ['Forward Observer', 'B2 SV12', '60%']);
 });
 
-// Every trooper in army.json with the skill (59) gets the choice, never as
+// Every trooper in army.json with the skill gets the choice, never as
 // its default, rolled within LIMITS at every range band.
 test('army.json sweep: every Forward Observer loadout offers it, never by default, its SV within LIMITS', () => {
   let loadouts = 0;
@@ -537,7 +539,7 @@ test('army.json sweep: every Forward Observer loadout offers it, never by defaul
         for (const o of g.options) {
           const A = {...EMPTY_SIDE, unitId: u.id, factionId: Number(fid), groupId: g.id, profileId: g.profiles[0].id, optionId: o.id};
           const plain = matchupView(army, {A, B: fusilier, rangeCm: 40});
-          const has = Boolean(plain.A.resolved?.traits?.skills.some((k) => k.id === 59));
+          const has = Boolean(plain.A.resolved?.traits?.skills.some((k) => k.id === SKILL.FORWARD_OBSERVER));
           const where = [u.isc, fid, o.name].join(' / ');
           assert.equal(plain.A.weapons.filter((w) => w.key === 'fo').length, has ? 1 : 0, where);
           if (!has) continue;
@@ -549,6 +551,7 @@ test('army.json sweep: every Forward Observer loadout offers it, never by defaul
             // any BS Weapon (WIP): rules/matchup.js names the profile.
             if (/** @type {number} */ (plain.A.resolved?.profile?.wip) <= 0) {
               assert.equal(v.params, null, where);
+              assert.deepEqual((v.derived?.errors ?? []).map((e) => render(tEn, e)), ['Active: this profile cannot make BS attacks; pick Dodge'], where);
               continue;
             }
             const p = /** @type {import('../types.js').Params} */ (v.params);
