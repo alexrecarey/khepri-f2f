@@ -21,13 +21,16 @@ import {woundStates} from './woundStates.js';
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
 
 const SMOKE_RANGES = [{to: 20, mod: 0}, {to: 40, mod: -3}];
-// The chart's rows as the Army lists them (army.json 45, 46, 195, 208).
+const LAUNCHER_RANGES = [{to: 60, mod: 0}, {to: 80, mod: -3}, {to: 120, mod: -6}];
+// The chart's rows as the Army lists them (army.json 45, 46, 76, 195, 208).
 const SW = {...W, ...weaponTable({
   45: [{name: 'Smoke Grenades', mode: null, ammo: 'Smoke', burst: 1, dmg: null, ranges: SMOKE_RANGES,
     props: ['Speculative Attack', 'BS Weapon (PH)', 'Impact Template (Circular)', 'Non-lethal', 'Targetless', '[**]']}],
   46: [{name: 'Eclipse Grenades', mode: null, ammo: 'Eclipse', burst: 1, dmg: null, ranges: SMOKE_RANGES,
     props: ['Speculative Attack', 'BS Weapon (PH)', 'Impact Template (Circular)', 'Non-lethal', 'Reflective', 'Targetless', '[**]']}],
-  195: [{name: 'Smoke Grenade Launcher', mode: null, ammo: 'Smoke', burst: 1, dmg: null, ranges: [{to: 60, mod: 0}, {to: 80, mod: -3}, {to: 120, mod: -6}],
+  76: [{name: 'Eclipse Grenade Launcher', mode: null, ammo: 'Eclipse', burst: 1, dmg: null, ranges: LAUNCHER_RANGES,
+    props: ['Speculative Attack', 'Non-lethal', 'Impact Template (Circular)', 'Reflective', 'Targetless', '[**]']}],
+  195: [{name: 'Smoke Grenade Launcher', mode: null, ammo: 'Smoke', burst: 1, dmg: null, ranges: LAUNCHER_RANGES,
     props: ['Speculative Attack', 'Non-lethal', 'Impact Template (Circular)', 'Targetless', '[**]']}],
   208: [{name: 'Disco Baller', mode: null, ammo: null, burst: 1, dmg: null, ranges: SMOKE_RANGES,
     props: ['Speculative Attack', 'Disposable (2)', 'Double Shot', 'Targetless', '[*]']}],
@@ -170,10 +173,10 @@ test('Smoke is never the default weapon while there is another; Disco Baller sta
   assert.equal(isBsAttackWeapon(SW[208][0]), false);
 });
 
-test('Smoke and Eclipse Grenades are thrown within 8": their pick moves the range; a Launcher\'s doesn\'t', () => {
-  const o = option([{id: 45, name: 'x'}, {id: 46, name: 'x'}, {id: 195, name: 'x'}, {id: 1, name: 'x'}]);
+test('a smoke weapon carries its best range band for the pick: Grenades 0-8", Launchers 16-24"; a non-smoke weapon none', () => {
+  const o = option([{id: 45, name: 'x'}, {id: 46, name: 'x'}, {id: 195, name: 'x'}, {id: 76, name: 'x'}, {id: 1, name: 'x'}]);
   const ws = trooperWeapons(o, SW, effectiveTraits(profile(), o));
-  assert.deepEqual(ws.map((w) => [w.key, Boolean(w.throwsClose)]), [['45:', true], ['46:', true], ['195:', false], ['1:', false]]);
+  assert.deepEqual(ws.map((w) => [w.key, w.targetlessBand ?? null]), [['45:', 20], ['46:', 20], ['195:', 60], ['76:', 60], ['1:', null]]);
 });
 
 test('an evasion rolled on its own shows its success as a State that takes nobody out of the fight', () => {

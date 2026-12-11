@@ -7,7 +7,7 @@ import {unitById} from '../army/lookup.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
 import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
-import {throwsClose} from './smoke.js';
+import {targetlessBand} from './smoke.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -48,10 +48,13 @@ export function bsAttackWeaponMods(traits) {
  */
 export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
-  // A Smoke grenade is marked `throwsClose` (rules/smoke.js), for the pick to
-  // move its side's range.
+  // A smoke weapon carries its `targetlessBand` (rules/smoke.js), for the
+  // pick to move its side's range there.
   const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
-  return list.map((w) => (throwsClose(w) ? {...w, throwsClose: /** @type {const} */ (true)} : w));
+  return list.map((w) => {
+    const band = targetlessBand(w);
+    return band === null ? w : {...w, targetlessBand: band};
+  });
 }
 
 // `list` with what a BS Attack or CC Attack skill adds to every weapon: AP
