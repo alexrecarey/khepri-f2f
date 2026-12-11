@@ -523,7 +523,7 @@ test('picking Smoke Grenades splits the range: the thrower goes to 0-8", the oth
   assert.deepEqual([split.rangeCm, split.rangeCmB], [20, 120]);
 });
 
-test('picking a Smoke Grenade Launcher past 24" splits the range to its best band, 16-24"; a non-smoke weapon leaves it alone', () => {
+test('picking a Smoke Grenade Launcher splits the range to its best band, 16-24"; a non-smoke weapon leaves it alone', () => {
   const s = run(initialState(), {type: 'setRange', rangeCm: 80});
   const launcher = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '195:', kind: 'smoke', band: 60});
   const b = run(s, launcher('B')).matchup;
@@ -535,6 +535,9 @@ test('picking a Smoke Grenade Launcher past 24" splits the range to its best ban
   const grenade = {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', band: 20};
   const swap = run(s, grenade, launcher('B')).matchup;
   assert.deepEqual([swap.rangeCm, swap.rangeCmB, swap.splitBy], [80, 60, 'B']);
+  // From a shared 0-8": the thrower moves out to 16-24", the other trooper stays close.
+  const near = run(initialState(), {type: 'setRange', rangeCm: 20}, launcher('B')).matchup;
+  assert.deepEqual([near.rangeCm, near.rangeCmB, near.splitBy], [20, 60, 'B']);
   const rifle = run(s, {type: 'pickWeapon', side: 'B', key: '1:', kind: 'bs'}).matchup;
   assert.deepEqual([rifle.rangeCm, rifle.rangeCmB, rifle.splitBy], [80, null, null]);
 });
