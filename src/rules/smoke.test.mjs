@@ -176,7 +176,7 @@ test('Smoke is never the default weapon while there is another; Disco Baller sta
 test('a smoke weapon carries its best range band for the pick: Grenades 0-8", Launchers 16-24"; a non-smoke weapon none', () => {
   const o = option([{id: 45, name: 'x'}, {id: 46, name: 'x'}, {id: 195, name: 'x'}, {id: 76, name: 'x'}, {id: 1, name: 'x'}]);
   const ws = trooperWeapons(o, SW, effectiveTraits(profile(), o));
-  assert.deepEqual(ws.map((w) => [w.key, w.targetlessBand ?? null]), [['45:', 20], ['46:', 20], ['195:', 60], ['76:', 60], ['1:', null]]);
+  assert.deepEqual(ws.map((w) => [w.key, w.smokeBand ?? null]), [['45:', 20], ['46:', 20], ['195:', 60], ['76:', 60], ['1:', null]]);
 });
 
 test('an evasion rolled on its own shows its success as a State that takes nobody out of the fight', () => {

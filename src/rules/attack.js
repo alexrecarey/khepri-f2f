@@ -16,6 +16,7 @@ import {other} from '../lib/side.js';
 import {RANGE_BANDS, bandFrom, rangeModFor} from './ranges.js';
 import {ccAttackMods, ccBurst, ccSd} from './closeCombat.js';
 import {isSmokeAttack, smokeHit} from './smoke.js';
+import {usesSuppressiveFire} from './suppressiveFireMode.js';
 import {ENHANCED_REACTION_BURST, marksmanshipFromAssistedFire, usesEnhancedReaction} from './supportware.js';
 import {distance, list, msg} from '../i18n/message.js';
 import {hitInputs} from './hit.js';
@@ -150,7 +151,9 @@ function attackSv(x, y, rangeCm, s, ctx) {
 
 // A shot's Burst: the weapon's, the loadout's and BS Attack's +B, and in ARO
 // one die unless Total Reaction or Neurocinetics keep it (two with Enhanced
-// Reaction, rules/supportware.js).
+// Reaction, rules/supportware.js). SF Mode: its B 3 alone, kept in ARO, and a
+// note when entering the State took the trooper out of its Fireteam
+// (rules/suppressiveFire.js).
 /**
  * @param {Attacker} x
  * @param {Side} s
@@ -165,8 +168,10 @@ function burstLines(x, s) {
     return {lines: [line(1, msg('skill.neurocinetics'), s)], notes: [note(s, 'note.neurocinetics')]};
   }
   const b = shotBurst(x, s);
+  const sf = usesSuppressiveFire(x);
+  const name = x.weapon.name ?? row.name;
   const base = compact([
-    line(b.weapon, x.weapon.name ?? row.name, null),
+    line(b.weapon, sf ? list([name, msg('ledger.suppressiveFireMode')]) : name, null),
     b.bonus && line(b.bonus, msg('ledger.loadoutOrBsAttack'), s),
     b.neuro && line(b.neuro, msg('skill.neurocinetics'), s),
   ]);
@@ -179,7 +184,8 @@ function burstLines(x, s) {
     return {lines: [...base, line(ENHANCED_REACTION_BURST - sum(base), label, s)], notes: []};
   }
   const oneDie = s === 'B' && !keepsAroBurst(x) && sum(base) !== 1 ? [line(1 - sum(base), msg('ledger.aroOneDie'), null)] : [];
-  return {lines: [...base, ...oneDie], notes: []};
+  const leftTeam = sf && x.leftFireteam ? [note(s, 'note.suppressiveFireTeam', {size: x.leftFireteam})] : [];
+  return {lines: [...base, ...oneDie], notes: leftTeam};
 }
 
 // A shot's Special Dice: the loadout's and BS Attack's (+1SD), the Fireteam's.

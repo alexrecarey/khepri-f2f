@@ -71,7 +71,7 @@ export function smokeNotOpposed(x, y) {
  * @param {import('../types.js').WeaponEntry} w
  * @returns {number | null} the band's far edge in cm (rules/ranges.js RANGE_BANDS)
  */
-export const targetlessBand = (w) => (w.kind === 'smoke' ? bestBandTo(w.row) : null);
+export const smokeBand = (w) => (w.kind === 'smoke' ? bestBandTo(w.row) : null);
 
 // What x's smoke does to the target: nothing to save. The calculator's SMOKE
 // ammunition (no Saving Rolls), no PS lines (so no save section in the

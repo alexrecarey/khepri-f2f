@@ -7,7 +7,7 @@ import {unitById} from '../army/lookup.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
 import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
-import {targetlessBand} from './smoke.js';
+import {smokeBand} from './smoke.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -48,12 +48,12 @@ export function bsAttackWeaponMods(traits) {
  */
 export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
-  // A smoke weapon carries its `targetlessBand` (rules/smoke.js), for the
+  // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
   // pick to move its side's range there.
   const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
   return list.map((w) => {
-    const band = targetlessBand(w);
-    return band === null ? w : {...w, targetlessBand: band};
+    const band = smokeBand(w);
+    return band === null ? w : {...w, smokeBand: band};
   });
 }
 
@@ -216,6 +216,8 @@ export function resolveSelection(army, sel, side = 'B') {
     hackedReset: sel.hackedReset ?? 0,
     immA: Boolean(sel.immA),
     noLof: Boolean(sel.noLof),
+    // In Suppressive Fire State (the chip; rules/suppressiveFire.js): read on the reactive side only.
+    suppressiveFire: Boolean(sel.suppressiveFire),
     bangbomb: Boolean(sel.bangbomb),
     // Its Firewall against a Comms Attack (the chip): -3, -6 or 0.
     firewall: firewallChip(sel.firewall, traits),

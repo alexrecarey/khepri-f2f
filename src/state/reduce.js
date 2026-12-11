@@ -161,16 +161,19 @@ export function reduce(state, action) {
     // does so from there (Alex, 2026-10-19). The CC side has no range, so a
     // split range closes on both. Any other pick drops Berserk (a CC Attack).
     // A Zone of Control weapon (Jammer) reaches 8", so it closes the range too.
-    // A smoke weapon (`band`: its targetlessBand, rules/smoke.js) has no
-    // target trooper, so by default it uses its best range band: the range
-    // splits, the thrower's side goes to that band, the other side keeps the
-    // distance it had. Leaving the smoke weapon joins the range again at the
-    // other trooper's distance, unless the player had split it before
-    // (unsplit). `kind`: the picked entry's kind (army/weapons.js WEAPON_KINDS).
+    // Any pick but a weapon with the Suppressive Fire Trait cancels the
+    // State: it drops the chip, unless the pick keeps the State it is in
+    // (`keepsSuppressiveFire`, state/actions.js pickWeapon).
+    // A smoke weapon (`band`: its smokeBand, rules/smoke.js) has no target
+    // trooper, so by default it uses its best range band: the range splits,
+    // the thrower's side goes to that band, the other side keeps the distance
+    // it had. Leaving the smoke weapon joins the range again at the other
+    // trooper's distance, unless the player had split it before (unsplit).
+    // `kind`: the picked entry's kind (army/weapons.js WEAPON_KINDS).
     case 'pickWeapon': {
       const cc = action.kind === 'cc';
       const close = RANGE_BANDS[0].to;
-      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false})};
+      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.keepsSuppressiveFire && {suppressiveFire: false})};
       if (action.band != null) {
         const otherRange = action.side === 'A' ? matchup.rangeCmB ?? matchup.rangeCm : matchup.rangeCm;
         const ranges = action.side === 'A' ? {rangeCm: action.band, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: action.band};
@@ -207,7 +210,8 @@ export function reduce(state, action) {
         ...state,
         matchup: {
           ...matchup,
-          A: {...matchup.B, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
+          // Declaring an Order cancels Suppressive Fire: the new active trooper leaves it.
+          A: {...matchup.B, suppressiveFire: false, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
           B: {...matchup.A, surpriseAttack: false, berserk: false},
           // A split range follows the troopers too, and so does whose smoke weapon split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),

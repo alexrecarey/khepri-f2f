@@ -15,6 +15,7 @@ import {SKILL} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
 import {isCommsAttack, isTemplateWeapon, silentMod} from '../army/weapons.js';
 import {FIRETEAM_MAX, evades, fireteamHelps, hasSixthSense} from './modifiers.js';
+import {usesSuppressiveFire} from './suppressiveFireMode.js';
 import {ZOC_CM, rangeOf} from './ranges.js';
 import {withWeapon} from './trooper.js';
 import {other} from '../lib/side.js';
@@ -124,14 +125,17 @@ export const fireteamLiftsNoLof = (x, incoming, inZoc) => Boolean(x) && (x?.ftMa
 // The Fireteam chip shows while x's pick gets a bonus from the team
 // (fireteamHelps), or, for the reactive, while a team of 5 would lift No LoF:
 // the pick No LoF forces (No ARO) gets nothing, so only fireteamHelps says
-// the team is in play (state/rolls.js names it only then).
+// the team is in play (state/rolls.js names it only then). Never in
+// Suppressive Fire State: it is out of its Fireteam, and the ledger says so
+// (rules/suppressiveFire.js).
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {Choice | null | undefined} incoming
  * @param {boolean} reactive
  * @param {boolean} inZoc
  */
-export const fireteamChipHelps = (x, incoming, reactive, inZoc) => fireteamHelps(x) || (reactive && fireteamLiftsNoLof(x, incoming, inZoc));
+export const fireteamChipHelps = (x, incoming, reactive, inZoc) => !usesSuppressiveFire(x)
+  && (fireteamHelps(x) || (reactive && fireteamLiftsNoLof(x, incoming, inZoc)));
 
 // Is the team of 5 (its Sixth Sense) what lets x, the reactive, make its pick
 // under No LoF? True when No LoF alone would not allow the pick (a CC

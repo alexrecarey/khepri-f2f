@@ -266,7 +266,9 @@
  * @property {WeaponMods} mods
  * @property {Message} label "Combi Rifle · B3 · PS13 · N" once rendered (army/weapons.js weaponLabel); read by tests
  * @property {true} [zoc] reaches the Zone of Control instead of range bands
- * @property {number} [targetlessBand] a smoke weapon's best range band (its far edge in cm): picking it moves its side's range there (rules/smoke.js)
+ * @property {true} [suppressive] a BS Attack with the Suppressive Fire Trait: it can be fired in SF Mode (rules/suppressiveFire.js)
+ * @property {true} [sf] fired in SF Mode: the row's Burst and Range are SF Mode's (rules/suppressiveFireMode.js)
+ * @property {number} [smokeBand] a smoke weapon's best range band (its far edge in cm): picking it moves its side's range there (rules/smoke.js)
  * @property {undefined} [zeroPain]
  */
 
@@ -279,7 +281,7 @@
  * @typedef {{kind: 'dodge', key: 'dodge', zeroPain?: undefined}
  *   | {kind: 'reset', key: 'reset' | 'zeroPain', zeroPain?: true}
  *   | {kind: 'none', key: 'none', zeroPain?: undefined}} PseudoKind
- * @typedef {PseudoKind & {row?: undefined, mods?: undefined, name?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, targetlessBand?: undefined}} PseudoEntry
+ * @typedef {PseudoKind & {row?: undefined, mods?: undefined, name?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, smokeBand?: undefined, suppressive?: undefined, sf?: undefined}} PseudoEntry
  */
 
 /** Anything a side can pick: a weapon or a pseudo-weapon (army/weapons.js isPseudo tells them apart).
@@ -310,6 +312,8 @@
  * @property {number} hackedReset the Hacked chip's MOD to a Reset (0 for none)
  * @property {boolean} immA the Immobilized-A chip
  * @property {boolean} noLof the No LoF chip: the attacker is outside its LoF
+ * @property {boolean} [suppressiveFire] the Suppressive Fire chip: in the State (read on the reactive side)
+ * @property {number} [leftFireteam] the Fireteam size it left by entering Suppressive Fire State (rules/suppressiveFire.js)
  * @property {boolean} bangbomb the Bangbomb toggle on its Dodge
  * @property {number} firewall its Firewall against a Comms Attack: -3, -6 or 0
  * @property {boolean} canSapper has Sapper, so may sit in a Foxhole
@@ -816,7 +820,7 @@
  *   | {type: 'setSide', side: Side, sel: Partial<Selection>}
  *   | {type: 'patchSide', side: Side, patch: Partial<Selection>}
  *   | {type: 'setCover' | 'setSapper', side: Side, on: boolean}
- *   | {type: 'pickWeapon', side: Side, key: string, kind: WeaponKind, zoc?: boolean, band?: number}
+ *   | {type: 'pickWeapon', side: Side, key: string, kind: WeaponKind, zoc?: boolean, band?: number, keepsSuppressiveFire?: boolean}
  *   | {type: 'setRange', side?: Side, rangeCm: number, open?: boolean}
  *   | {type: 'setRangeSplit', on: boolean}
  *   | {type: 'setZone', zone: Zone, on: boolean}
@@ -885,6 +889,8 @@
  * @property {boolean} targetedChip the other side's shot or program gains from Targeted, or this side Resets
  * @property {boolean} hackedChip the pick is a Reset
  * @property {boolean} noLofChip No LoF can change the side's roll (rules/noLof.js noLofHelps)
+ * @property {boolean} suppressiveFireChip Suppressive Fire can change the side's roll (rules/suppressiveFire.js suppressiveFireHelps)
+ * @property {boolean} suppressiveFireOn the side rolls in Suppressive Fire State: its pick in SF Mode (the weapon button's tag)
  * @property {DodgeToggle[]} dodgeToggles the picked Dodge's toggles (Bangbomb for one who has it, IMM-A), in button order
  * @property {number} surprise Surprise Attack's MOD (active side), 0 without
  * @property {{mod: number} | null} berserk Berserk's MOD (active side, a CC weapon picked)

@@ -17,6 +17,8 @@ import {
 } from '../rules/modifiers.js';
 import {attackerInZoc, fireteamChipHelps, fireteamNamed, noLofChoices, noLofHelps, withNoLofPick} from '../rules/noLof.js';
 import {RANGE_BANDS, rangeModFor} from '../rules/ranges.js';
+import {suppressiveFireHelps, withSuppressiveFire} from '../rules/suppressiveFire.js';
+import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
 import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
 import {supportwareChips, supportwareInUse} from '../rules/supportware.js';
@@ -58,15 +60,16 @@ function resolveSide(army, sel, side) {
 }
 
 // The reactive with the pick No LoF leaves it (rules/noLof.js), its key in
-// `sel` too, like a default weapon.
+// `sel` too, like a default weapon; then, in Suppressive Fire State, that
+// pick in SF Mode (rules/suppressiveFire.js), so No LoF wins.
 /**
  * @param {Resolution} resolution
  * @param {ResolvedSide | null} other
  * @param {boolean} inZoc
  * @returns {Resolution}
  */
-function noLofSide({sel, resolved}, other, inZoc) {
-  const r = withNoLofPick(resolved, other?.weapon, inZoc);
+function reactiveSide({sel, resolved}, other, inZoc) {
+  const r = withSuppressiveFire(withNoLofPick(resolved, other?.weapon, inZoc), other?.weapon, inZoc);
   return r === resolved ? {sel, resolved} : {sel: {...sel, weaponKey: r?.weapon?.key ?? sel.weaponKey}, resolved: r};
 }
 
@@ -183,6 +186,10 @@ function sideView(army, side, {sel, resolved}, other, inZoc) {
     targetedChip: targetedHelps(other) || targetedResetHelps(resolved),
     hackedChip: hackedHelps(resolved),
     noLofChip: noLofHelps(resolved, other?.weapon, side === 'B', inZoc),
+    // Suppressive Fire: on the reactive while its pick is a weapon with the
+    // Trait. On, the picked button says SF Mode.
+    suppressiveFireChip: suppressiveFireHelps(resolved, other?.weapon, side === 'B', inZoc),
+    suppressiveFireOn: usesSuppressiveFire(resolved),
     dodgeToggles: dodgeToggles(resolved),
     // Surprise Attack's MOD, offered only on the active side.
     surprise: surpriseAttackOffered(resolved, side === 'A'),
@@ -233,7 +240,7 @@ export function matchupCore(army, matchup) {
   // side's pick.
   const zoc = {A: attackerInZoc('A', matchup.rangeCm, rangeCmB(matchup)), B: attackerInZoc('B', matchup.rangeCm, rangeCmB(matchup))};
   const a = resolveSide(army, matchup.A, 'A');
-  const b = noLofSide(resolveSide(army, matchup.B, 'B'), a.resolved, zoc.B);
+  const b = reactiveSide(resolveSide(army, matchup.B, 'B'), a.resolved, zoc.B);
   const A = sideView(army, 'A', a, b.resolved, zoc.A);
   const B = sideView(army, 'B', b, a.resolved, zoc.B);
   if (!army) {
