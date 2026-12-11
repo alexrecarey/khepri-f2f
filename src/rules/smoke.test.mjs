@@ -225,3 +225,18 @@ test('a Smoke throw takes none of the target\'s MODs: Mimetism, Albedo and cover
   assert.deepEqual(fox.lines.filter((x) => x.struck).map((x) => [x.label, x.struck]),
     [['Mimetism (-3), Foxhole', 'Targetless'], ['cover', 'Targetless']]);
 });
+
+test('a Smoke win is the template, not a State on a target: its ammunition section names the ammunition, with no "no Saving Roll" note', () => {
+  for (const [key, name] of /** @type {const} */ ([['45:', 'Smoke'], ['46:', 'Eclipse']])) {
+    const r = at8(thrower({}, key), rifle());
+    assert.equal(/** @type {import('../types.js').Section} */ (/** @type {LedgerSide} */ (r.ledger.A).ammo).total, name, name);
+    assert.ok(!r.notes.some((n) => n.includes('with no Saving Roll')), r.notes.join(' | '));
+  }
+});
+
+test('Smoke thrown against Forward Observer: Face to Face, like against any shot that needs LoF (proposed by Brandon, 2026-11-24, awaiting Alex)', () => {
+  const observer = side(profile({wip: 13, skills: [{id: 59, name: 'Forward Observer'}]}), combi, 'fo');
+  const r = at8(observer, thrower());
+  assert.deepEqual([r.inputs.ammoA, r.inputs.burstA, r.inputs.ammoB, r.inputs.burstB, r.inputs.unopposed], ['STATE', 2, 'SMOKE', 1, false]);
+  assert.equal(isUnopposed(fullParams(r.inputs)), false);
+});

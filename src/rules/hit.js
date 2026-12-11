@@ -5,7 +5,7 @@
 // together: the attacker's PS lines, then the target's (matchup.js). Every
 // builder returns its lines and notes; nothing is pushed into a shared list.
 import {
-  ammoMsg, ammoTypes, bioweaponParts, causesWounds, hasContinuousDamage, isCommsAttack, isPlasma, isSmoke, smokeAmmo, stateCaused, stateMsg, weaponPS,
+  ammoMsg, ammoTypes, bioweaponParts, causesWounds, hasContinuousDamage, isCommsAttack, isPlasma, isSmoke, stateCaused, stateMsg, weaponPS,
 } from '../army/weapons.js';
 import {
   COVER_SAVE_MOD, FIREWALL_SAVE_MOD, LIMITS, benefitsFromCover, dodgeExtras, firewallOf, hasNanoscreen, ignoresCoverOnSaves,
@@ -15,6 +15,7 @@ import {other} from '../lib/side.js';
 import {calcAmmo, hasImmunity, hasNoEffect, immunityAgainst, immunityFor, immunityNote, saveHalving, shockApplies, vulnerabilityTo} from './saves.js';
 import {bsAttackWeaponMods} from './trooper.js';
 import {ccAttackSkill, isCcAttack} from './closeCombat.js';
+import {smokeName} from './smoke.js';
 import {list, msg, term} from '../i18n/message.js';
 import {compact, coverLabel, line, mark, note, section, statLabel, sum} from './lines.js';
 
@@ -232,7 +233,7 @@ export function noSaveHit(x, side) {
   const {row} = x.weapon;
   const smoke = isSmoke(row);
   // noSavingRoll: the row causes a State (Smoke's is its ammunition).
-  const what = smoke ? ammoMsg(/** @type {string} */ (smokeAmmo(row))) : stateMsg(/** @type {string} */ (stateCaused(row)));
+  const what = smoke ? smokeName(x.weapon) : stateMsg(/** @type {string} */ (stateCaused(row)));
   // Computed keys: tsc sees an index signature, so the shape is stated.
   const inputs = /** @type {Partial<Params>} */ ({
     [`damage${side}`]: 0,
