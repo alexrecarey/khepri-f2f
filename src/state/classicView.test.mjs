@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {calculate, isUnopposed} from '../engine/calculate.js';
-import {DEFAULT_PARAMS, fullParams} from '../engine/params.js';
+import {AMMO_KEYS, DEFAULT_PARAMS, fullParams} from '../engine/params.js';
 import {summarize} from '../results/summary.js';
 import {headline} from '../results/headline.js';
 import {army} from '../army/testArmy.mjs';
-import {classicSide, classicTargets, fixedDieHelps, toClassic} from './classicView.js';
+import en from '../i18n/en.js';
+import es from '../i18n/es.js';
+import {CLASSIC_AMMO_LABEL, classicSide, classicTargets, fixedDieHelps, toClassic} from './classicView.js';
 import {matchupView} from './matchupView.js';
 import {reduce} from './reduce.js';
 import {classicRollSummary, currentSetup, makeRoll, matchupRollSummary, setupKey} from './rolls.js';
@@ -90,6 +92,22 @@ test('Modify in Classic: Forward Observer keeps its STATE roll, the Matchup\'s d
   const s = /** @type {import('../types.js').Summary} */ (results(classic));
   assert.deepEqual(s.win, /** @type {import('../types.js').Summary} */ (summarize(calculate(matchup, runEngine))).win);
   assert.deepEqual(s.atLeast.active, [0, 0, 0], 'Classic has no troopers, so no Targeted step');
+});
+
+test('a saved Classic roll names every ammunition and shows no PS where there is no Saving Roll (Forward Observer, an attack with no effect, a Dodge)', () => {
+  const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8, weaponKey: 'fo'};
+  const {classic} = openInClassic(observer, chaksa);
+  const fo = classicRollSummary(classic, /** @type {import('../types.js').Summary} */ (results(classic)));
+  assert.match(fo.setup, /^no Saving Roll vs /);
+  assert.doesNotMatch(fo.ad, /PS/);
+  assert.match(fo.rd, /PS\d+$/);
+  const none = fullParams({ammoA: 'NONE', ammoB: 'DODGE'});
+  const line = classicRollSummary(none, /** @type {import('../types.js').Summary} */ (results(none)));
+  assert.deepEqual([line.setup, line.ad, line.rd], ['no effect vs Dodge', 'B3 SV13', 'B1 SV13']);
+  // Every ammunition has a label in both languages: none shows as its raw key.
+  for (const a of AMMO_KEYS) {
+    for (const lang of [en, es]) assert.equal(typeof lang[/** @type {keyof typeof en} */ (CLASSIC_AMMO_LABEL[a])], 'string', a);
+  }
 });
 
 test('Not opposed round-trips through the Classic URL; a link without it is a Face to Face Roll', () => {

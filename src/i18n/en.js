@@ -428,6 +428,7 @@ export default {
   'classic.minus': '{name} minus {n}',
   'classic.plus': '{name} plus {n}',
   'classic.ammunition': 'Ammunition',
+  'classic.noSave': 'no Saving Roll',
   'classic.plasma': 'PLASMA',
   'classic.critImmune': 'Immunity (Critical)',
   'classic.directTemplate': 'Direct Template',

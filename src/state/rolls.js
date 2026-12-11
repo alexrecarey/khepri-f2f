@@ -22,7 +22,7 @@ import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
 import {winShown} from '../results/headline.js';
-import {classicAmmoKey, toClassic} from './classicView.js';
+import {CLASSIC_AMMO_LABEL, classicSide, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
 import {pseudoName} from '../army/weapons.js';
 import {MatchupSchema, emptyMatchup} from './schema.js';
@@ -290,7 +290,9 @@ export function matchupShareCard(view, h, t = tEn) {
  */
 const classicDice = (p, side, t) => {
   const sd = p[`bonusBurst${side}`];
-  return `${t('abbr.B')}${p[`burst${side}`]}${sd ? `+${sd}` : ''} ${t('abbr.SV')}${p[`successValue${side}`]} ${t('abbr.PS')}${p[`damage${side}`]}`;
+  // No PS for an ammunition with no Saving Roll: the Classic screen hides it (classicSide).
+  const ps = classicSide(p, side).causesSaves ? ` ${t('abbr.PS')}${p[`damage${side}`]}` : '';
+  return `${t('abbr.B')}${p[`burst${side}`]}${sd ? `+${sd}` : ''} ${t('abbr.SV')}${p[`successValue${side}`]}${ps}`;
 };
 
 /**
@@ -305,7 +307,7 @@ export function classicRollSummary(params, s, t = tEn) {
     r: t('side.reactive'),
     ad: classicDice(params, 'A', t),
     rd: classicDice(params, 'B', t),
-    setup: [params.ammoA, params.ammoB].map((a) => (classicAmmoKey(a) ? t(/** @type {string} */ (classicAmmoKey(a))) : a)).join(` ${t('roll.vs')} `),
+    setup: [params.ammoA, params.ammoB].map((a) => t(CLASSIC_AMMO_LABEL[a])).join(` ${t('roll.vs')} `),
     ...chances(s, params),
   };
 }

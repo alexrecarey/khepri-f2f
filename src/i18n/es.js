@@ -427,6 +427,7 @@ export default {
   'classic.minus': '{name} menos {n}',
   'classic.plus': '{name} más {n}',
   'classic.ammunition': 'Munición',
+  'classic.noSave': 'sin Tirada de Salvación',
   'classic.plasma': 'PLASMA',
   'classic.critImmune': 'Inmunidad (Críticos)',
   'classic.directTemplate': 'Plantilla Directa',
