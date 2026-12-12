@@ -121,9 +121,12 @@ export function setUpgrade(army, state, side, pick) {
 
 // A weapon button's pick. It keeps Suppressive Fire State only while the
 // side is in it now (`sfOn`: the view's suppressiveFireOn) and the weapon has
-// the Trait: a chip left on where it can't apply (a shared link's sfB=1 with
-// a Dodge, a saved roll, No LoF lifted by a team of 5) is dropped, not woken
-// by the next pick (rules/suppressiveFire.js).
+// the Trait: a chip left on where it can't apply (a shared link's or saved
+// roll's sfB=1 with a Dodge) is dropped, not woken by the next pick. Under
+// No LoF the State is kept, not stale (the No LoF chip leaves it alone); a
+// pick there is a declared reaction, so it drops the chip too, as in a team
+// of 5 that lifts No LoF (proposed by Claude, 2026-12-11, awaiting Alex;
+// rules/suppressiveFire.js).
 /**
  * @param {Side} side
  * @param {import('../types.js').Choice} w

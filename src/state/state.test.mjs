@@ -32,10 +32,11 @@ test('unknown actions return the same object', () => {
 
 test('swapSides drops No ARO, Surprise Attack and Suppressive Fire, carries fireteam and cover', () => {
   const s = run(initialState(),
-    {type: 'setSide', side: 'A', sel: {...fennec, surpriseAttack: true, ftSize: 3}},
+    {type: 'setSide', side: 'A', sel: {...fennec, surpriseAttack: true, ftSize: 3, suppressiveFire: true}},
     {type: 'setSide', side: 'B', sel: {...zhanshi, suppressiveFire: true}},
     {type: 'swapSides'});
   assert.equal(s.matchup.A.suppressiveFire, false);  // an Order cancels the State
+  assert.equal(s.matchup.B.suppressiveFire, false);  // a stale sfA=1 doesn't come back on
   assert.equal(s.matchup.A.unitId, 20);
   assert.equal(s.matchup.A.weaponKey, null);       // No ARO -> default weapon
   assert.equal(s.matchup.A.inCover, true);

@@ -366,12 +366,45 @@ test('Suppressive Fire: a stale sfB=1 on a Dodge stays off when the HMG is picke
   const next = reduce(s, pickWeapon('B', hmg, before.B.suppressiveFireOn));
   assert.equal(next.matchup.B.suppressiveFire, false);
   assert.equal(matchupView(army, next.matchup).B.suppressiveFireOn, false);
-  // In the State, switching weapons keeps it.
-  const on = matchupView(army, {...s.matchup, B: {...s.matchup.B, weaponKey: hmg.key}});
-  assert.equal(reduce(s, pickWeapon('B', hmg, on.B.suppressiveFireOn)).matchup.B.suppressiveFire, true);
 });
 
-test('Suppressive Fire: No LoF lifted by a team of 5 hides the chip; the next pick drops it', () => {
+test('Suppressive Fire: in the State, switching to another Fire Mode with the Trait keeps it', () => {
+  // Agent Dukash's MULTI Rifle: its AP and Shock Modes both have the Trait.
+  const dukash = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2};
+  const modes = /** @type {import('../types.js').WeaponEntry[]} */ (matchupView(army, {A: corax, B: dukash, rangeCm: 40}).B.weapons.filter((w) => w.suppressive));
+  assert.ok(modes.length >= 2);
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: corax, B: {...dukash, weaponKey: modes[0].key, suppressiveFire: true}}});
+  const v = matchupView(army, s.matchup);
+  assert.ok(v.B.suppressiveFireOn);
+  const next = reduce(s, pickWeapon('B', modes[1], v.B.suppressiveFireOn));
+  assert.equal(next.matchup.B.weaponKey, modes[1].key);
+  assert.equal(next.matchup.B.suppressiveFire, true);
+  assert.ok(matchupView(army, next.matchup).B.suppressiveFireOn);
+});
+
+test('Suppressive Fire under No LoF: the chip hides, the State is kept, and switching No LoF off gives it back', () => {
+  /** @param {AppState} st @param {boolean} on */
+  const noLof = (st, on) => reduce(st, {type: 'patchSide', side: 'B', patch: {noLof: on}});
+  for (const ftSize of [1, 4, 5]) {
+    // HMG vs the Alguacil at 8-16", in the State.
+    const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, ftSize, suppressiveFire: true}, rangeCm: 40}});
+    assert.equal(matchupView(army, s.matchup).params?.burstB, 3, `team ${ftSize}`);
+    const blind = noLof(s, true);
+    const bv = matchupView(army, blind.matchup);
+    assert.equal(bv.B.suppressiveFireChip, false, `team ${ftSize}`);
+    assert.equal(bv.B.suppressiveFireOn, false, `team ${ftSize}`);
+    assert.equal(blind.matchup.B.suppressiveFire, true, `team ${ftSize}: kept`);
+    const back = matchupView(army, noLof(blind, false).matchup);
+    assert.ok(back.B.suppressiveFireOn, `team ${ftSize}`);
+    assert.equal(back.params?.burstB, 3, `team ${ftSize}`);
+  }
+  // A CC Attack: No LoF limits nothing against it, so the State applies again.
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, suppressiveFire: true, noLof: true}, rangeCm: 20}});
+  const ccKey = /** @type {string} */ (matchupView(army, s.matchup).A.ccWeapons[0]?.key);
+  assert.ok(matchupView(army, {...s.matchup, A: {...alguacil, weaponKey: ccKey}}).B.suppressiveFireOn);
+});
+
+test('Suppressive Fire: in a team of 5 under No LoF, picking a weapon is a declared reaction and drops the chip', () => {
   const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: {...fusilier, noLof: true, ftSize: 5, suppressiveFire: true}}});
   const v = matchupView(army, s.matchup);
   assert.equal(v.B.suppressiveFireChip, false);
