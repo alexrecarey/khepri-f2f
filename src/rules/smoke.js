@@ -65,8 +65,9 @@ export function smokeNotOpposed(x, y) {
 // band: picking one moves the user's own range there (state/reduce.js
 // pickWeapon), the other trooper's stays. Smoke and Eclipse Grenades go to
 // 0-8" (Alex, 2026-12-09), Smoke and Eclipse Grenade Launchers to 16-24", the
-// far edge of their 0 MOD (Alex, 2026-12-11). The calculator's default, not a
-// game rule. Null for any other weapon: its pick leaves the range alone.
+// far edge of their 0 MOD, even when picked closer (Alex, 2026-12-12). The
+// calculator's default, not a game rule. Null for any other weapon: its pick
+// leaves the range alone.
 /**
  * @param {import('../types.js').WeaponEntry} w
  * @returns {number | null} the band's far edge in cm (rules/ranges.js RANGE_BANDS)
