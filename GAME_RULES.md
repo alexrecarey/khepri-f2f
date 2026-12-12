@@ -23,7 +23,7 @@ the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
 - X Visor: a −3 Range MOD becomes 0, a −6 becomes −3.
 
 ## Weapons the app picks for you
-- Default weapon. Never a Jammer or Smoke while there is another weapon. Active: highest Burst, then Impact Template (Circular), then ammo. Reactive: a +SD weapon, then the farthest best range band, then Impact Template, then ammo. Changing the range never swaps the weapon.
+- Default weapon. Never a Jammer, Smoke or Forward Observer while there is another weapon (Forward Observer: (proposed by Brandon, 2026-11-24, awaiting Alex)). Active: highest Burst, then Impact Template (Circular), then ammo. Reactive: a +SD weapon, then the farthest best range band, then Impact Template, then ammo. Changing the range never swaps the weapon.
 - Ammo precedence: Plasma > EXP > DA > Viral > T2 > AP > Shock > N > E/M > Stun. Combined ammo ranks as its best part.
 - Fire modes: Burst matters more than ammo; an Impact Template ("Blast") mode comes before Hit; DA over AP, AP over Shock; Boarding Pistol starts on its Direct Template.
 
@@ -90,6 +90,22 @@ From the wiki (Smoke Ammunition, Eclipse Ammunition, Multispectral Visor, Dodge,
   - Leaving the grenade (another weapon, Dodge, a new trooper) joins the range again at the other trooper's distance, unless the player had split it before picking the grenade; then it stays split (Alex, 2026-12-09).
 - A Dodge or a Reset against Smoke is a Normal Roll under the template, not opposed: each side rolls on its own, two Normal Rolls (Alex, 2026-11-23). A success shows as "Dodged" / "Reset passed", like "Smoke placed". No ARO leaves the throw alone.
 - Not modelled: Speculative Attack (Long Skill, −6, no LoF needed), a Smoke throw against several attackers, the zone it leaves for later orders (that is the Smoke chip). Disco Baller is not offered: it is a Deployable, a Normal Roll that places its Eclipse template in the Conclusion, not a Face to Face Roll.
+
+## Forward Observer
+Read from the wiki (Forward Observer, Targeted State, BS Weapon (WIP); N5 FAQ on Skills with the BS Attack Label) by Brandon; none of it ruled on yet. Code: `src/army/forwardObserver.js`, `src/army/weapons.js` (noSavingRoll), `src/rules/hit.js` (noSaveHit), `src/rules/smoke.js` (winState).
+- A skill, not a weapon in the Army data: troopers with it get a Forward Observer weapon choice, built from the wiki's chart. B2, no PS, Range MODs 0 to 24", −3 to 48", −6 to 96" (proposed by Brandon, 2026-11-24, awaiting Alex).
+- A BS Attack with a BS Weapon (WIP): it rolls WIP with every BS Attack MOD (range, cover, Mimetism, Albedo, Smoke and White Noise, Fireteam +1 BS / +1 SD, BS Attack (−X), Surprise Attack, an enemy's Suppressive Fire within 24"; the +3 against a Targeted target too), capped at ±12 like any roll. It needs LoF: no Smoke zone, and No LoF limits the target's ARO as against any shot. B1 in ARO like any shot. A profile with no WIP can't make it (proposed by Brandon, 2026-11-24, awaiting Alex). So:
+  - BS Attack (+1B) makes it B3 in the Active Turn; BS Attack (+1SD) adds a Special Die (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Enhanced Reaction makes it B2 in ARO, as a BS Attack (proposed by Brandon, 2026-11-24, awaiting Alex). That Enhanced Reaction is always B2 is Alex's ruling (Alex, 2026-12-04, under Supportware).
+  - Assisted Fire applies: its Marksmanship ignores the target's cover MOD (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Against a Direct Template it is not Face to Face: each side rolls on its own, and Targeted is the observer's own success (proposed by Brandon, 2026-11-24, awaiting Alex).
+  - Smoke thrown against it is Face to Face, as against any shot that needs LoF (proposed by Brandon, 2026-11-24, awaiting Alex).
+- No Saving Roll: a hit is Targeted. The results show Targeted in place of wounds, with the chance of winning the roll. No Immunity stops it (none is to Targeted, and Immunity (ARM) / (BTS) have no save to change). A Critical only wins (proposed by Brandon, 2026-11-24, awaiting Alex).
+- Face to Face like a shot: against an attack, or the Dodge that evades it. A Reset doesn't evade it (proposed by Brandon, 2026-11-24, awaiting Alex).
+- The skill has no bracketed value in the Army data; the data pipeline stops if one appears (`scripts/army-validate.mjs`).
+- Never the default weapon while there is another (proposed by Brandon, 2026-11-24, awaiting Alex).
+- Classic has no Forward Observer button: "Modify in Classic" keeps its roll, a win with no Saving Roll and no wounds, like an attack the target is immune to; a saved Classic roll names it "no Saving Roll", with no PS (proposed by Brandon, 2026-11-24, awaiting Alex).
+- Not modelled: what Targeted does to later orders (that is the Targeted chip).
 
 ## Comms Attacks
 Alex, 2026-10-20: Comms Attacks are opposed by Reset; the Jammer's success causes Isolated, after a BTS save. The rest from the wiki (Comms Attack label, Reset, Firewall, Mimetism, Nanoscreen). Code: `src/army/weapons.js` (isCommsAttack, needsLof, inZoneOfControl, isolates), `src/rules/modifiers.js` (evades, firewallMod).

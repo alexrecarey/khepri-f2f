@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {calculate, isUnopposed} from '../engine/calculate.js';
-import {DEFAULT_PARAMS, fullParams} from '../engine/params.js';
+import {AMMO_KEYS, DEFAULT_PARAMS, fullParams} from '../engine/params.js';
 import {summarize} from '../results/summary.js';
 import {headline} from '../results/headline.js';
 import {army} from '../army/testArmy.mjs';
-import {classicSide, classicTargets, fixedDieHelps, toClassic} from './classicView.js';
+import en from '../i18n/en.js';
+import es from '../i18n/es.js';
+import {CLASSIC_AMMO_LABEL, classicSide, classicTargets, fixedDieHelps, toClassic} from './classicView.js';
 import {matchupView} from './matchupView.js';
 import {reduce} from './reduce.js';
 import {classicRollSummary, currentSetup, makeRoll, matchupRollSummary, setupKey} from './rolls.js';
@@ -39,8 +41,8 @@ const openInClassic = (A, B) => {
 /** @param {Params} p */
 const results = (p) => summarize(calculate(p, runEngine), classicTargets(p), p);
 
-test('causesSaves reads the AMMO table: a Dodge, Smoke and NONE get no PS or ARM steppers', () => {
-  for (const ammo of /** @type {const} */ (['DODGE', 'SMOKE', 'NONE'])) {
+test('causesSaves reads the AMMO table: a Dodge, Smoke, STATE and NONE get no PS or ARM steppers', () => {
+  for (const ammo of /** @type {const} */ (['DODGE', 'SMOKE', 'STATE', 'NONE'])) {
     assert.equal(classicSide({...DEFAULT_PARAMS, ammoA: ammo}, 'A').causesSaves, false, ammo);
   }
   for (const ammo of /** @type {const} */ (['N', 'DA', 'EXP', 'T2', 'PLASMA'])) {
@@ -79,6 +81,38 @@ test('toClassic: only Smoke changes, to a Dodge; an old Classic link with Smoke 
   const p = /** @type {Params} */ ({...DEFAULT_PARAMS, ammoB: 'DA'});
   assert.equal(toClassic(p), p);
   assert.equal(stateFromUrl('?mode=basic&ammoA=SMOKE&unopposed=true').classic?.ammoA, 'DODGE');
+});
+
+test('Modify in Classic: Forward Observer keeps its STATE roll, the Matchup\'s dice, a win with no wounds (no Classic button)', () => {
+  const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8, weaponKey: 'fo'};
+  const {matchup, classic} = openInClassic(observer, chaksa);
+  assert.equal(matchup.ammoA, 'STATE');
+  assert.deepEqual(classic, matchup, 'toClassic changes only Smoke');
+  assert.equal(classicSide(classic, 'A').causesSaves, false);
+  const s = /** @type {import('../types.js').Summary} */ (results(classic));
+  assert.deepEqual(s.win, /** @type {import('../types.js').Summary} */ (summarize(calculate(matchup, runEngine))).win);
+  assert.deepEqual(s.atLeast.active, [0, 0, 0], 'Classic has no troopers, so no Targeted step');
+});
+
+test('a saved Classic roll names every ammunition and shows no PS where there is no Saving Roll (Forward Observer, an attack with no effect, a Dodge)', () => {
+  const observer = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 8, weaponKey: 'fo'};
+  const {classic} = openInClassic(observer, chaksa);
+  const fo = classicRollSummary(classic, /** @type {import('../types.js').Summary} */ (results(classic)));
+  assert.match(fo.setup, /^no Saving Roll vs /);
+  assert.doesNotMatch(fo.ad, /PS/);
+  assert.match(fo.rd, /PS\d+$/);
+  const none = fullParams({ammoA: 'NONE', ammoB: 'DODGE'});
+  const line = classicRollSummary(none, /** @type {import('../types.js').Summary} */ (results(none)));
+  assert.deepEqual([line.setup, line.ad, line.rd], ['no effect vs Dodge', 'B3 SV13', 'B1 SV13']);
+  // Burst 0 rolls nothing, so no PS either, whatever its ammunition (the screen hides it too).
+  const out = fullParams({burstB: 0, damageB: 7});
+  assert.equal(classicSide(out, 'B').causesSaves, false);
+  assert.equal(classicRollSummary(out, /** @type {import('../types.js').Summary} */ (results(out))).rd, 'B0 SV13');
+  assert.equal(classicRollSummary(fullParams({damageB: 7}), null).rd, 'B1 SV13 PS7');
+  // Every ammunition has a label in both languages: none shows as its raw key.
+  for (const a of AMMO_KEYS) {
+    for (const lang of [en, es]) assert.equal(typeof lang[/** @type {keyof typeof en} */ (CLASSIC_AMMO_LABEL[a])], 'string', a);
+  }
 });
 
 test('Not opposed round-trips through the Classic URL; a link without it is a Face to Face Roll', () => {

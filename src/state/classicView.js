@@ -11,15 +11,23 @@ import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
 import {other} from './schema.js';
 
-// Ammunition buttons, in order: [calculator ammo, its label's src/i18n key].
 /** @typedef {import('../types.js').Params} Params */
 /** @typedef {import('../types.js').Side} Side */
+/** @typedef {import('../types.js').Ammo} Ammo */
 
-/** @type {[import('../types.js').Ammo, string][]} */
-export const CLASSIC_AMMO = [['N', 'ammo.N'], ['DA', 'ammo.DA'], ['EXP', 'ammo.EXP'], ['T2', 'ammo.T2'], ['PLASMA', 'classic.plasma'],
-  ['DODGE', 'pseudo.dodge']];
-/** @param {string} ammo */
-export const classicAmmoKey = (ammo) => CLASSIC_AMMO.find(([key]) => key === ammo)?.[1] ?? null;
+// Every ammunition's label (its src/i18n key), on the buttons and on a saved
+// roll's line. NONE and STATE have no button: a Matchup or an old link brings
+// them (an attack with no effect, Forward Observer's win with no Saving
+// Roll). SMOKE never reaches Classic (toClassic makes it a Dodge): its entry
+// is here because Record<Ammo, string> needs every key.
+/** @type {Record<Ammo, string>} */
+export const CLASSIC_AMMO_LABEL = {
+  N: 'ammo.N', DA: 'ammo.DA', EXP: 'ammo.EXP', T2: 'ammo.T2', PLASMA: 'classic.plasma', DODGE: 'pseudo.dodge',
+  SMOKE: 'ammo.SMOKE', NONE: 'ledger.noEffect', STATE: 'classic.noSave',
+};
+// Ammunition buttons, in order: [calculator ammo, its label's src/i18n key].
+/** @type {[Ammo, string][]} */
+export const CLASSIC_AMMO = /** @type {Ammo[]} */ (['N', 'DA', 'EXP', 'T2', 'PLASMA', 'DODGE']).map((a) => [a, CLASSIC_AMMO_LABEL[a]]);
 
 // The highest Opponent Save the unified steppers reach: weapon PS + ARM (or BTS) limits.
 /** @type {Record<'arm' | 'bts', readonly [number, number]>} */
@@ -40,8 +48,8 @@ export const btsSave = (c, s) => c[`damage${s}`] + c[`bts${other(s)}`];
 
 // Which of side s's inputs mean anything: burst 0 rolls nothing; a Direct
 // Template hits automatically (no roll, so no Success Value); an ammunition
-// with no Saving Rolls (a Dodge; Smoke and NONE from a Matchup or an old
-// link) has no PS, and the opponent's ARM does nothing.
+// with no Saving Rolls (a Dodge; Smoke, NONE and STATE from a Matchup or an
+// old link) has no PS, and the opponent's ARM does nothing.
 /**
  * @param {Params} c
  * @param {Side} s
