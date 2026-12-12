@@ -125,7 +125,7 @@ export function setUpgrade(army, state, side, pick) {
 // roll's sfB=1 with a Dodge) is dropped, not woken by the next pick. Under
 // No LoF the State is kept, not stale (the No LoF chip leaves it alone); a
 // pick there is a declared reaction, so it drops the chip too, as in a team
-// of 5 that lifts No LoF (proposed by Claude, 2026-12-11, awaiting Alex;
+// of 5 that lifts No LoF (Alex, 2026-12-12;
 // rules/suppressiveFire.js).
 /**
  * @param {Side} side
