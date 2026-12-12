@@ -268,7 +268,7 @@
  * @property {true} [zoc] reaches the Zone of Control instead of range bands
  * @property {true} [suppressive] a BS Attack with the Suppressive Fire Trait: it can be fired in SF Mode (rules/suppressiveFire.js)
  * @property {true} [sf] fired in SF Mode: the row's Burst and Range are SF Mode's (rules/suppressiveFireMode.js)
- * @property {true} [throwsClose] a Smoke grenade, thrown within 8": picking it moves its side's range there (rules/smoke.js)
+ * @property {number} [smokeBand] a smoke weapon's best range band (its far edge in cm): picking it moves its side's range there (rules/smoke.js)
  * @property {undefined} [zeroPain]
  */
 
@@ -281,7 +281,7 @@
  * @typedef {{kind: 'dodge', key: 'dodge', zeroPain?: undefined}
  *   | {kind: 'reset', key: 'reset' | 'zeroPain', zeroPain?: true}
  *   | {kind: 'none', key: 'none', zeroPain?: undefined}} PseudoKind
- * @typedef {PseudoKind & {row?: undefined, mods?: undefined, name?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, throwsClose?: undefined, suppressive?: undefined, sf?: undefined}} PseudoEntry
+ * @typedef {PseudoKind & {row?: undefined, mods?: undefined, name?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, smokeBand?: undefined, suppressive?: undefined, sf?: undefined}} PseudoEntry
  */
 
 /** Anything a side can pick: a weapon or a pseudo-weapon (army/weapons.js isPseudo tells them apart).
@@ -820,7 +820,7 @@
  *   | {type: 'setSide', side: Side, sel: Partial<Selection>}
  *   | {type: 'patchSide', side: Side, patch: Partial<Selection>}
  *   | {type: 'setCover' | 'setSapper', side: Side, on: boolean}
- *   | {type: 'pickWeapon', side: Side, key: string, kind: WeaponKind, zoc?: boolean, throwsClose?: boolean, keepsSuppressiveFire?: boolean}
+ *   | {type: 'pickWeapon', side: Side, key: string, kind: WeaponKind, zoc?: boolean, band?: number, keepsSuppressiveFire?: boolean}
  *   | {type: 'setRange', side?: Side, rangeCm: number, open?: boolean}
  *   | {type: 'setRangeSplit', on: boolean}
  *   | {type: 'setZone', zone: Zone, on: boolean}

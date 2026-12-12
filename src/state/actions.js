@@ -133,5 +133,5 @@ export function setUpgrade(army, state, side, pick) {
  * @param {boolean} sfOn
  * @returns {import('../types.js').Action}
  */
-export const pickWeapon = (side, w, sfOn) => ({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), throwsClose: Boolean(w.throwsClose),
+export const pickWeapon = (side, w, sfOn) => ({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), band: w.smokeBand,
   keepsSuppressiveFire: sfOn && Boolean(w.suppressive)});

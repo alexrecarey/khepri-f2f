@@ -25,7 +25,7 @@ import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, pseudoName, rolls,
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
 import {mark, section} from './lines.js';
-import {RANGE_BANDS, bestBandTo} from './ranges.js';
+import {bestBandTo} from './ranges.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 /** @typedef {import('../types.js').Message} Message */
@@ -61,13 +61,18 @@ export function smokeNotOpposed(x, y) {
   return null;
 }
 
-// Smoke Grenades and Eclipse Grenades have no target trooper, so by default
-// they use their best range band, 0-8": picking one moves the user's own
-// range there (state/reduce.js pickWeapon), the other trooper's stays. The
-// calculator's default, not a game rule (Alex, 2026-12-09). A Launcher keeps
-// its 0 MOD to 24": its pick leaves the range alone.
-/** @param {import('../types.js').WeaponEntry} w */
-export const throwsClose = (w) => w.kind === 'smoke' && bestBandTo(w.row) <= RANGE_BANDS[0].to;
+// A smoke weapon has no target trooper, so by default it uses its best range
+// band: picking one moves the user's own range there (state/reduce.js
+// pickWeapon), the other trooper's stays. Smoke and Eclipse Grenades go to
+// 0-8" (Alex, 2026-12-09), Smoke and Eclipse Grenade Launchers to 16-24", the
+// far edge of their 0 MOD, even when picked closer (Alex, 2026-12-12). The
+// calculator's default, not a game rule. Null for any other weapon: its pick
+// leaves the range alone.
+/**
+ * @param {import('../types.js').WeaponEntry} w
+ * @returns {number | null} the band's far edge in cm (rules/ranges.js RANGE_BANDS)
+ */
+export const smokeBand = (w) => (w.kind === 'smoke' ? bestBandTo(w.row) : null);
 
 // What x's smoke does to the target: nothing to save. The calculator's SMOKE
 // ammunition (no Saving Rolls), no PS lines (so no save section in the

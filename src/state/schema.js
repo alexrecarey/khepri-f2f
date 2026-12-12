@@ -145,8 +145,8 @@ export const MatchupSchema = v.object({
   B: v.fallback(SelectionSchema, () => ({...EMPTY_SIDE})),   // the reactive trooper
   rangeCm: v.fallback(BandSchema, DEFAULT_RANGE_CM),         // the distance both share
   rangeCmB: v.fallback(v.nullable(BandSchema), null),        // the reactive's own distance when the range is split, else null
-  // The side whose Smoke grenade pick split the range (reduce.js
-  // pickWeapon), so leaving the grenade joins it again; null when the player
+  // The side whose smoke weapon pick split the range (reduce.js
+  // pickWeapon), so leaving the smoke weapon joins it again; null when the player
   // split it, or it isn't split. Not in share links: a link's split is kept.
   splitBy: v.fallback(v.nullable(v.picklist(SIDES)), null),
   smoke: v.fallback(v.boolean(), NO_ZONES.smoke),

@@ -368,6 +368,22 @@ test('Suppressive Fire: a stale sfB=1 on a Dodge stays off when the HMG is picke
   assert.equal(matchupView(army, next.matchup).B.suppressiveFireOn, false);
 });
 
+test('a smoke weapon\'s button pick carries its best band to the reducer: a Smoke Grenade Launcher splits the range at 16-24"', () => {
+  // 112 Emergency Service (Motorized): a Smoke Grenade Launcher (army.json 195).
+  const ses = {...EMPTY_SIDE, unitId: unitByIsc('112, Emergency Service (Motorized)').id, factionId: 301, groupId: 1, profileId: 1, optionId: 4761};
+  const s = /** @type {AppState} */ ({...initialState(), matchup: {...initialState().matchup, A: alguacil, B: ses, rangeCm: 80}});
+  const v = matchupView(army, s.matchup);
+  const launcher = /** @type {import('../types.js').Choice} */ (v.B.weapons.find((w) => w.id === 195));
+  const action = pickWeapon('B', launcher, v.B.suppressiveFireOn);
+  assert.equal(action.type === 'pickWeapon' && action.band, 60);
+  const m = reduce(s, action).matchup;
+  assert.deepEqual([m.B.weaponKey, m.rangeCm, m.rangeCmB, m.splitBy], [launcher.key, 80, 60, 'B']);
+  // Any other weapon carries no band.
+  const other = /** @type {import('../types.js').Choice} */ (v.B.weapons.find((w) => w.kind !== 'smoke'));
+  const plain = pickWeapon('B', other, false);
+  assert.equal(plain.type === 'pickWeapon' && plain.band, undefined);
+});
+
 test('Suppressive Fire: in the State, switching to another Fire Mode with the Trait keeps it', () => {
   // Agent Dukash's MULTI Rifle: its AP and Shock Modes both have the Trait.
   const dukash = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2};

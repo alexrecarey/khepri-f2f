@@ -86,8 +86,8 @@ function swapScopes(scopes) {
  */
 const setSide = (state, side, sel) => ({...state, matchup: {...state.matchup, [side]: sel}});
 
-// The range a Smoke grenade split (matchup.splitBy), joined again once its
-// side leaves the grenade: one distance, the other trooper's. A split the
+// The range a smoke weapon split (matchup.splitBy), joined again once its
+// side leaves the smoke weapon: one distance, the other trooper's. A split the
 // player made, or one split for the other side, stays.
 /** @typedef {import('../types.js').Matchup} Matchup */
 /**
@@ -164,19 +164,19 @@ export function reduce(state, action) {
     // Any pick but a weapon with the Suppressive Fire Trait cancels the
     // State: it drops the chip, unless the pick keeps the State it is in
     // (`keepsSuppressiveFire`, state/actions.js pickWeapon).
-    // A Smoke grenade (throwsClose, rules/smoke.js) has no target trooper, so
-    // by default it uses its best range band: the range splits, the
-    // thrower's side goes to 0-8", the other side keeps the distance it had.
-    // Leaving the grenade joins the range again at the other trooper's
-    // distance, unless the player had split it before (unsplit).
+    // A smoke weapon (`band`: its smokeBand, rules/smoke.js) has no target
+    // trooper, so by default it uses its best range band: the range splits,
+    // the thrower's side goes to that band, the other side keeps the distance
+    // it had. Leaving the smoke weapon joins the range again at the other
+    // trooper's distance, unless the player had split it before (unsplit).
     // `kind`: the picked entry's kind (army/weapons.js WEAPON_KINDS).
     case 'pickWeapon': {
       const cc = action.kind === 'cc';
       const close = RANGE_BANDS[0].to;
       const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.keepsSuppressiveFire && {suppressiveFire: false})};
-      if (action.throwsClose) {
+      if (action.band != null) {
         const otherRange = action.side === 'A' ? matchup.rangeCmB ?? matchup.rangeCm : matchup.rangeCm;
-        const ranges = action.side === 'A' ? {rangeCm: close, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: close};
+        const ranges = action.side === 'A' ? {rangeCm: action.band, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: action.band};
         const splitBy = matchup.rangeCmB == null ? action.side : matchup.splitBy;
         return {...state, matchup: {...matchup, [action.side]: sel, ...ranges, splitBy}};
       }
@@ -194,7 +194,7 @@ export function reduce(state, action) {
       };
     }
     // Splitting starts the reactive at the shared distance; joining keeps the active's.
-    // The player's own split (or join): no longer the grenade's.
+    // The player's own split (or join): no longer the smoke weapon's.
     case 'setRangeSplit':
       return {...state, matchup: {...matchup, rangeCmB: action.on ? matchup.rangeCm : null, splitBy: null}};
     case 'setZone':
@@ -215,7 +215,7 @@ export function reduce(state, action) {
           // Suppressive Fire too: the active side can't be in the State, so a
           // flag it carries (a hand-edited sfA=1) is stale.
           B: {...matchup.A, surpriseAttack: false, berserk: false, suppressiveFire: false},
-          // A split range follows the troopers too, and so does whose grenade split it.
+          // A split range follows the troopers too, and so does whose smoke weapon split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),
           splitBy: matchup.splitBy ? other(matchup.splitBy) : null,
         },
@@ -323,7 +323,7 @@ export function reduce(state, action) {
       const picker = action.next && ui.picker
         ? {...ui.picker, side: other(action.side), scope: action.nextScope ?? null, query: '', stack: [], cursor: null, ...LIST_TOP, profileId: null}
         : null;
-      // A new trooper leaves the grenade too (unsplit).
+      // A new trooper leaves the smoke weapon too (unsplit).
       return {
         ...setSide({...state, matchup: unsplit(matchup, action.side)}, action.side, {...EMPTY_SIDE, ...action.sel, inCover: action.sel?.inCover ?? inCover, ftSize: fireteamSize(ftSize, action.ftMax ?? FIRETEAM_MAX)}),
         scopes: action.scope === undefined ? state.scopes : {...state.scopes, [action.side]: action.scope},

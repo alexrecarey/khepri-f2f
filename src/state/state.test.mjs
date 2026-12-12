@@ -470,7 +470,7 @@ test('saved rolls from older builds: missing fields default, key order does not 
   const old = /** @type {import('../types.js').SavedRoll} */ ({id: 'r1', mode: 'matchup', savedAt: 1, summary: /** @type {import('../types.js').RollSummary} */ ({a: 'x'}), setup: {B: {...EMPTY_SIDE}, rangeCm: 40, A: reordered}});
   const now = /** @type {import('../types.js').Matchup} */ ({A: {...EMPTY_SIDE, ...fennec}, B: {...EMPTY_SIDE}, rangeCm: 40});
   assert.equal(setupKey('matchup', old.setup), setupKey('matchup', now));
-  // Whose grenade split the range is no part of the roll.
+  // Whose smoke weapon split the range is no part of the roll.
   assert.equal(setupKey('matchup', {...now, rangeCmB: 20, splitBy: 'B'}), setupKey('matchup', {...now, rangeCmB: 20, splitBy: null}));
   /** @type {AppState} */
   let s = {...initialState(), lists: {...initialState().lists, saved: [old]}};
@@ -510,8 +510,8 @@ test('picking a Zone of Control weapon (Jammer) closes the range too', () => {
   assert.deepEqual([s.matchup.B.weaponKey, s.matchup.rangeCm], ['87:', 20]);
 });
 
-test('picking a Smoke grenade splits the range: the thrower goes to 0-8", the other trooper keeps its own', () => {
-  const pick = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '45:', kind: 'smoke', throwsClose: true});
+test('picking Smoke Grenades splits the range: the thrower goes to 0-8", the other trooper keeps its own', () => {
+  const pick = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '45:', kind: 'smoke', band: 20});
   const s = run(initialState(), {type: 'setRange', rangeCm: 80});
   // Reactive throws (Yojimbo in ARO): the active keeps 24-32".
   const b = run(s, pick('B')).matchup;
@@ -522,13 +522,29 @@ test('picking a Smoke grenade splits the range: the thrower goes to 0-8", the ot
   // Already split: the other side's own distance stays.
   const split = run(s, {type: 'setRangeSplit', on: true}, {type: 'setRange', side: 'B', rangeCm: 120}, pick('A')).matchup;
   assert.deepEqual([split.rangeCm, split.rangeCmB], [20, 120]);
-  // A Smoke Grenade Launcher (no throwsClose) leaves the range alone.
-  const launcher = run(s, {type: 'pickWeapon', side: 'B', key: '195:', kind: 'smoke'}).matchup;
-  assert.deepEqual([launcher.rangeCm, launcher.rangeCmB], [80, null]);
 });
 
-test('leaving the Smoke grenade joins the range it split again, at the other trooper\'s distance', () => {
-  const smoke = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '45:', kind: 'smoke', throwsClose: true});
+test('picking a Smoke Grenade Launcher splits the range to its best band, 16-24"; a non-smoke weapon leaves it alone', () => {
+  const s = run(initialState(), {type: 'setRange', rangeCm: 80});
+  const launcher = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '195:', kind: 'smoke', band: 60});
+  const b = run(s, launcher('B')).matchup;
+  assert.deepEqual([b.B.weaponKey, b.rangeCm, b.rangeCmB, b.splitBy], ['195:', 80, 60, 'B']);
+  // Active fires it: the reactive keeps the shared distance as its own.
+  const a = run(s, launcher('A')).matchup;
+  assert.deepEqual([a.A.weaponKey, a.rangeCm, a.rangeCmB, a.splitBy], ['195:', 60, 80, 'A']);
+  // From the Grenades to the Launcher: the thrower's band goes 0-8" to 16-24", the split stays the smoke weapon's.
+  const grenade = {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', band: 20};
+  const swap = run(s, grenade, launcher('B')).matchup;
+  assert.deepEqual([swap.rangeCm, swap.rangeCmB, swap.splitBy], [80, 60, 'B']);
+  // From a shared 0-8": the thrower moves out to 16-24", the other trooper stays close.
+  const near = run(initialState(), {type: 'setRange', rangeCm: 20}, launcher('B')).matchup;
+  assert.deepEqual([near.rangeCm, near.rangeCmB, near.splitBy], [20, 60, 'B']);
+  const rifle = run(s, {type: 'pickWeapon', side: 'B', key: '1:', kind: 'bs'}).matchup;
+  assert.deepEqual([rifle.rangeCm, rifle.rangeCmB, rifle.splitBy], [80, null, null]);
+});
+
+test('leaving a smoke weapon (Grenades or Launcher) joins the range it split again, at the other trooper\'s distance', () => {
+  const smoke = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '45:', kind: 'smoke', band: 20});
   const rifle = (/** @type {'A' | 'B'} */ side) => ({type: 'pickWeapon', side, key: '1:', kind: 'bs'});
   const s = run(initialState(), {type: 'setRange', rangeCm: 80});
   // Reactive throws, then shoots: one distance, the active's 24-32".
@@ -540,27 +556,27 @@ test('leaving the Smoke grenade joins the range it split again, at the other tro
   // The other side's pick doesn't join it.
   const otherPick = run(s, smoke('B'), rifle('A')).matchup;
   assert.deepEqual([otherPick.rangeCm, otherPick.rangeCmB, otherPick.splitBy], [80, 20, 'B']);
-  // Grenade to grenade (Smoke to Eclipse) keeps the split.
-  const eclipse = run(s, smoke('B'), {type: 'pickWeapon', side: 'B', key: '46:', kind: 'smoke', throwsClose: true}).matchup;
+  // Smoke weapon to smoke weapon (Smoke to Eclipse Grenades) keeps the split.
+  const eclipse = run(s, smoke('B'), {type: 'pickWeapon', side: 'B', key: '46:', kind: 'smoke', band: 20}).matchup;
   assert.deepEqual([eclipse.rangeCm, eclipse.rangeCmB, eclipse.splitBy], [80, 20, 'B']);
   // To a CC weapon: joined, then closed as a CC pick does.
   const cc = run(s, smoke('B'), {type: 'pickWeapon', side: 'B', key: '8:', kind: 'cc'}).matchup;
   assert.deepEqual([cc.rangeCm, cc.rangeCmB], [20, null]);
-  // A new trooper on the throwing side leaves the grenade too; swapping keeps it with its trooper.
+  // A new trooper on the throwing side leaves the smoke weapon too; swapping keeps it with its trooper.
   const swapped = run(s, smoke('B'), {type: 'swapSides'});
   assert.deepEqual([swapped.matchup.rangeCm, swapped.matchup.rangeCmB, swapped.matchup.splitBy], [20, 80, 'A']);
   assert.deepEqual([run(swapped, rifle('A')).matchup.rangeCm, run(swapped, rifle('A')).matchup.rangeCmB], [80, null]);
   assert.equal(run(s, smoke('B'), {type: 'clearSides'}).matchup.rangeCmB, null);
 });
 
-test('a range the player had split stays split when the Smoke grenade is left', () => {
+test('a range the player had split stays split when the smoke weapon is left', () => {
   const s = run(initialState(), {type: 'setRange', rangeCm: 80}, {type: 'setRangeSplit', on: true}, {type: 'setRange', side: 'B', rangeCm: 120},
-    {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', throwsClose: true});
+    {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', band: 20});
   assert.deepEqual([s.matchup.rangeCm, s.matchup.rangeCmB, s.matchup.splitBy], [80, 20, null]);
   const left = run(s, {type: 'pickWeapon', side: 'B', key: '1:', kind: 'bs'}).matchup;
   assert.deepEqual([left.rangeCm, left.rangeCmB], [80, 20]);
-  // Splitting by hand after the grenade split it: the player's now.
-  const own = run(initialState(), {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', throwsClose: true},
+  // Splitting by hand after the smoke weapon split it: the player's now.
+  const own = run(initialState(), {type: 'pickWeapon', side: 'B', key: '45:', kind: 'smoke', band: 20},
     {type: 'setRangeSplit', on: false}, {type: 'setRangeSplit', on: true}, {type: 'pickWeapon', side: 'B', key: '1:', kind: 'bs'}).matchup;
   assert.notEqual(own.rangeCmB, null);
 });
