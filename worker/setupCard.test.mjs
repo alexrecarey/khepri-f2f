@@ -46,3 +46,10 @@ test('anything that is not a complete matchup has no card', () => {
   assert.equal(cardFromSetup('?mode=matchup&unitA=1651&factionA=101', army, runEngine), null);
   assert.equal(cardFromSetup('?mode=matchup&unitA=999999&unitB=1', army, runEngine), null);
 });
+
+test('a Forward Observer link: the card says Targeted, with its win chance', () => {
+  const q = '?mode=matchup&unitA=1&factionA=101&groupA=1&optionA=8&weaponA=fo&unitB=1&factionB=101&groupB=1&optionB=2&range=40';
+  const card = cardFromSetup(q, army, runEngine);
+  assert.ok(card);
+  assert.deepEqual([card.a.w, card.a.n, card.a.l, card.b.l], ['Forward Observer', '60.3%', 'Targeted', 'at least one wound']);
+});

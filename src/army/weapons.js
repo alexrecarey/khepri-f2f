@@ -246,19 +246,34 @@ export const stuns = (row) => isNonLethal(row) && causesStunned(row);
 /** @param {MaybeRow} row */
 export const paralyses = (row) => hasAmmo(row, 'PARA');
 
-// Weapons whose failed save causes a State, and that State.
+// Leaves the target in Targeted State (Forward Observer, army/forwardObserver.js).
+/** @param {MaybeRow} row */
+const marksTargeted = (row) => isNonLethal(row) && (row?.props ?? []).includes('State: Targeted');
+
+// Weapons that cause a State in place of wounds, and that State.
 /** @type {Array<[(row: MaybeRow) => boolean, string]>} */
-const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'Immobilized-A']];
+const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'Immobilized-A'], [marksTargeted, 'Targeted']];
 
 // The State a failed save causes in place of wounds, or null. A Hacking
 // Program names its own (army/hacking.js): Immobilized-B, Targeted, Possessed.
 // Smoke / Eclipse: winning places the template ('Smoke', 'Eclipse'), which
-// the results show the way they show a State (rules/smoke.js winState).
+// the results show the way they show a State; Forward Observer's hit is
+// Targeted with no save at all (noSavingRoll, rules/smoke.js winState).
 /**
  * @param {MaybeRow} row
  * @returns {string | null}
  */
 export const stateCaused = (row) => (row?.hack ? row.hack.state : STATE_CAUSED.find(([causes]) => causes(row))?.[1] ?? smokeAmmo(row));
+
+// The State's name as the results show it ("Targeted", "Smoke placed").
+/** @param {string} state stateCaused's English name */
+export const stateMsg = (state) => msg(`state.${state.toLowerCase()}`);
+
+// A success that asks for no Saving Roll: a State and no save, so the win
+// itself is the State. Smoke / Eclipse (it hits nobody) and Forward Observer
+// (the hit is Targeted).
+/** @param {MaybeRow} row */
+export const noSavingRoll = (row) => !row?.save && stateCaused(row) !== null;
 
 // "Bioweapon (DA+SHOCK)" or null.
 /**
@@ -363,11 +378,14 @@ export function weaponLabel(row, mods) {
   // weapon menu marks them "template" in place of the range MOD.
   const burst = (row.burst ?? 1) + mods.burst;
   const sd = mods.sd > 0 ? `+${mods.sd}SD` : '';
-  // PARA: no PS, the target rolls PH-6. Smoke: no PS at all, nothing to save.
-  const dmg = isSmoke(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
+  // PARA: no PS, the target rolls PH-6. Smoke, Forward Observer: no PS at all,
+  // nothing to save.
+  const dmg = noSavingRoll(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
   // As players write it: "AP+EXP", not the data's "AP+Exp" (ammoMsg).
   const ammo = ammoTypes(row, mods);
-  return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, ammo.length ? list(ammo.map(ammoMsg), '+') : 'N'], ' · ');
+  // No ammunition and no save (Forward Observer): the State it causes.
+  const effect = ammo.length ? list(ammo.map(ammoMsg), '+') : noSavingRoll(row) ? stateMsg(/** @type {string} */ (stateCaused(row))) : 'N';
+  return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, effect], ' · ');
 }
 
 // Weapon menu order: single-mode first, then "Hit Mode", then other modes.
