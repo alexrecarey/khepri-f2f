@@ -3,11 +3,13 @@
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
 import {EQUIP, SKILL} from '../army/ids.js';
+import {TEAM_SIZE} from '../army/fireteams.js';
 import {equipExtra, extraNumbers, hasEquip, hasMsv, hasSkill, skillExtra, skillExtras} from '../army/traits.js';
 import {ZERO_PAIN, canTarget} from '../army/hacking.js';
-import {attackAttribute, isCommsAttack, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
+import {attackAttribute, isCommsAttack, isEvasion, isPseudo, isTemplateWeapon, parseWeaponMods, rolledBsAttack, rolls} from '../army/weapons.js';
 import {ccOpposingMods, isCcAttack, naturalBornWarrior} from './closeCombat.js';
 import {notOpposed} from './opposed.js';
+import {suppressiveFireMod, usesSuppressiveFire} from './suppressiveFireMode.js';
 import {msg} from '../i18n/message.js';
 
 /** @typedef {import('../types.js').Traits | null | undefined} MaybeTraits */
@@ -173,7 +175,7 @@ export const FIRETEAM_MAX = 5;
 // FTO loadouts may go further than the unit's other loadouts. A Team-Ops
 // trooper is in no chart but may form a Haris with its unit's other
 // troopers (ITS Season 18), so up to TEAM_OPS_FIRETEAM. 1 = none.
-export const TEAM_OPS_FIRETEAM = 3;
+export const TEAM_OPS_FIRETEAM = TEAM_SIZE.HARIS;
 /**
  * @param {import('../types.js').UnitRow | null | undefined} unit
  * @param {import('../types.js').OptionRow | null | undefined} option
@@ -365,22 +367,21 @@ export function rollsDice(x) {
   return isPseudo(w) || attackStat(/** @type {ResolvedSide} */ (x).profile, w.row) > 0;
 }
 
-// Does x's Dodge or Reset evade the attack `incoming` (the other side's
-// weapon)? Dodge evades anything but a Comms Attack; Reset only Comms Attacks
-// (wiki, Reset). Neither evades Smoke: a trooper under the template Dodges
-// with a Normal Roll, not opposed to it (wiki, Smoke Ammunition; evade.js).
-// Against no attack either one just rolls. An attack evades nothing: it is
-// opposed when both attack.
+// Is x's Dodge or Reset rolled against the attack `incoming` (the other
+// side's weapon)? Dodge evades anything but a Comms Attack; Reset only Comms
+// Attacks (wiki, Reset). Against Smoke either one is rolled: a trooper under
+// the template Dodges or Resets with a Normal Roll, not opposed to it (wiki,
+// Smoke Ammunition; rules/opposed.js). Against no attack either one just
+// rolls. An attack evades nothing: it is opposed when both attack.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {import('../types.js').Choice | null | undefined} incoming
  */
 export function evades(x, incoming) {
-  const kind = x?.weapon?.kind;
-  if (kind !== 'dodge' && kind !== 'reset') return false;
-  if (!incoming || isPseudo(incoming)) return true;
-  if (incoming.kind === 'smoke') return false;
-  return (kind === 'reset') === isCommsAttack(incoming.row);
+  const w = x?.weapon;
+  if (!isEvasion(w)) return false;
+  if (!incoming || isPseudo(incoming) || incoming.kind === 'smoke') return true;
+  return (w.kind === 'reset') === isCommsAttack(incoming.row);
 }
 
 // The MODs x's skills put on y's Face to Face Roll, one entry each:
@@ -398,6 +399,9 @@ export function evades(x, incoming) {
 //   Combat Instinct, or a Multispectral Visor L3 against a CC Attack. Against
 //   a BS Attack or a Hacking Program MSV3 only ignores it on table conditions
 //   the calculator can't see, so the player decides by leaving the chip on.
+// - x shoots in Suppressive Fire State and y is within 24" of it (`xRangeCm`,
+//   x's own distance, the one its shot is rolled at): y takes -3
+//   (rules/suppressiveFireMode.js; Alex, 2026-12-10).
 // - y Dodges with Sixth Sense (the skill or a Fireteam of 5): none of these
 //   negative MODs apply to its Dodge.
 // - y answers x's CC Attack with its own and has Natural Born Warrior: none
@@ -406,9 +410,10 @@ export function evades(x, incoming) {
  * @param {ResolvedSide | null} x
  * @param {ResolvedSide | null} y
  * @param {boolean} xActive
+ * @param {number} xRangeCm x's own distance (rules/ranges.js rangeOf)
  * @returns {import('../types.js').OpposingMod[]}
  */
-export function opposingMods(x, y, xActive) {
+export function opposingMods(x, y, xActive, xRangeCm) {
   if (!rollsDice(x) || !rollsDice(y)) return [];
   // A program that can't target the other trooper isn't rolled.
   if (!reaches(x, y) || !reaches(y, x)) return [];
@@ -438,6 +443,8 @@ export function opposingMods(x, y, xActive) {
   } else {
     const bs = bsAttackMod(x.traits);
     if (bs) out.push({value: bs, label: msg('skill.bsAttackMod', {mod: bs}), ignoredBy: hasSkill(y.traits, SKILL.WARHORSE) ? msg('skill.warhorse') : sixth});
+    const sf = suppressiveFireMod(x, xRangeCm);
+    if (sf) out.push({value: sf, label: msg('chip.suppressiveFire'), ignoredBy: sixth});
   }
   const surprise = x.surpriseAttack ? surpriseAttackOffered(x, xActive) : 0;
   if (surprise) {
@@ -449,10 +456,11 @@ export function opposingMods(x, y, xActive) {
 }
 
 // Only Total Reaction / Neurocinetics keep their full burst in ARO, and only
-// for a BS Attack: a Hacking Program is B 1 in ARO.
+// for a BS Attack: a Hacking Program is B 1 in ARO. SF Mode keeps its B 3
+// (rules/suppressiveFireMode.js).
 /** @param {ResolvedSide} x */
 export const keepsAroBurst = (x) => x.weapon?.kind !== 'program'
-  && (hasSkill(x.traits, SKILL.TOTAL_REACTION) || hasSkill(x.traits, SKILL.NEUROCINETICS));
+  && (hasSkill(x.traits, SKILL.TOTAL_REACTION) || hasSkill(x.traits, SKILL.NEUROCINETICS) || usesSuppressiveFire(x));
 
 // Neurocinetics (+1B): the extra Burst counts in the Reactive Turn only (the
 // Active Turn is B 1 regardless). Yan Huo, Sunduqbut.
@@ -460,25 +468,43 @@ export const keepsAroBurst = (x) => x.weapon?.kind !== 'program'
 export const neurocineticsAroBurst = (traits) =>
   extraNumbers(skillExtras(traits, SKILL.NEUROCINETICS), /^\+(\d+)B$/).reduce((n, b) => n + b, 0);
 
+// A shot's Burst before the ARO rule (one die, or Enhanced Reaction's two):
+// the weapon's B, its +B (attackBonuses) and, in ARO, Neurocinetics' +B (a
+// program keeps its own Burst). SF Mode is B 3 with no Burst MOD on top
+// (rules/suppressiveFireMode.js). attack.js burstLines shows each as a line;
+// supportware.js reads their total.
+/**
+ * @param {ResolvedSide & {weapon: import('../types.js').WeaponEntry}} x
+ * @param {import('../types.js').Side} side
+ */
+export function shotBurst(x, side) {
+  const weapon = x.weapon.row.burst ?? 1;
+  if (usesSuppressiveFire(x)) return {weapon, bonus: 0, neuro: 0};
+  const neuro = side === 'B' && x.weapon.kind !== 'program' ? neurocineticsAroBurst(x.traits) : 0;
+  return {weapon, bonus: attackBonuses(x).burst, neuro};
+}
+
 // Burst, SD and BS bonuses on a BS Attack, summed over the weapon's loadout
-// extras, the profile's BS Attack (+1SD / +1B) skill and the Fireteam.
+// extras, the profile's BS Attack (+1SD / +1B) skill and the Fireteam
+// (ftSd: the Fireteam's part of sd, which the ledger shows on its own).
 // Templates keep their burst bonuses but don't roll, so get no SD or BS.
 // A Hacking Program is no BS Attack: only its own upgrades (+1B, +1SD), no
 // BS Attack skill or Fireteam bonus (Alex, 2026-10-22).
 /** @param {ResolvedSide} x */
 export function attackBonuses(x) {
   const kind = x.weapon?.kind;
-  if (!x.weapon?.row) return {burst: 0, sd: 0, bs: 0, skillBurst: 0};
-  if (kind === 'program') return {burst: x.weapon.mods.burst, sd: x.weapon.mods.sd, bs: 0, skillBurst: 0};
+  if (!x.weapon?.row) return {burst: 0, sd: 0, ftSd: 0, bs: 0, skillBurst: 0};
+  if (kind === 'program') return {burst: x.weapon.mods.burst, sd: x.weapon.mods.sd, ftSd: 0, bs: 0, skillBurst: 0};
   const skillMods = parseWeaponMods(
     skillExtras(x.traits, SKILL.BS_ATTACK).filter((e) => /^\+\d+(B|SD)$/.test(e)),
   );
   const burst = x.weapon.mods.burst + skillMods.burst;
-  if (kind === 'template') return {burst, sd: 0, bs: 0, skillBurst: skillMods.burst};
+  if (kind === 'template') return {burst, sd: 0, ftSd: 0, bs: 0, skillBurst: skillMods.burst};
   const ft = fireteamBonuses(x.ftSize);
   return {
     burst,
     sd: x.weapon.mods.sd + skillMods.sd + ft.sd,
+    ftSd: ft.sd,
     bs: ft.bs,
     skillBurst: skillMods.burst,
   };

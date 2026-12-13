@@ -12,7 +12,8 @@ import {intIn, numberFromUrl, parseOr} from '../lib/parse.js';
 // stands for a Dodge, which wins the Face to Face Roll but causes no Saving
 // Rolls; NONE for an attack the target is immune to, rolled and opposed but
 // harmless; SMOKE for Smoke / Eclipse, whose win puts the template on the
-// table and causes no Saving Rolls either.
+// table and causes no Saving Rolls either; STATE for a hit that is a State
+// with no Saving Roll (Forward Observer).
 /** @typedef {import('../types.js').Params} Params */
 /** @typedef {import('../types.js').SideParams} SideParams */
 /** @typedef {import('../types.js').Ammo} Ammo */
@@ -20,7 +21,7 @@ import {intIn, numberFromUrl, parseOr} from '../lib/parse.js';
  * @typedef {`${keyof SideParams}A` | `${keyof SideParams}B` | 'fixedFaceToFace' | 'unopposed'} ParamKey */
 
 /** @type {Ammo[]} */
-export const AMMO_KEYS = ['N', 'DA', 'EXP', 'T2', 'PLASMA', 'DODGE', 'NONE', 'SMOKE'];
+export const AMMO_KEYS = ['N', 'DA', 'EXP', 'T2', 'PLASMA', 'DODGE', 'NONE', 'SMOKE', 'STATE'];
 
 /** [min, max] of each numeric param, per side.
  * @type {Record<'burst' | 'bonusBurst' | 'successValue' | 'damage' | 'arm' | 'bts', readonly [number, number]>} */
@@ -31,7 +32,10 @@ export const LIMITS = {
   // 0 = always fails, no crit (e.g. a weapon out of range in Matchup mode).
   successValue: [0, 30],
   damage: [0, 30],
-  arm: [0, 13],
+  // A PARA weapon's save carries no PS: a PH 17 target in cover saves on
+  // PH 17 -6 +3 = 14 in this input alone. Alex ruled 15 (2026-12-03), one
+  // spare; realData.test.mjs checks army.json stays within it.
+  arm: [0, 15],
   bts: [0, 12],
 };
 

@@ -1,5 +1,6 @@
 // One side of a matchup: the picker's selection (ids) resolved against the
 // Army data into the trooper that rolls.
+import {trooperForwardObserver} from '../army/forwardObserver.js';
 import {hasZeroPain, trooperPrograms} from '../army/hacking.js';
 import {SKILL} from '../army/ids.js';
 import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadouts.js';
@@ -7,7 +8,7 @@ import {unitById} from '../army/lookup.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
 import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
-import {throwsClose} from './smoke.js';
+import {smokeBand} from './smoke.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -39,7 +40,9 @@ export function bsAttackWeaponMods(traits) {
 }
 
 // The weapons a trooper can make a BS Attack with (army/weapons.js bsWeapons),
-// with its BS Attack skill applied. `traits` are effectiveTraits().
+// with its BS Attack skill applied, then its Forward Observer skill
+// (army/forwardObserver.js): no ammunition or PS for the skill to change.
+// `traits` are effectiveTraits().
 /**
  * @param {import('../types.js').OptionRow} option
  * @param {Record<string, import('../types.js').WeaponRow[]>} weapons
@@ -48,10 +51,14 @@ export function bsAttackWeaponMods(traits) {
  */
 export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
-  // A Smoke grenade is marked `throwsClose` (rules/smoke.js), for the pick to
-  // move its side's range.
+  // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
+  // pick to move its side's range there.
   const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
-  return list.map((w) => (throwsClose(w) ? {...w, throwsClose: /** @type {const} */ (true)} : w));
+  const shots = list.map((w) => {
+    const band = smokeBand(w);
+    return band === null ? w : {...w, smokeBand: band};
+  });
+  return [...shots, ...trooperForwardObserver(traits)];
 }
 
 // `list` with what a BS Attack or CC Attack skill adds to every weapon: AP
@@ -213,6 +220,8 @@ export function resolveSelection(army, sel, side = 'B') {
     hackedReset: sel.hackedReset ?? 0,
     immA: Boolean(sel.immA),
     noLof: Boolean(sel.noLof),
+    // In Suppressive Fire State (the chip; rules/suppressiveFire.js): read on the reactive side only.
+    suppressiveFire: Boolean(sel.suppressiveFire),
     bangbomb: Boolean(sel.bangbomb),
     // Its Firewall against a Comms Attack (the chip): -3, -6 or 0.
     firewall: firewallChip(sel.firewall, traits),

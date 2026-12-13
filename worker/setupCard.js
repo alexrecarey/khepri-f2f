@@ -29,7 +29,8 @@ export function cardFromSetup(search, army, engine) {
   const view = matchupView(army, {...NO_ZONES, ...matchup});
   if (!view.complete) return null;
   // A complete matchup has its params.
-  const s = summarize(calculate(/** @type {import('../src/types.js').Params} */ (view.params), engine), view.targets);
+  const params = /** @type {import('../src/types.js').Params} */ (view.params);
+  const s = summarize(calculate(params, engine), view.targets, params);
   // The headline the sender saw (the address carries it), else the default.
   // A null or unknown value isn't a choice.
   const asked = /** @type {import('../src/types.js').HeadlineChoice} */ (new URLSearchParams(search).get(HEADLINE_PARAM));

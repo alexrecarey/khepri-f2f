@@ -8,8 +8,8 @@ import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
 import {pseudoWeapons} from './trooper.js';
 import {pseudoName} from '../army/weapons.js';
-import {bangbombHelps} from './modifiers.js';
-import {attackerInZoc, fireteamLiftsNoLof, noLofChoices, noLofHelps, withNoLofPick} from './noLof.js';
+import {bangbombHelps, fireteamHelps} from './modifiers.js';
+import {attackerInZoc, fireteamChipHelps, fireteamLiftsNoLof, noLofChoices, noLofHelps, withNoLofPick} from './noLof.js';
 import {side, combi, pick, label, warhorse, flamer, duel, dodgeSkill} from './testMatchups.mjs';
 import {dodgeWinsByNone, templateDodger} from './evade.js';
 
@@ -140,6 +140,13 @@ test('No LoF in ARO: beyond the ZoC against a shot, No ARO is all it has', () =>
   assert.equal(fireteamLiftsNoLof({...team, ftSize: 1}, shot.weapon, false), true);
   assert.equal(fireteamLiftsNoLof({...team, ftMax: 4}, shot.weapon, false), false);          // can't reach 5
   assert.equal(fireteamLiftsNoLof({...team, noLof: false}, shot.weapon, false), false);      // chip off
+  // The chip: on the No ARO No LoF forces, it shows (for the reactive) though the pick gets no bonus.
+  const noAro = {...team, ftSize: 3, weapon: /** @type {import('../types.js').Choice} */ (team.pseudo.find((w) => w.kind === 'none'))};
+  assert.equal(fireteamHelps(noAro), false);
+  assert.equal(fireteamChipHelps(noAro, shot.weapon, true, false), true);
+  assert.equal(fireteamChipHelps(noAro, shot.weapon, false, false), false);                 // the active side
+  assert.equal(fireteamChipHelps({...noAro, ftMax: 4}, shot.weapon, true, false), false);   // can't reach 5
+  assert.equal(fireteamChipHelps(dodger, shot.weapon, false, false), true);                 // a Dodge gets +1
 });
 
 test('No LoF: -3 to a Dodge in ARO or against a template, plus the weapon\'s Silent (X) inside ZoC', () => {

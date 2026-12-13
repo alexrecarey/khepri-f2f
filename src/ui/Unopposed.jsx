@@ -1,17 +1,18 @@
 // Results when the roll is not face to face: a Direct Template against an
-// attack. The template doesn't roll, so nothing is opposed: each attack is its
-// own event and both can wound in the same order. One combined bar would
+// attack (the template doesn't roll), or two rolls that don't oppose each
+// other (rules/opposed.js: Smoke and what it doesn't oppose, two evasions).
+// Each attack is its own event and both can wound in the same order. One combined bar would
 // mislead, so each attack gets its own (card: two stacked bars; sheet: the
 // four ways the order can end, then each attack in detail).
 import Headline from './Headline.jsx';
 import {pct, shade, shadeInk, shows} from '../results/summary.js';
+import {unopposedTiles} from '../results/unopposed.js';
 import {Rich, useT} from './i18n.jsx';
 
 /** @typedef {import('../types.js').AttackOnItsOwn} AttackOnItsOwn */
 /** @typedef {'active' | 'reactive'} Role */
 /** @typedef {'dodge' | 'reset'} Evasion */
-/** An unopposed summary: each attack on its own and the four joint outcomes.
- * @typedef {import('../types.js').Summary & Pick<Required<import('../types.js').Summary>, 'attacks' | 'joint'>} UnopposedSummary */
+/** @typedef {import('../results/unopposed.js').UnopposedSummary} UnopposedSummary */
 
 /** @param {AttackOnItsOwn} a */
 const top = (a) => [3, 2, 1].find((w) => shows(a.wounds[w - 1])) ?? 0;
@@ -24,7 +25,7 @@ const top = (a) => [3, 2, 1].find((w) => shows(a.wounds[w - 1])) ?? 0;
 function AttackBar({a, side, thin = false, labels = false, evade = null}) {
   const t = useT();
   /** @type {{key: string, chance: number, bg?: string, ink?: string, cls?: string, text: string}[]} */
-  // A State (Smoke placed) is one "wound": its name, not a count.
+  // A State (Smoke placed, Isolated) takes the first segment: its name, not a count.
   const wounds = [3, 2, 1].map((w) => ({key: `w${w}`, chance: a.wounds[w - 1], bg: shade(side, w - 1, 3), ink: shadeInk(side, w - 1, 3),
     text: a.state ? /** @type {string} */ (a.state) : w === top(a) ? `${w}+` : `${w}`}));
   /** @type {typeof wounds} */
@@ -84,32 +85,12 @@ function AttackDetail({a, side, name, dice, evade}) {
 }
 
 // Sheet body: why it's two attacks, how the order can end, each attack in detail.
-/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null}} props */
-export function UnopposedSheetBody({s, ledger, diceLine}) {
+// evasion: which side's roll is a Dodge or Reset (headline.js h.evasion).
+/** @param {{s: UnopposedSummary, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: {active?: string, reactive?: string} | null, evasion?: Record<Role, Evasion | null>}} props */
+export function UnopposedSheetBody({s, ledger, diceLine, evasion}) {
   const t = useT();
   const names = ledger?.names ?? {A: t('side.active'), B: t('side.reactive')};
-  /** @param {'A' | 'B'} side @returns {Evasion | null} */
-  const evasion = (side) => {
-    const kind = ledger?.ledger[side]?.kind;
-    return kind === 'dodge' || kind === 'reset' ? kind : null;
-  };
-  const {joint} = s;
-  // A side whose hit is a State (Smoke placed) says that, not "wounded"; the
-  // trooper's name too when both sides' States read the same (two Dodges).
-  const sameState = s.attacks.active.state != null && s.attacks.active.state === s.attacks.reactive.state;
-  /** @param {Role} side @param {string} target */
-  const only = (side, target) => {
-    const state = /** @type {string | null} */ (s.attacks[side].state);
-    if (!state) return t('unopposed.only', {name: target});
-    return sameState ? t('unopposed.onlyStateBy', {state, name: side === 'active' ? names.A : names.B}) : t('unopposed.onlyState', {state});
-  };
-  const anyState = Boolean(s.attacks.active.state || s.attacks.reactive.state);
-  const tiles = [
-    {k: 'both', p: joint.both, text: anyState ? t('unopposed.bothHappen') : t('unopposed.both'), cls: 'c-both'},
-    {k: 'a', p: joint.onlyActive, text: only('active', names.B), cls: 'c-active'},
-    {k: 'r', p: joint.onlyReactive, text: only('reactive', names.A), cls: 'c-reactive'},
-    {k: 'n', p: joint.neither, text: anyState ? t('unopposed.neither') : t('unopposed.nobody'), cls: 'c-none'},
-  ].filter((x) => shows(x.p));
+  const tiles = unopposedTiles(s, names, t);
   return (
     <>
       <p className="explain"><Rich text={t('unopposed.explain')} tags={{b: (text) => <b>{text}</b>}} /></p>
@@ -122,8 +103,8 @@ export function UnopposedSheetBody({s, ledger, diceLine}) {
           </div>
         ))}
       </div>
-      <AttackDetail a={s.attacks.active} side="active" name={names.A} dice={diceLine?.active} evade={evasion('A')} />
-      <AttackDetail a={s.attacks.reactive} side="reactive" name={names.B} dice={diceLine?.reactive} evade={evasion('B')} />
+      <AttackDetail a={s.attacks.active} side="active" name={names.A} dice={diceLine?.active} evade={evasion?.active ?? null} />
+      <AttackDetail a={s.attacks.reactive} side="reactive" name={names.B} dice={diceLine?.reactive} evade={evasion?.reactive ?? null} />
     </>
   );
 }

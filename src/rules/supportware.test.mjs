@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {army} from '../army/testArmy.mjs';
 import {option, profile} from './testFixtures.mjs';
 import {assistedFireTraits, supportwareChips} from './supportware.js';
-import {resolveSelection} from './trooper.js';
+import {resolveSelection, withWeapon} from './trooper.js';
 import {albedo, byIsc, combi, duel, side} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').Trooper} Trooper */
@@ -120,4 +120,34 @@ test('a REM can take Supportware only when its army list has an EVO hacker', () 
   const fusilier = resolveSelection(army, sel(byIsc('Fusiliers'), 101, {supportware: 'enhancedReaction'}));
   assert.equal(fusilier?.canSupportware, false);
   assert.equal(fusilier?.supportware, null);
+});
+
+test('Enhanced Reaction over army.json: offered exactly when it changes a REM\'s Burst in ARO, which it makes 2', () => {
+  const shooter = side(profile(), combi, '1:');
+  let checked = 0;
+  for (const unit of army.units) {
+    for (const [factionId, f] of Object.entries(unit.byFaction)) {
+      for (const group of f.groups) {
+        for (const p of group.profiles) {
+          for (const o of group.options) {
+            const base = {unitId: unit.id, factionId: Number(factionId), groupId: group.id, profileId: p.id, optionId: o.id};
+            const plain = resolveSelection(army, base);
+            if (!plain?.canSupportware) continue;
+            const er = /** @type {import('../types.js').ResolvedSide} */ (resolveSelection(army, {...base, supportware: 'enhancedReaction'}));
+            for (const w of plain.weapons.filter((x) => x.kind === 'bs')) {
+              const without = /** @type {Trooper} */ (withWeapon(plain, w.key));
+              const burst = duel(shooter, without).inputs.burstB;
+              const offered = supportwareChips(without, 'B').includes('enhancedReaction');
+              const withEr = duel(shooter, /** @type {Trooper} */ (withWeapon(er, w.key))).inputs.burstB;
+              const where = `${unit.isc} ${o.name} ${w.key}`;
+              assert.equal(offered, withEr !== burst, where);
+              assert.equal(withEr, offered ? 2 : burst, where);
+              checked++;
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 100, `${checked} REM weapons`);
 });
