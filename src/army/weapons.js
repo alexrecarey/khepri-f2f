@@ -57,7 +57,15 @@ export const WEAPON_KINDS = ['bs', 'smoke', 'template', 'cc', 'program', 'dodge'
  * @param {Choice | null | undefined} w
  * @returns {w is import('../types.js').PseudoEntry}
  */
-export const isPseudo = (w) => w?.kind === 'dodge' || w?.kind === 'reset' || w?.kind === 'none';
+export const isPseudo = (w) => isEvasion(w) || w?.kind === 'none';
+// A Dodge or a Reset (Zero Pain too): a roll that evades and causes no
+// Saving Roll. Reads a choice, or a ledger side (both have a kind).
+/**
+ * @template {{kind?: string} | null | undefined} T
+ * @param {T} w
+ * @returns {w is T & {kind: 'dodge' | 'reset'}}
+ */
+export const isEvasion = (w) => w?.kind === 'dodge' || w?.kind === 'reset';
 
 // Name of a choice that is not a weapon: "Dodge", "Reset", "Zero Pain", "No
 // ARO" (a message descriptor, i18n/message.js).
@@ -76,7 +84,7 @@ export const rolledBsAttack = (w) => w?.kind === 'bs' || w?.kind === 'smoke';
  * @param {Choice | null | undefined} w
  * @returns {w is WeaponEntry | (import('../types.js').PseudoEntry & {kind: 'dodge' | 'reset'})}
  */
-export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || w?.kind === 'dodge' || w?.kind === 'reset';
+export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || isEvasion(w);
 
 // Blast Mode weapons. The only Impact Template in the Army data is (Circular);
 // the pipeline stops if another shape appears (scripts/army-validate.mjs).
@@ -91,6 +99,11 @@ export const isTemplateWeapon = (row) => isTemplate(row) || isImpactTemplate(row
 const SILENT = /^Silent \((-\d+)\)$/;
 /** @param {MaybeRow} row */
 export const silentMod = (row) => extraNumbers(row?.props ?? [], SILENT)[0] ?? 0;
+
+// Suppressive Fire (wiki, Traits): a BS Attack with it can be fired in SF
+// Mode (rules/suppressiveFireMode.js); its entry is marked `suppressive`.
+/** @param {MaybeRow} row */
+const hasSuppressiveFire = (row) => (row?.props ?? []).includes('Suppressive Fire');
 
 // Close combat weapons: the CC Trait, or a Chest Mine's CC Mode ("CC Attack
 // (+3)"). They need a Saving Roll to cause anything: ARM / BTS, or PH for
@@ -233,19 +246,34 @@ export const stuns = (row) => isNonLethal(row) && causesStunned(row);
 /** @param {MaybeRow} row */
 export const paralyses = (row) => hasAmmo(row, 'PARA');
 
-// Weapons whose failed save causes a State, and that State.
+// Leaves the target in Targeted State (Forward Observer, army/forwardObserver.js).
+/** @param {MaybeRow} row */
+const marksTargeted = (row) => isNonLethal(row) && (row?.props ?? []).includes('State: Targeted');
+
+// Weapons that cause a State in place of wounds, and that State.
 /** @type {Array<[(row: MaybeRow) => boolean, string]>} */
-const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'Immobilized-A']];
+const STATE_CAUSED = [[isolates, 'Isolated'], [stuns, 'Stunned'], [paralyses, 'Immobilized-A'], [marksTargeted, 'Targeted']];
 
 // The State a failed save causes in place of wounds, or null. A Hacking
 // Program names its own (army/hacking.js): Immobilized-B, Targeted, Possessed.
 // Smoke / Eclipse: winning places the template ('Smoke', 'Eclipse'), which
-// the results show the way they show a State (engine/calculate.js).
+// the results show the way they show a State; Forward Observer's hit is
+// Targeted with no save at all (noSavingRoll, rules/smoke.js winState).
 /**
  * @param {MaybeRow} row
  * @returns {string | null}
  */
 export const stateCaused = (row) => (row?.hack ? row.hack.state : STATE_CAUSED.find(([causes]) => causes(row))?.[1] ?? smokeAmmo(row));
+
+// The State's name as the results show it ("Targeted", "Smoke placed").
+/** @param {string} state stateCaused's English name */
+export const stateMsg = (state) => msg(`state.${state.toLowerCase()}`);
+
+// A success that asks for no Saving Roll: a State and no save, so the win
+// itself is the State. Smoke / Eclipse (it hits nobody) and Forward Observer
+// (the hit is Targeted).
+/** @param {MaybeRow} row */
+export const noSavingRoll = (row) => !row?.save && stateCaused(row) !== null;
 
 // "Bioweapon (DA+SHOCK)" or null.
 /**
@@ -359,11 +387,14 @@ export function weaponLabel(row, mods) {
   // weapon menu marks them "template" in place of the range MOD.
   const burst = (row.burst ?? 1) + mods.burst;
   const sd = mods.sd > 0 ? `+${mods.sd}SD` : '';
-  // PARA: no PS, the target rolls PH-6. Smoke: no PS at all, nothing to save.
-  const dmg = isSmoke(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
+  // PARA: no PS, the target rolls PH-6. Smoke, Forward Observer: no PS at all,
+  // nothing to save.
+  const dmg = noSavingRoll(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
   // As players write it: "AP+EXP", not the data's "AP+Exp" (ammoMsg).
   const ammo = ammoTypes(row, mods);
-  return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, ammo.length ? list(ammo.map(ammoMsg), '+') : 'N'], ' · ');
+  // No ammunition and no save (Forward Observer): the State it causes.
+  const effect = ammo.length ? list(ammo.map(ammoMsg), '+') : noSavingRoll(row) ? stateMsg(/** @type {string} */ (stateCaused(row))) : 'N';
+  return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, effect], ' · ');
 }
 
 // Weapon menu order: single-mode first, then "Hit Mode", then other modes.
@@ -404,7 +435,7 @@ function loadoutWeapons(option, weapons, keep, cc) {
       /** @type {WeaponEntry['kind']} */
       const kind = cc ? 'cc' : isTemplate(row) ? 'template' : isSmoke(row) ? 'smoke' : 'bs';
       out.push({key, kind, id: w.id, name: row.name, mode: row.mode, row, mods, label: weaponLabel(row, mods),
-        ...(inZoneOfControl(row) && {zoc: true})});
+        ...(inZoneOfControl(row) && {zoc: true}), ...(kind === 'bs' && hasSuppressiveFire(row) && {suppressive: true})});
     }
   }
   return out;

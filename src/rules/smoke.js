@@ -21,11 +21,10 @@
 // - A Multispectral Visor of any level draws LoF through Smoke, so its user
 //   makes no Face to Face Roll against it. Eclipse is Reflective: it does.
 // Not modelled: Speculative Attack (a Long Skill at -6 without LoF).
-import {ammoMsg, isReflective, isPseudo, needsLof, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
+import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, noSavingRoll, pseudoName, rolls, smokeAmmo, stateCaused} from '../army/weapons.js';
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
-import {mark, section} from './lines.js';
-import {RANGE_BANDS, bestBandTo} from './ranges.js';
+import {bestBandTo} from './ranges.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 /** @typedef {import('../types.js').Message} Message */
@@ -61,48 +60,40 @@ export function smokeNotOpposed(x, y) {
   return null;
 }
 
-// Smoke Grenades and Eclipse Grenades are thrown at a point near the user:
-// their 0 MOD stops at 8", so picking one moves the user's own range there
-// (state/reduce.js pickWeapon), the other trooper's stays. A Launcher keeps
-// its 0 MOD to 24": its pick leaves the range alone.
-/** @param {import('../types.js').WeaponEntry} w */
-export const throwsClose = (w) => w.kind === 'smoke' && bestBandTo(w.row) <= RANGE_BANDS[0].to;
-
-// What x's smoke does to the target: nothing to save. The calculator's SMOKE
-// ammunition (no Saving Rolls), no PS lines (so no save section in the
-// ledger), the ammunition section naming it.
+// A smoke weapon has no target trooper, so by default it uses its best range
+// band: picking one moves the user's own range there (state/reduce.js
+// pickWeapon), the other trooper's stays. Smoke and Eclipse Grenades go to
+// 0-8" (Alex, 2026-12-09), Smoke and Eclipse Grenade Launchers to 16-24", the
+// far edge of their 0 MOD, even when picked closer (Alex, 2026-12-12). The
+// calculator's default, not a game rule. Null for any other weapon: its pick
+// leaves the range alone.
 /**
- * @param {ResolvedSide & {weapon: import('../types.js').WeaponEntry}} x
- * @param {import('../types.js').Side} side
- * @returns {{inputs: Partial<import('../types.js').Params>, ps: undefined, ammo: import('../types.js').Section, notes: Message[]}}
+ * @param {import('../types.js').WeaponEntry} w
+ * @returns {number | null} the band's far edge in cm (rules/ranges.js RANGE_BANDS)
  */
-export function smokeHit(x, side) {
-  const ammo = smokeName(x.weapon);
-  // Computed keys: tsc sees an index signature, so the shape is stated.
-  const inputs = /** @type {Partial<import('../types.js').Params>} */ ({
-    [`damage${side}`]: 0,
-    [`ammo${side}`]: 'SMOKE',
-    [`cont${side}`]: false,
-    [`shock${side}`]: false,
-  });
-  return {inputs, ps: undefined, ammo: section([mark('', ammo, null)], ammo), notes: []};
-}
+export const smokeBand = (w) => (w.kind === 'smoke' ? bestBandTo(w.row) : null);
 
 // A Dodge or Reset rolled on its own (rules/opposed.js): its success, shown
 // in place of wounds the way a Smoke win is "Smoke placed" (rules/woundStates.js).
 /** @type {Record<'dodge' | 'reset', string>} */
 export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 
-// The State x's win shows in place of wounds, or null for wounds: the
-// weapon's (army/weapons.js stateCaused: Isolated, Smoke...), or Dodged /
-// Reset for an evasion rolled on its own (params.unopposed).
+// What x's win shows in place of wounds (rules/woundStates.js): the State's
+// English name, or null for wounds, and whether the win itself causes it.
+// - A Jammer's or a Flash Pulse's State (army/weapons.js stateCaused) comes
+//   with each failed Saving Roll, like a wound: onWin false.
+// - A Smoke or Eclipse throw rolls no Saving Roll: winning places the
+//   template. A Forward Observer's hit is Targeted, with no Saving Roll
+//   either (army/weapons.js noSavingRoll). So does a Dodge or Reset rolled
+//   on its own (params.unopposed): winning is the evasion. onWin true.
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {boolean} unopposed
- * @returns {string | null}
+ * @returns {{state: string | null, onWin: boolean}}
  */
 export function winState(x, unopposed) {
-  const kind = x?.weapon?.kind;
-  if (kind === 'dodge' || kind === 'reset') return unopposed ? EVADED[kind] : null;
-  return stateCaused(x?.weapon?.row);
+  const w = x?.weapon;
+  if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
+  const row = w?.row;
+  return {state: stateCaused(row), onWin: noSavingRoll(row)};
 }

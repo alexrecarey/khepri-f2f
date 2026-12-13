@@ -79,6 +79,14 @@ test('validation catches what a new release could change under the rules', () =>
   });
   assert.ok(extra.some((p) => p.startsWith('weapon extra "+1 Burst" on Combi Rifle')), extra.join('\n'));
 
+  // Forward Observer reads no bracketed value (army/forwardObserver.js): any one stops the pipeline.
+  const fo = problemsAfter((a) => {
+    for (const u of a.units) for (const {groups} of Object.values(u.byFaction)) for (const g of groups) {
+      for (const o of g.options) for (const s of o.skills ?? []) if (s.id === SKILL.FORWARD_OBSERVER) s.extra = ['+1SD'];
+    }
+  });
+  assert.ok(fo.some((p) => p.startsWith('Forward Observer (+1SD)')), fo.join('\n'));
+
   // A new bracketed value on a skill the rules read.
   const immunity = problemsAfter((a) => firstProfile(a).skills.push({id: 162, name: 'Immunity', extra: ['Plasma']}));
   assert.ok(immunity.some((p) => p.startsWith('Immunity (Plasma)')), immunity.join('\n'));

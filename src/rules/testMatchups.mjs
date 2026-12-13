@@ -4,7 +4,6 @@
 // test file: `node --test` skips it, as does the layering test (a test
 // fixture reads the translator like a test does). The fixtures every rules
 // test file shares (profile, option, derive) are testFixtures.mjs.
-import assert from 'node:assert/strict';
 import {effectiveTraits} from '../army/traits.js';
 import {bsWeapons} from '../army/weapons.js';
 import {defaultWeapon} from './defaultWeapon.js';

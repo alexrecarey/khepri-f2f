@@ -33,9 +33,8 @@ export function SheetActions({save, onShare}) {
  *   classic?: boolean, ledger?: import('../types.js').MatchupView['ledger'], diceLine?: import('../types.js').ResultsProps['diceLine'], pending?: boolean, ui: import('./WoundStates.jsx').StatesUi}} props
  */
 export default function ResultsBody({s, h, choice, b, classic, ledger, diceLine, pending, ui}) {
-  const t = useT();
   const [view, setView] = useBreakdownView();
-  if (s.unopposed) return <UnopposedSheetBody s={/** @type {import('./Unopposed.jsx').UnopposedSummary} */ (s)} ledger={ledger} diceLine={diceLine} />;
+  if (s.unopposed) return <UnopposedSheetBody s={/** @type {import('./Unopposed.jsx').UnopposedSummary} */ (s)} ledger={ledger} diceLine={diceLine} evasion={h?.evasion} />;
   if (classic) return <ClassicBody s={s} />;
   const showF2F = view === 'f2f' && Boolean(b);
   return (

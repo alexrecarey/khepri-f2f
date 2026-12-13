@@ -1,10 +1,11 @@
 // The classic calculator: type the final numbers yourself. Same inputs and
 // the same hiding rules (state/classicView.js classicSide), in the new design.
 // The numbers are the state document's classic slice.
-import {useCallback} from 'react';
+import {useCallback, useMemo} from 'react';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
-import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide} from '../state/classicView.js';
+import {CLASSIC_AMMO, SAVE_LIMIT, armSave, btsSave, classicSide, classicTargets, fixedDieHelps} from '../state/classicView.js';
+import {RollRow, RollToggle} from './ClassicToggles.jsx';
 import {ROLE, other} from '../state/schema.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {D20} from './icons.jsx';
@@ -143,11 +144,8 @@ function ClassicSide({side, params, setParam}) {
       <div className="row-wrap">
         {toggle('critImmune', t('classic.critImmune'))}
         {toggle('template', t('classic.directTemplate'))}
-        {side === 'B' && (
-          <button type="button" className={`chip solid${params.fixedFaceToFace ? ` on ${color}` : ''}`} aria-pressed={params.fixedFaceToFace}
-            onClick={() => setParam('fixedFaceToFace')(!params.fixedFaceToFace)}>
-            {params.fixedFaceToFace ? `${t('classic.fixedDie')} ✓` : t('classic.fixedDie')}
-          </button>
+        {side === 'B' && fixedDieHelps(params) && (
+          <RollToggle k="fixedFaceToFace" name={t('classic.fixedDie')} params={params} setParam={setParam} pressed={`on ${color}`} />
         )}
       </div>
     </section>
@@ -162,12 +160,15 @@ export default function ClassicScreen({params, engine}) {
   const t = useT();
   const summaryOf = useCallback(/** @param {import('../types.js').Summary} s */ (s) => classicRollSummary(params, s, t), [params, t]);
   const status = engineStatus(t, engine.status);
-  const {s, save} = useRollResults({result: engine.result, params, summaryOf, pending: engine.pending});
+  // A Dodge rolled on its own shows "Dodged", as in the Matchup.
+  const targets = useMemo(() => classicTargets(params, t), [params, t]);
+  const {s, save} = useRollResults({result: engine.result, targets, params, summaryOf, pending: engine.pending});
   const layout = useLayout();
   if (layout === 'phone') {
     return (
       <>
         <main className="screen">
+          <RollRow params={params} setParam={setParam} />
           <ClassicSide side="A" params={params} setParam={setParam} />
           <ClassicSide side="B" params={params} setParam={setParam} />
         </main>
@@ -179,6 +180,7 @@ export default function ClassicScreen({params, engine}) {
   // reactive and a results rail.
   return (
     <main className={`workbench classic ${layout}`}>
+      <RollRow params={params} setParam={setParam} />
       <ClassicSide side="A" params={params} setParam={setParam} />
       <ClassicSide side="B" params={params} setParam={setParam} />
       <ResultsPanel s={s} status={status} pending={engine.pending} classic save={save} params={params} />

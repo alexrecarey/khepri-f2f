@@ -17,9 +17,10 @@ kbd { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line-strong)
 /* flex-shrink 0: a scroll box may shrink to nothing in the picker's column,
    and a long list of matches below squeezed the chips out of sight. */
 .dp-chips { display: flex; gap: 6px; padding: 0 18px 12px; border-bottom: 1px solid var(--surface-3); overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
-.dp-chips .chip { border-style: solid; border-color: var(--line-control); color: var(--text-2); white-space: nowrap; flex-shrink: 0; }
+.dp-chips .chip { white-space: nowrap; flex-shrink: 0; }
+/* Not the pressed one: .chip.on-plain (matchup.css) colours that. */
+.dp-chips .chip:not(.on-plain) { border-style: solid; border-color: var(--line-control); color: var(--text-2); }
 .dp-chips .chip small { font-family: var(--font-mono); font-size: var(--fs-small); opacity: .7; }
-.chip.on-plain { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
 .dp-body { flex: 1 1 0; display: grid; grid-template-columns: 400px minmax(0, 1fr); min-height: 0; }
 .dp-list { border-right: 1px solid var(--surface-3); padding: 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .dp-head { font-size: var(--fs-label); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 10px 12px 6px; }

@@ -1,7 +1,6 @@
 // The desk picker's right pane: the highlighted unit with its stats and every
 // loadout as a chart line, or, before typing, factions and unit types to browse.
 import {useEffect} from 'react';
-import {shortIsc} from '../../army/names.js';
 import {dispatch} from '../../state/store.js';
 import {CardCrest} from '../Crest.jsx';
 import FactionLogo from '../factionLogo.jsx';
@@ -59,9 +58,10 @@ function ProfileSections({m, lit}) {
 /** @param {{m: DeskPickerModel}} props */
 function UnitPane({m}) {
   const t = useT();
-  // Drawn for a highlighted unit (DeskDetail checks both).
+  // Drawn for a highlighted unit (DeskDetail checks both), so the pane has a
+  // target, and its name (deskList.js paneTarget).
   const {army, detail, name, parent, profile, factionName, factionId, loadouts, pgroups, pane, lat, best, bestAt, color, tint, pick, withProfile, hitFor, otherSet, otherName} =
-    /** @type {DeskPickerModel & {detail: NonNullable<DeskPickerModel['detail']>, profile: NonNullable<DeskPickerModel['profile']>}} */ (m);
+    /** @type {DeskPickerModel & {detail: NonNullable<DeskPickerModel['detail']>, profile: NonNullable<DeskPickerModel['profile']>, name: string}} */ (m);
   // The loadout Enter picks is the lit one: the keyboard's in the loadouts
   // pane, else the one the search matched ("fus ml") on a unit row.
   const lit = pane === 'loadouts' ? lat : best ? bestAt : -1;
@@ -74,7 +74,7 @@ function UnitPane({m}) {
       <CardCrest slug={profile.crest} />
       <div className="dp-unit">
         <div>
-          <span className="dp-name">{name ?? shortIsc(detail.unit.isc)}</span>
+          <span className="dp-name">{name}</span>
           {/* A Team-Ops trooper listed on its own names its unit after its type. */}
           <div className="note">{factionName(factionId)} · {pgroups
             ? `${t('picker.profiles', {count: pgroups.length})} · ${t('picker.loadoutCount', {count: loadouts.length})}`

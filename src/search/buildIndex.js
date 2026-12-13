@@ -7,7 +7,7 @@ import {rootFaction} from '../army/factions.js';
 import {shortIsc, titleCase} from '../army/names.js';
 import {isLieutenant, isTeamOpsUnit} from '../army/traits.js';
 import {KIND_ALIASES, SEARCHABLE_SKILLS, UNIT_ALIASES, WEAPON_ALIASES} from './aliases.js';
-import {indexWords, initials, words} from './text.js';
+import {indexWords, initials} from './text.js';
 
 // Where a word came from. Lower is a stronger match: a hit on the unit's
 // short name beats one on its weapon.

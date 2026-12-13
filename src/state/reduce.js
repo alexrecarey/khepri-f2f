@@ -7,7 +7,7 @@ import {RANGE_BANDS} from '../rules/ranges.js';
 import {SIDES} from '../lib/side.js';
 import {MODES} from './modes.js';
 import {fullParams} from '../engine/params.js';
-import {classicSave} from './classicView.js';
+import {classicSave, toClassic} from './classicView.js';
 import {normalizeSetup, setupKey} from './rolls.js';
 import {EMPTY_SIDE, EMPTY_UI, MAX_RECENT_FACTIONS, MAX_RECENTS, initialState, other} from './schema.js';
 
@@ -86,8 +86,8 @@ function swapScopes(scopes) {
  */
 const setSide = (state, side, sel) => ({...state, matchup: {...state.matchup, [side]: sel}});
 
-// The range a Smoke grenade split (matchup.splitBy), joined again once its
-// side leaves the grenade: one distance, the other trooper's. A split the
+// The range a smoke weapon split (matchup.splitBy), joined again once its
+// side leaves the smoke weapon: one distance, the other trooper's. A split the
 // player made, or one split for the other side, stays.
 /** @typedef {import('../types.js').Matchup} Matchup */
 /**
@@ -161,19 +161,22 @@ export function reduce(state, action) {
     // does so from there (Alex, 2026-10-19). The CC side has no range, so a
     // split range closes on both. Any other pick drops Berserk (a CC Attack).
     // A Zone of Control weapon (Jammer) reaches 8", so it closes the range too.
-    // A Smoke grenade (throwsClose, rules/smoke.js) is thrown within 8" of its
-    // user, wherever the other trooper stands: the range splits, the
-    // thrower's side goes to 0-8", the other side keeps the distance it had.
-    // Leaving the grenade joins the range again at the other trooper's
-    // distance, unless the player had split it before (unsplit).
+    // Any pick but a weapon with the Suppressive Fire Trait cancels the
+    // State: it drops the chip, unless the pick keeps the State it is in
+    // (`keepsSuppressiveFire`, state/actions.js pickWeapon).
+    // A smoke weapon (`band`: its smokeBand, rules/smoke.js) has no target
+    // trooper, so by default it uses its best range band: the range splits,
+    // the thrower's side goes to that band, the other side keeps the distance
+    // it had. Leaving the smoke weapon joins the range again at the other
+    // trooper's distance, unless the player had split it before (unsplit).
     // `kind`: the picked entry's kind (army/weapons.js WEAPON_KINDS).
     case 'pickWeapon': {
       const cc = action.kind === 'cc';
       const close = RANGE_BANDS[0].to;
-      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false})};
-      if (action.throwsClose) {
+      const sel = {...matchup[action.side], weaponKey: action.key, ...(!cc && {berserk: false}), ...(!action.keepsSuppressiveFire && {suppressiveFire: false})};
+      if (action.band != null) {
         const otherRange = action.side === 'A' ? matchup.rangeCmB ?? matchup.rangeCm : matchup.rangeCm;
-        const ranges = action.side === 'A' ? {rangeCm: close, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: close};
+        const ranges = action.side === 'A' ? {rangeCm: action.band, rangeCmB: otherRange} : {rangeCm: otherRange, rangeCmB: action.band};
         const splitBy = matchup.rangeCmB == null ? action.side : matchup.splitBy;
         return {...state, matchup: {...matchup, [action.side]: sel, ...ranges, splitBy}};
       }
@@ -191,7 +194,7 @@ export function reduce(state, action) {
       };
     }
     // Splitting starts the reactive at the shared distance; joining keeps the active's.
-    // The player's own split (or join): no longer the grenade's.
+    // The player's own split (or join): no longer the smoke weapon's.
     case 'setRangeSplit':
       return {...state, matchup: {...matchup, rangeCmB: action.on ? matchup.rangeCm : null, splitBy: null}};
     case 'setZone':
@@ -207,9 +210,12 @@ export function reduce(state, action) {
         ...state,
         matchup: {
           ...matchup,
-          A: {...matchup.B, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
-          B: {...matchup.A, surpriseAttack: false, berserk: false},
-          // A split range follows the troopers too, and so does whose grenade split it.
+          // Declaring an Order cancels Suppressive Fire: the new active trooper leaves it.
+          A: {...matchup.B, suppressiveFire: false, weaponKey: matchup.B.weaponKey === 'none' ? null : matchup.B.weaponKey},
+          // Suppressive Fire too: the active side can't be in the State, so a
+          // flag it carries (a hand-edited sfA=1) is stale.
+          B: {...matchup.A, surpriseAttack: false, berserk: false, suppressiveFire: false},
+          // A split range follows the troopers too, and so does whose smoke weapon split it.
           ...(matchup.rangeCmB != null && {rangeCm: matchup.rangeCmB, rangeCmB: matchup.rangeCm}),
           splitBy: matchup.splitBy ? other(matchup.splitBy) : null,
         },
@@ -228,8 +234,9 @@ export function reduce(state, action) {
       return {...state, classic: {...state.classic, [action.key]: action.value}};
     // A matchup's Face to Face Roll copied into the classic calculator, every
     // number worked out, so the player can tweak it by hand. The matchup stays.
+    // Smoke shows as a Dodge there (classicView.js toClassic).
     case 'openInClassic':
-      return {...state, mode: MODES.basic, classic: fullParams(action.params), ui: {...EMPTY_UI}};
+      return {...state, mode: MODES.basic, classic: toClassic(fullParams(action.params)), ui: {...EMPTY_UI}};
     case 'setClassicSave':
       return {...state, classic: classicSave(state.classic, action.side, action.which, action.total)};
 
@@ -260,7 +267,7 @@ export function reduce(state, action) {
       if (!roll) return state;
       const setup = normalizeSetup(roll.mode, roll.setup);
       // normalizeSetup returns the mode's own slice.
-      const slice = roll.mode === MODES.matchup ? {matchup: /** @type {import('../types.js').Matchup} */ (setup), scopes: {}} : {classic: /** @type {import('../types.js').Params} */ (setup)};
+      const slice = roll.mode === MODES.matchup ? {matchup: /** @type {import('../types.js').Matchup} */ (setup), scopes: {}} : {classic: toClassic(/** @type {import('../types.js').Params} */ (setup))};
       return {...state, mode: roll.mode, ...slice, ui: {...EMPTY_UI}};
     }
     case 'setSavedTab':
@@ -316,7 +323,7 @@ export function reduce(state, action) {
       const picker = action.next && ui.picker
         ? {...ui.picker, side: other(action.side), scope: action.nextScope ?? null, query: '', stack: [], cursor: null, ...LIST_TOP, profileId: null}
         : null;
-      // A new trooper leaves the grenade too (unsplit).
+      // A new trooper leaves the smoke weapon too (unsplit).
       return {
         ...setSide({...state, matchup: unsplit(matchup, action.side)}, action.side, {...EMPTY_SIDE, ...action.sel, inCover: action.sel?.inCover ?? inCover, ftSize: fireteamSize(ftSize, action.ftMax ?? FIRETEAM_MAX)}),
         scopes: action.scope === undefined ? state.scopes : {...state.scopes, [action.side]: action.scope},

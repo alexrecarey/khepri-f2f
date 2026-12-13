@@ -95,9 +95,6 @@ export function statLine(army, unitId, armyFactionId, groupId = null) {
   return [['CC', p.cc], ['BS', p.bs], ['PH', p.ph], ['WIP', p.wip], ['ARM', p.arm], ['BTS', p.bts], [p.str ? 'STR' : 'W', p.w]];
 }
 
-// What tells a loadout apart from its siblings with the same weapons: the
-// skills it adds ("Forward Observer", "Hacker"), at most two. Lieutenant is
-// left out: it doesn't change a roll and only cluttered the list.
 // What a loadout row adds after its unit's name: the loadout's own name when
 // it says something the unit's doesn't ("BIPANDRA"), else its skills. A
 // Team-Ops trooper's loadouts are all named after it ("TREITAK-1"): its
@@ -106,8 +103,11 @@ export function statLine(army, unitId, armyFactionId, groupId = null) {
  * @param {Army | null | undefined} army
  * @param {ProfileHit} hit
  */
-export const loadoutLabel = (army, hit) => (hit.parent ? null : extraLoadoutName(hit.loadout, hit.unit)) ?? loadoutTag(army, hit);
+export const loadoutLabel = (army, hit) => (hit.teamOps ? null : extraLoadoutName(hit.loadout, hit.unit)) ?? loadoutTag(army, hit);
 
+// What tells a loadout apart from its siblings with the same weapons: the
+// skills it adds ("Forward Observer", "Hacker"), at most two. Lieutenant is
+// left out: it doesn't change a roll and only cluttered the list.
 /**
  * @param {Army | null | undefined} army
  * @param {ProfileHit} hit

@@ -14,7 +14,8 @@
 import {SKILL} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
 import {isCommsAttack, isTemplateWeapon, silentMod} from '../army/weapons.js';
-import {FIRETEAM_MAX, evades, hasSixthSense} from './modifiers.js';
+import {FIRETEAM_MAX, evades, fireteamHelps, hasSixthSense} from './modifiers.js';
+import {usesSuppressiveFire} from './suppressiveFireMode.js';
 import {ZOC_CM, rangeOf} from './ranges.js';
 import {withWeapon} from './trooper.js';
 import {other} from '../lib/side.js';
@@ -120,6 +121,49 @@ export function noLofDodgeMods(x, incoming, reactive, inZoc) {
  */
 export const fireteamLiftsNoLof = (x, incoming, inZoc) => Boolean(x) && (x?.ftMax ?? 1) >= FIRETEAM_MAX
   && noLofChoices(x && {...x, ftSize: 1}, incoming, true, inZoc) !== null;
+
+// The Fireteam chip shows while x's pick gets a bonus from the team
+// (fireteamHelps), or, for the reactive, while a team of 5 would lift No LoF:
+// the pick No LoF forces (No ARO) gets nothing, so only fireteamHelps says
+// the team is in play (state/rolls.js names it only then). Never in
+// Suppressive Fire State: it is out of its Fireteam, and the ledger says so
+// (rules/suppressiveFire.js).
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} reactive
+ * @param {boolean} inZoc
+ */
+export const fireteamChipHelps = (x, incoming, reactive, inZoc) => !usesSuppressiveFire(x)
+  && (fireteamHelps(x) || (reactive && fireteamLiftsNoLof(x, incoming, inZoc)));
+
+// Is the team of 5 (its Sixth Sense) what lets x, the reactive, make its pick
+// under No LoF? True when No LoF alone would not allow the pick (a CC
+// Attack, a Direct Template, a Hacking Program from beyond reach...).
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} inZoc
+ */
+const teamAllowsPick = (x, incoming, inZoc) => {
+  if (!x || (x.ftSize ?? 1) < FIRETEAM_MAX) return false;
+  const alone = noLofChoices({...x, ftSize: 1}, incoming, true, inZoc);
+  return alone !== null && !(/** @type {string[]} */ (alone)).includes(/** @type {string} */ (x.weapon?.kind));
+};
+
+// Do the saved roll and the share card name x's Fireteam? Only when the team
+// does something for a pick that is rolled: a Fireteam bonus (fireteamHelps),
+// or, for the reactive, the team of 5 is what allows the pick under No LoF.
+// A No ARO never names it, though the chip may show (fireteamChipHelps): it
+// gets no bonus, and No LoF always leaves it, so the team never allows it.
+/**
+ * @param {ResolvedSide | null | undefined} x
+ * @param {Choice | null | undefined} incoming
+ * @param {boolean} reactive
+ * @param {boolean} inZoc
+ */
+export const fireteamNamed = (x, incoming, reactive, inZoc) => (x?.ftSize ?? 1) > 1
+  && (fireteamHelps(x) || (reactive && teamAllowsPick(x, incoming, inZoc)));
 
 // Does No LoF leave x (the reactive) nothing but No ARO?
 /**

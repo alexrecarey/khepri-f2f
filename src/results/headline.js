@@ -4,7 +4,7 @@
 // under the bar carries what the headline gave up, so wounds per order never
 // leaves the card.
 import {tEn} from '../i18n/index.js';
-import {dodgeWinsByNone} from '../rules/evade.js';
+import {dodgeWinsByNone, dodgesByAmmo, evasionOf} from '../rules/evade.js';
 import {onlyState, pct} from './summary.js';
 
 // The choices. Their names and hints are src/i18n's headline.<choice> /
@@ -29,6 +29,20 @@ export const nextHeadline = (choice, step) =>
 
 /** @param {number | null | undefined} n */
 const wpoText = (n) => (n == null ? '—' : n.toFixed(2));
+
+// The chance side's win shows. A Dodge against a Direct Template rolls
+// alone and succeeds exactly when nobody wins (rules/evade.js
+// dodgeWinsByNone), so its chance is win.none; any other side's is its win.
+// The headline's figure and the saved roll's line (state/rolls.js) read it here.
+/**
+ * @param {import('../types.js').Summary} s
+ * @param {Role} side
+ * @param {Partial<import('../types.js').Params> | null | undefined} params
+ */
+export const winShown = (s, side, params) => {
+  const l = side === 'active' ? 'A' : 'B';
+  return dodgesByAmmo(params, l) && dodgeWinsByNone(params, l) ? s.win.none : s.win[side];
+};
 
 // What the card shows for summary s (summary.js summarize). A roll that is
 // not face to face (Direct Template vs a shot) has nobody to win, so "wins
@@ -72,7 +86,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
   // A Dodging or Resetting side's label ('dodges' / 'resets'), or null. A
   // Dodge against Smoke rolls on its own (not face to face): a State, Dodged.
   const evade = per((side) => (state[side] ? null : sides?.[letter(side)]?.kind === 'reset' ? t('headline.resets')
-    : params?.[`ammo${letter(side)}`] === 'DODGE' ? t('headline.dodges') : null));
+    : dodgesByAmmo(params, letter(side)) ? t('headline.dodges') : null));
   // Each side's big number and what it is. A Dodge causes no wounds, so it
   // shows its chance to dodge (rules/evade.js dodgeWinsByNone: against a
   // Direct Template that is the chance nobody wins).
@@ -81,7 +95,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
    * @returns {{kind: HeadlineChoice, value: number}}
    */
   const shown = (side) => {
-    if (evade[side]) return {kind: 'win', value: dodgeWinsByNone(params, letter(side)) ? s.win.none : s.win[side]};
+    if (evade[side]) return {kind: 'win', value: winShown(s, side, params)};
     if (kind === 'win') return {kind, value: s.win[side]};
     return {kind, value: state[side] || kind === 'wound' ? wounded[side] : wpo[side]};
   };
@@ -109,5 +123,7 @@ export function headline(s, choice, params = null, sides = null, t = tEn) {
       : state[side] ?? (kind === 'wpo' ? t('headline.wpoLabel') : t('headline.woundLabel')))),
     // The line under the bar: [left, right].
     small: [small.active, small.reactive],
+    // What each side's roll is, for the not-opposed sheet's titles.
+    evasion: per((side) => evasionOf(params, letter(side), sides)),
   };
 }

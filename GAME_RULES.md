@@ -4,6 +4,11 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
 (fireteam charts: `src/army/fireteams.js`). Checked against
 [infinitythewiki.com](https://infinitythewiki.com/), which tracks N5.3.
 
+Each ruling says who made it and when: `(Alex, <date>)`. Anyone may add or
+change one, flagged `(proposed by <name>, <date>, awaiting Alex)` on its line
+and in the code comment, with the rulings box ticked in the PR; Alex replaces
+the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
+
 ## Rolls
 - d20 against a Success Value (SV). Roll ≤ SV succeeds; roll = SV is a critical. SV above 20 crits from 1 up.
 - MODs total at most ±12. Fireteam +1 BS is a MOD and counts; Dodge PH=14 replaces the Attribute and doesn't.
@@ -18,7 +23,7 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
 - X Visor: a −3 Range MOD becomes 0, a −6 becomes −3.
 
 ## Weapons the app picks for you
-- Default weapon. Never a Jammer or Smoke while there is another weapon. Active: highest Burst, then Impact Template (Circular), then ammo. Reactive: a +SD weapon, then the farthest best range band, then Impact Template, then ammo. Changing the range never swaps the weapon.
+- Default weapon. Never a Jammer, Smoke or Forward Observer while there is another weapon (Forward Observer: Alex, 2026-12-13). Active: highest Burst, then Impact Template (Circular), then ammo. Reactive: a +SD weapon, then the farthest best range band, then Impact Template, then ammo. Changing the range never swaps the weapon.
 - Ammo precedence: Plasma > EXP > DA > Viral > T2 > AP > Shock > N > E/M > Stun. Combined ammo ranks as its best part.
 - Fire modes: Burst matters more than ammo; an Impact Template ("Blast") mode comes before Hit; DA over AP, AP over Shock; Boarding Pistol starts on its Direct Template.
 
@@ -40,7 +45,7 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - White Noise does the same to troopers WITH MSV (any level) or Marksmanship, always at −6; everyone else ignores it.
   - Sixth Sense (or a Fireteam of 5) cancels the Poor Visibility MOD of a trooper being attacked, not the Zero Visibility −6.
   - White Noise and Albedo stack. With Smoke and White Noise both up, every trooper is blocked by one of them, so nobody shoots.
-  - A trooper with no LoF rolls nothing ("No LoF" in How the dice were built). A Direct Template needs LoF too: blocked unless attacked through the zone; once it can fire it rolls nothing, so no visibility MOD touches it (Alex, 2026-10-14). Dodging is unaffected.
+  - A trooper with no LoF rolls nothing ("No LoF" in How the dice were built). A Direct Template needs LoF too: blocked unless attacked through the zone; once it can fire it rolls nothing, so no visibility MOD touches it (Alex, 2026-10-14). Dodging is unaffected: the zone neither adds nor removes a Dodge MOD, and No LoF's −3 still applies against the blocked attack (Alex, 2026-12-03).
 - Dodge: PH (or PH=14), plus its bracketed MODs (+3 to itself, −3 to the opponent, +1SD, ARM +3 while Dodging).
   - A weapon's ARM = 0 wins over the Dodge's ARM +3.
 - Bangbomb (+X): +X to Dodge Rolls, except against Template Weapons (Direct or Impact). It only counts against attackers in the user's LoF or ZoC (not a shot in the back). A toggle on the Dodge, for troopers with it (Alex, 2026-11-03): struck against a template. With No LoF a reactive only Dodges inside its ZoC (or under a template), where Bangbomb holds; a shot in the back in the Active Turn the calculator can't see, so the player leaves it off.
@@ -49,9 +54,21 @@ Short notes; keep them current as rules come up. Code lives in `src/rules/`
   - Inside the ZoC, or under a template, it can't shoot back without LoF: only Dodge or No ARO; another pick reads as the Dodge. Derived, like a default weapon: the chip off gives the pick back.
   - Its Dodge takes −3 in ARO, or against a Template Weapon (Direct or Impact) in either turn. Only one −3, however many apply. Not in the Active Turn against a shot.
   - Silent (X) (Silenced Pistol, Tactical Bow: −6): the attacker's weapon adds X while it is inside the Dodger's ZoC (the 0–8" band), on top of the −3: −9 in ARO.
+  - Behind a zone (Alex, 2026-12-03): the declared attack counts. When Smoke or White Noise blocks the attacker's LoF, the chip, its limits and the Dodge's −3 (and Silent) still apply; the blocked attacker still rolls nothing and adds no opposing MODs to the Dodge.
   - Shown on the reactive card while the active side shoots or uses a template (not a Comms or CC Attack); on the active card only on a Dodge it changes (a template, or a Silent weapon inside the ZoC). Not for a trooper with the Sixth Sense skill: its LoF is 360°.
   - A Fireteam of 5 gives Sixth Sense too, but both chips stay (Alex, 2026-11-23): with the team at 5 the No LoF chip limits nothing (any ARO, from any distance) and its −3 and Silent are struck by Sixth Sense's Dodge. While No LoF leaves only No ARO, the Fireteam chip still shows for a trooper that can join a team of 5.
+    - The saved roll and the share card name the team only when it does something for a pick that is rolled (Alex, 2026-12-03): it gives the pick a Fireteam bonus, or a team of 5 is what lets the pick be made under No LoF (a CC Attack, a Direct Template, a Hacking Program...). A No ARO, forced by No LoF or chosen, never names it, though the chip shows.
   - MODs: they count toward the ±12 cap. A Deployable's −3 (Mines) isn't modelled.
+- Suppressive Fire (a side chip; Alex, 2026-12-10; wiki, Suppressive Fire State). Code: `src/rules/suppressiveFire.js`, SF Mode in `src/rules/suppressiveFireMode.js`.
+  - On the reactive card only (declaring an Order cancels the State), while its pick is a BS Attack with a weapon that has the Suppressive Fire Trait (a MULTI weapon's Anti-materiel Mode has none).
+  - Any other ARO cancels the State (Alex, 2026-12-10): Dodge, No ARO and the other weapons stay open and roll as normal. Picking one drops the chip, as a gun drops Berserk; it shows again, off, on a Suppressive Fire weapon. A weapon pick keeps the chip only while the State is in effect, so one left on where it can't apply (a shared link's Dodge) is dropped by the next pick; so is one under No LoF lifted by a team of 5, where the pick (even the HMG already picked) is a declared reaction (Alex, 2026-12-12). Swapping sides drops it on both troopers. Under No LoF the State is kept, not dropped: it applies again when No LoF goes off (Alex, 2026-12-12), or when the attacker's pick means No LoF no longer limits (a CC Attack: SF against CC, Alex, 2026-12-10).
+  - The weapon fires in SF Mode: B 3, kept in full in ARO, and Range 0 to 16", −3 to 24", out of range beyond. PS, Ammunition and Traits are the weapon's. No Burst bonus on top in SF Mode (the loadout's +1B, BS Attack (+1B); Alex, 2026-12-10). Neurocinetics' +1B in ARO isn't added either (Alex, 2026-12-11; Chaksa Auxiliars). Outside SF Mode, Total Reaction and Neurocinetics keep their Burst MODs.
+  - The active trooper takes −3 on its Face to Face Roll (a shot, a CC Attack, a Hacking Program, a Smoke throw or a Dodge) while within 24". With a split range, the reactive's own distance decides both the SF Mode band and the −3 (Alex, 2026-12-10): the −3 is a MOD on the attacker's roll, the bands are the suppressing trooper's. A MOD: it counts toward the ±12 cap, and a Sixth Sense Dodge ignores it.
+  - Against a CC Attack the chip stays (Alex, 2026-12-10): the reactive shoots the trooper charging in, so its CC Attack (with the −3) faces the SF Mode shot. Picking a CC weapon closes the range to 0-8" (base contact), SF Mode's 0 band.
+  - Entering the State takes the trooper out of its Fireteam (Alex, 2026-12-10): it rolls as if in none (no +1 SD, +1 BS or Sixth Sense), the Fireteam chip is hidden and the ledger says why. Leaving the State (another pick) gives the team back.
+  - No LoF wins: without LoF the trooper can't shoot, so while No LoF limits its choices the chip doesn't show and nothing of Suppressive Fire applies. A Fireteam of 5 doesn't lift No LoF for it: in the State it would be out of the team.
+  - Enhanced Reaction (B 2 in ARO) is not offered: the SF Mode's B 3 is already kept.
+  - Not modelled: a failed Guts Roll, Loss of Lieutenant and the States that cancel it.
 - BS Attack (−X): the opponent takes −X whatever it does, while the attack is rolled. Warhorse ignores it.
 - Surprise Attack (−X): the opponent takes −X on its Face to Face Roll in ARO. A player's choice (chip), active side only.
   - Combat Instinct ignores it (N5; in N4 this was part of Sixth Sense).
@@ -69,10 +86,26 @@ From the wiki (Smoke Ammunition, Eclipse Ammunition, Multispectral Visor, Dodge,
 - Face to Face against every enemy Attack that needs a Roll and LoF through the template: a rolled BS Attack. The enemy's shot still hits the thrower if it wins.
 - Not opposed (both roll, each a Normal Roll): a CC Attack or a Comms Attack (no LoF), and a trooper with a Multispectral Visor of any level against Smoke (it draws LoF through). Eclipse is Reflective: an MSV trooper is opposed by it.
 - A Direct Template doesn't roll: it hits, and the Smoke is a Normal Roll.
-- Picking Smoke or Eclipse Grenades splits the range: the thrower's side goes to 0–8" (they are thrown near the user; their 0 MOD stops there), the other trooper keeps the distance it had (Brandon, 2026-11-08). A Launcher (0 MOD to 24") leaves the range alone.
-  - Leaving the grenade (another weapon, Dodge, a new trooper) joins the range again at the other trooper's distance, unless the player had split it before picking the grenade; then it stays split (Brandon, 2026-11-08).
+- Picking a Smoke or Eclipse weapon splits the range. This is the calculator's default, not a game rule: these weapons have no target trooper, so by default they use their best range band. The thrower's side goes to it, the other trooper keeps the distance it had. Smoke and Eclipse Grenades go to 0–8" (Alex, 2026-12-09); Smoke and Eclipse Grenade Launchers (0 MOD to 24") go to 16–24", the farthest band of their best MOD, even when picked at 0–8" or 8–16" (Alex, 2026-12-12).
+  - Leaving the smoke weapon (for another weapon, Dodge, a new trooper) joins the range again at the other trooper's distance, unless the player had split it before picking it; then it stays split (Alex, 2026-12-09).
 - A Dodge or a Reset against Smoke is a Normal Roll under the template, not opposed: each side rolls on its own, two Normal Rolls (Alex, 2026-11-23). A success shows as "Dodged" / "Reset passed", like "Smoke placed". No ARO leaves the throw alone.
 - Not modelled: Speculative Attack (Long Skill, −6, no LoF needed), a Smoke throw against several attackers, the zone it leaves for later orders (that is the Smoke chip). Disco Baller is not offered: it is a Deployable, a Normal Roll that places its Eclipse template in the Conclusion, not a Face to Face Roll.
+
+## Forward Observer
+Read from the wiki (Forward Observer, Targeted State, BS Weapon (WIP); N5 FAQ on Skills with the BS Attack Label) by Brandon; Alex confirmed every ruling below on 2026-12-13. Code: `src/army/forwardObserver.js`, `src/army/weapons.js` (noSavingRoll), `src/rules/hit.js` (noSaveHit), `src/rules/smoke.js` (winState).
+- A skill, not a weapon in the Army data: troopers with it get a Forward Observer weapon choice, built from the wiki's chart. B2, no PS, Range MODs 0 to 24", −3 to 48", −6 to 96" (Alex, 2026-12-13).
+- A BS Attack with a BS Weapon (WIP): it rolls WIP with every BS Attack MOD (range, cover, Mimetism, Albedo, Smoke and White Noise, Fireteam +1 BS / +1 SD, BS Attack (−X), Surprise Attack, an enemy's Suppressive Fire within 24"; the +3 against a Targeted target too), capped at ±12 like any roll. It needs LoF: no Smoke zone, and No LoF limits the target's ARO as against any shot. B1 in ARO like any shot. A profile with no WIP can't make it (Alex, 2026-12-13). So:
+  - BS Attack (+1B) makes it B3 in the Active Turn; BS Attack (+1SD) adds a Special Die (Alex, 2026-12-13).
+  - Enhanced Reaction makes it B2 in ARO, as a BS Attack (Alex, 2026-12-13). That Enhanced Reaction is always B2 is Alex's ruling (Alex, 2026-12-04, under Supportware).
+  - Assisted Fire applies: its Marksmanship ignores the target's cover MOD (Alex, 2026-12-13).
+  - Against a Direct Template it is not Face to Face: each side rolls on its own, and Targeted is the observer's own success (Alex, 2026-12-13).
+  - Smoke thrown against it is Face to Face, as against any shot that needs LoF (Alex, 2026-12-13).
+- No Saving Roll: a hit is Targeted. The results show Targeted in place of wounds, with the chance of winning the roll. No Immunity stops it (none is to Targeted, and Immunity (ARM) / (BTS) have no save to change). A Critical only wins (Alex, 2026-12-13).
+- Face to Face like a shot: against an attack, or the Dodge that evades it. A Reset doesn't evade it (Alex, 2026-12-13).
+- The skill has no bracketed value in the Army data; the data pipeline stops if one appears (`scripts/army-validate.mjs`).
+- Never the default weapon while there is another (Alex, 2026-12-13).
+- Classic has no Forward Observer button: "Modify in Classic" keeps its roll, a win with no Saving Roll and no wounds, like an attack the target is immune to; a saved Classic roll names it "no Saving Roll", with no PS (Alex, 2026-12-13).
+- Not modelled: what Targeted does to later orders (that is the Targeted chip).
 
 ## Comms Attacks
 Alex, 2026-10-20: Comms Attacks are opposed by Reset; the Jammer's success causes Isolated, after a BTS save. The rest from the wiki (Comms Attack label, Reset, Firewall, Mimetism, Nanoscreen). Code: `src/army/weapons.js` (isCommsAttack, needsLof, inZoneOfControl, isolates), `src/rules/modifiers.js` (evades, firewallMod).
@@ -116,7 +149,7 @@ From the wiki (Assisted Fire, Enhanced Reaction, Supportware, Hacking Device). C
 - EVO Hacking Device programs, No Roll. Their target is a REM of the hacker's Army List, so a REM gets the chips only when its army list (the faction it is picked in) fields an EVO Hacking Device: not Ariadna and its sectorials, Tohaa, NA2 or Kosmoflot.
 - One Supportware per trooper at a time: the side holds one, and turning on the other replaces it.
 - Assisted Fire: the REM gains Marksmanship (both turns): it ignores the −3 from cover and Nanoscreen, and Albedo and White Noise now work against it. Chip only while it makes a BS Attack (not a Direct Template: no roll), and not for a REM with Marksmanship of its own.
-- Enhanced Reaction: the REM's BS Attack is always B2 in ARO, whatever the weapon's Burst: a B1 Missile Launcher rolls two dice too (Brandon, 2026-11-03). Chip only on the reactive side while that changes the roll: not with Total Reaction or Neurocinetics on a B2+ weapon (full Burst already), a Dodge or a CC Attack.
+- Enhanced Reaction: the REM's BS Attack is always B2 in ARO, whatever the weapon's Burst: a B1 Missile Launcher rolls two dice too (Alex, 2026-12-04). Chip only on the reactive side while that changes the roll: not with Total Reaction or Neurocinetics on a B2+ weapon (full Burst already), a Dodge or a CC Attack.
 - Not modelled: Fairy Dust (Firewall (−3) against Comms Attacks: the Firewall chip already offers −3), Controlled Jump (Combat Jump only).
 
 ## Close combat
@@ -168,6 +201,15 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
   - Isolated: Jammer. Immunity (Isolated) and Warhorse stop it.
   - Immobilized-A: PARA Ammunition (Adhesive Launcher Rifle, Riotstoppers, PARA CC Weapon). The target saves on PH−6, PS 0; a SR−X MOD (BS Attack (SR−1)) lowers that roll, not below 0.
   - Cybermines (Stunned, or Immobilized-B for hackable troopers) are Deployables, which the app doesn't offer.
+
+## Classic
+The Classic screen: the player types each side's final numbers. Code: `src/state/classicView.js`.
+- Not opposed (two chips that work as tabs, Face to face and Not opposed, in a row of their own above both sides; Alex 2026-12-03): Not opposed selected, there is no Face to Face Roll; each side makes its own Normal Roll, as for Smoke against a Dodge or two Dodges in the Matchup. A Dodge rolled that way shows "Dodged" in place of wounds; the results and the saved roll give each side's own chance.
+- Smoke is the same as a Dodge (Alex, 2026-12-03): Classic has no Smoke button, so a Smoke or Eclipse throw shows as a Dodge for that player, whether it comes from "Modify in Classic", a link or a saved roll. Not opposed is set from whether the Matchup's roll really was two rolls: Smoke against a Direct Template is (a Dodge alone would not be), so Classic rolls the same dice. A saved roll keeps its Smoke; loaded, it is still the same saved roll.
+- A Dodge shows as "Dodged" only when it is really rolled on its own (both sides roll, Not opposed on); against a side that rolls nothing it is one roll, and its win is never a wound.
+- An ammunition that causes no Saving Rolls (a Dodge) shows no PS or ARM.
+- The fixed value die (AC2) only opposes the active roll in a Face to Face Roll, so its chip hides while Not opposed is on (Alex, 2026-12-03); the choice is kept for when it comes back.
+- A Dodge against a Direct Template rolls alone and succeeds when nobody wins: the saved roll gives it the chance the headline shows (Alex, 2026-12-03), in Classic and in the Matchup.
 
 ## Not modelled yet
 - ⋯ More situations: Low Visibility Zone, other Poor Visibility Zones (not Smoke / White Noise), Saturation Zone, Engaged (need rulings). Prone changes nothing to the roll.
