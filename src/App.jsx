@@ -6,7 +6,7 @@ import {useArmy} from "./data/army.js";
 import {dispatch, useAppState} from "./state/store.js";
 import {useLanguage} from "./state/language.js";
 import {useTranslator} from "./state/useTranslator.js";
-import {TProvider, useT} from "./ui/i18n.jsx";
+import {TProvider} from "./ui/i18n.jsx";
 import useMatchupView from "./state/useMatchupView.js";
 import ClassicScreen from "./ui/ClassicScreen.jsx";
 import MatchupScreen from "./ui/MatchupScreen.jsx";

@@ -8,16 +8,23 @@
 // failed save as one extra wound).
 //
 // A weapon whose failed save causes a State instead of wounds (Jammer:
-// Isolated, Flash Pulse: Stunned): that one state, for one failed save or
-// more (the engine counts each as a wound).
+// Isolated, Flash Pulse: Stunned, PARA: Immobilized-A): that one state, for
+// one failed save or more (the engine counts each as a wound).
 //
-// Each state: {key, label, wounds, glyph, outOfFight, shock?, state?}. `label`
+// A State the win itself causes (onWin: Smoke placed, Dodged, Reset,
+// Forward Observer's Targeted; see rules/smoke.js winState): that one state,
+// reached by winning the roll.
+// There is no Saving Roll, so results/summary.js reads its chance from the
+// win, and it takes nobody out of the fight.
+//
+// Each state: {key, label, wounds, glyph, outOfFight, shock?, state?, onWin?}. `label`
 // is a message descriptor (i18n/message.js); `wounds` is how
 // many wounds reach it; the last state (Dead) covers that many or more.
 // outOfFight: the state takes the trooper out of the fight (the first
 // Unconscious and Dead), so the results offer its chance over several orders.
 import {SKILL} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
+import {stateMsg} from '../army/weapons.js';
 import {msg} from '../i18n/message.js';
 
 // `state` is the State's English name (weapons.js stateCaused); its key and
@@ -27,11 +34,16 @@ import {msg} from '../i18n/message.js';
 /**
  * @param {import('../types.js').ProfileRow | null | undefined} profile
  * @param {import('../types.js').Traits | null | undefined} [traits]
- * @param {{shock?: boolean, state?: string | null}} [effects]
+ * @param {{shock?: boolean, state?: string | null, onWin?: boolean}} [effects]
  * @returns {WoundStep[]}
  */
-export function woundStates(profile, traits, {shock = false, state = null} = {}) {
-  if (state) return [{key: state.toLowerCase(), label: msg(`state.${state.toLowerCase()}`), wounds: 1, glyph: null, outOfFight: true, state: true}];
+export function woundStates(profile, traits, {shock = false, state = null, onWin = false} = {}) {
+  if (state) {
+    const key = state.toLowerCase();
+    /** @type {WoundStep} */
+    const step = {key, label: stateMsg(state), wounds: 1, glyph: null, outOfFight: !onWin, state: true};
+    return [onWin ? {...step, onWin: true} : step];
+  }
   if (shock) return [{key: 'dead', label: msg('state.dead'), wounds: 1, glyph: 'dead', outOfFight: true, shock: true}];
   const n = Math.max(1, profile?.w ?? 1);
   /** @type {WoundStep[]} */

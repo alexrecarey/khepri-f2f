@@ -44,7 +44,7 @@ function shortStats(detail, t) {
 /** @param {{m: DeskPickerModel, loadError?: (() => void) | null}} props */
 export default function DeskList({m, loadError}) {
   const t = useT();
-  const {searcher, army, typing, query, items, rows, current, at, factionName, pick, matched} = m;
+  const {searcher, army, typing, query, items, rows, current, at, factionName, pick, matched, tint} = m;
   // The arrow keys move the highlight; keep it in view.
   useEffect(() => {
     if (current) document.getElementById(`dp-row-${at}`)?.scrollIntoView({block: 'nearest'});
@@ -63,9 +63,9 @@ export default function DeskList({m, loadError}) {
         const on = current != null && idx === at;
         const select = () => setCursor({cursor: idx, pane: 'list', lcursor: 0, profileId: null});
         if (x.kind === 'recent') {
-          const d = unitDetail(army, x.hit.unitId, x.hit.armyFactionId);
+          const d = unitDetail(army, x.hit.unitId, x.hit.armyFactionId, x.hit.groupId);
           return (
-            <div key={`r${x.hit.rowId}`} id={`dp-row-${idx}`} role="option" aria-selected={on} className={`dp-row${on ? ' on' : ''}`}
+            <div key={`r${x.hit.rowId}`} id={`dp-row-${idx}`} role="option" aria-selected={on} className={`dp-row${on ? ` on ${tint.list}` : ''}`}
               onClick={select} onDoubleClick={() => pick(x.hit)}>
               <RowCrest slug={crestForRow(army, x.hit)} />
               <span className="t">{x.hit.unit} · {x.hit.weapon}</span><span className="s">{shortStats(d, t)}</span>
@@ -73,16 +73,17 @@ export default function DeskList({m, loadError}) {
             </div>
           );
         }
-        const d = unitDetail(army, x.u.unitId, null);
+        // A Team-Ops trooper (one profile group): its own stats and crest, its unit after its type.
+        const d = unitDetail(army, x.u.unitId, null, x.u.groupId);
         // A unit from browsing has no tier: no reason.
         const reason = REASON[/** @type {number} */ (x.u.tier)] && t(REASON[/** @type {number} */ (x.u.tier)]);
         return (
-          <div key={`u${x.u.unitId}${x.away ? 'x' : ''}`} id={`dp-row-${idx}`} role="option" aria-selected={on}
-            className={`dp-row${on ? ' on' : ''}`} onClick={select} onDoubleClick={() => (x.u.best ? pick(x.u.best) : select())}>
+          <div key={`u${x.u.key}${x.away ? 'x' : ''}`} id={`dp-row-${idx}`} role="option" aria-selected={on}
+            className={`dp-row${on ? ` on ${tint.list}` : ''}`} onClick={select} onDoubleClick={() => (x.u.best ? pick(x.u.best) : select())}>
             <RowCrest slug={d?.profiles[0]?.crest} />
             <span className="t"><Highlight text={x.u.short} query={query} />{x.away ? ` · ${factionName(x.factionId)}` : ''}</span>
             <span className="s">{shortStats(d, t)}</span>
-            <span className="sub">{typeName(t, x.u.type)}{reason && <span className="reason"> · {reason}</span>}</span>
+            <span className="sub">{typeName(t, x.u.type)}{x.u.parent && ` · ${x.u.parent}`}{reason && <span className="reason"> · {reason}</span>}</span>
           </div>
         );
       })}

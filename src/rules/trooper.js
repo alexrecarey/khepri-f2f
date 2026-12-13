@@ -1,5 +1,6 @@
 // One side of a matchup: the picker's selection (ids) resolved against the
 // Army data into the trooper that rolls.
+import {trooperForwardObserver} from '../army/forwardObserver.js';
 import {hasZeroPain, trooperPrograms} from '../army/hacking.js';
 import {SKILL} from '../army/ids.js';
 import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadouts.js';
@@ -7,9 +8,9 @@ import {unitById} from '../army/lookup.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
 import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
-import {bangbombValue, fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
+import {smokeBand} from './smoke.js';
+import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
-import {msg} from '../i18n/message.js';
 
 /** @typedef {import('../types.js').Traits | null | undefined} MaybeTraits */
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -39,7 +40,9 @@ export function bsAttackWeaponMods(traits) {
 }
 
 // The weapons a trooper can make a BS Attack with (army/weapons.js bsWeapons),
-// with its BS Attack skill applied. `traits` are effectiveTraits().
+// with its BS Attack skill applied, then its Forward Observer skill
+// (army/forwardObserver.js): no ammunition or PS for the skill to change.
+// `traits` are effectiveTraits().
 /**
  * @param {import('../types.js').OptionRow} option
  * @param {Record<string, import('../types.js').WeaponRow[]>} weapons
@@ -48,7 +51,14 @@ export function bsAttackWeaponMods(traits) {
  */
 export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
-  return withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
+  // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
+  // pick to move its side's range there.
+  const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
+  const shots = list.map((w) => {
+    const band = smokeBand(w);
+    return band === null ? w : {...w, smokeBand: band};
+  });
+  return [...shots, ...trooperForwardObserver(traits)];
 }
 
 // `list` with what a BS Attack or CC Attack skill adds to every weapon: AP
@@ -83,8 +93,7 @@ export function trooperCcWeapons(option, weapons, traits) {
 
 // Choices that are not weapons.
 // Dodge is valid for both sides; "No ARO" only makes sense for the reactive one.
-// Bangbomb is a second Dodge, for the player to pick when its LoF/ZoC
-// restriction holds.
+// Bangbomb is a toggle on the Dodge (modifiers.js bangbombMod), not a choice.
 // Reset: every trooper has it; the card shows it only against a Comms Attack
 // (state/matchupView.js). Zero Pain is a better Reset, for hackers that run it
 // (army/hacking.js): shown the same way.
@@ -95,7 +104,6 @@ export function trooperCcWeapons(option, weapons, traits) {
 function allPseudoWeapons(traits) {
   /** @type {PseudoEntry[]} */
   const list = [{key: 'dodge', kind: 'dodge'}];
-  if (bangbombValue(traits)) list.push({key: 'bangbomb', kind: 'dodge', bangbomb: true});
   list.push({key: 'reset', kind: 'reset'});
   if (hasZeroPain(traits)) list.push({key: 'zeroPain', kind: 'reset', zeroPain: true});
   list.push({key: 'none', kind: 'none'});
@@ -128,11 +136,6 @@ const byKey = (lists, key) => lists.flatMap((l) => l).find((w) => w.key === key)
  * @returns {import('../types.js').ResolvedSide}
  */
 export const withWeapon = (r, key) => ({...r, weapon: byKey([r.weapons, r.ccWeapons, r.programs, r.pseudo], key)});
-
-// Name of a choice that is not a weapon: "Dodge", "Bangbomb", "Reset", "Zero
-// Pain", "No ARO" (a message descriptor, i18n/message.js).
-/** @param {PseudoEntry} w */
-export const pseudoName = (w) => msg(`pseudo.${w.bangbomb ? 'bangbomb' : w.zeroPain ? 'zeroPain' : w.kind}`);
 
 // The Firewall chip's values (the MOD to the Comms Attack). The chip starts
 // on the trooper's own Firewall, off without one (Alex, 2026-10-22): `sel.firewall`
@@ -212,10 +215,14 @@ export function resolveSelection(army, sel, side = 'B') {
     upgrades, unsupportedUpgradeWeapons,
     inCover: Boolean(sel.inCover) || sapper,
     // Situation chips on its own roll (modifiers.js targetedMod, hackedResetMod,
-    // immADodgeMod): read only while the weapon they need is picked.
+    // immADodgeMod, noLofDodgeMods, bangbombMod): read only while the weapon they need is picked.
     targeted: Boolean(sel.targeted),
     hackedReset: sel.hackedReset ?? 0,
     immA: Boolean(sel.immA),
+    noLof: Boolean(sel.noLof),
+    // In Suppressive Fire State (the chip; rules/suppressiveFire.js): read on the reactive side only.
+    suppressiveFire: Boolean(sel.suppressiveFire),
+    bangbomb: Boolean(sel.bangbomb),
     // Its Firewall against a Comms Attack (the chip): -3, -6 or 0.
     firewall: firewallChip(sel.firewall, traits),
     canSapper,

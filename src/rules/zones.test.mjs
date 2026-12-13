@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildLedger} from './ledger.js';
 import {derive, option, profile} from './testFixtures.mjs';
+import {resolveSelection} from './trooper.js';
+import {army} from '../army/testArmy.mjs';
 import {side, combi, label, shoot, flamer, albedo, msv, at, zoneDuel, shooter, dodger, SMOKE, WHITE_NOISE} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
@@ -85,4 +87,52 @@ test('White Noise and Albedo stack; with Smoke and White Noise nobody sees', () 
     {value: -3, label: 'Smoke, Poor Visibility', by: 'B', struck: 'White Noise, Poor Visibility'},
     {value: -6, label: 'White Noise, Poor Visibility', by: 'B'},
   ]);
+});
+
+test('No LoF x zone: the declared attack counts; a Dodge takes No LoF\'s -3 though a zone blocks the shot (Alex, 2026-12-03)', () => {
+  const blind = {...dodger({ph: 10}), noLof: true};
+  /**
+   * @param {import('../types.js').Trooper} active
+   * @param {import('../types.js').Trooper} reactive
+   * @param {Partial<import('../types.js').Zones>} zones
+   */
+  const at8 = (active, reactive, zones) => derive({active, reactive, rangeCm: 20, zones});
+  const marksman = shooter({skills: [{id: 156, name: 'Marksmanship'}]});
+  for (const [name, active, zones] of /** @type {const} */ ([['Smoke', shooter(), SMOKE], ['White Noise', marksman, WHITE_NOISE]])) {
+    const r = at8(active, blind, zones);
+    assert.equal(r.inputs.burstA, 0, name);                        // the blocked attacker still rolls nothing
+    assert.equal(r.inputs.successValueB, 10 - 3, name);            // PH 10, No LoF -3
+    const sv = /** @type {import('../types.js').Section} */ (/** @type {import('../types.js').SideLines} */ (r.lines.B).sv);
+    assert.ok(sv.lines.some((l) => l.value === -3 && l.label === 'No LoF' && !l.struck), JSON.stringify(sv.lines));
+    // No opposing MODs from the blocked attacker: only PH and No LoF.
+    assert.equal(sv.lines.length, 2, name);
+    // Without the zone: the same SV7. With the zone and No LoF off: PH 10.
+    assert.equal(at8(active, blind, {}).inputs.successValueB, 7, name);
+    assert.equal(at8(active, dodger({ph: 10}), zones).inputs.successValueB, 10, name);
+  }
+});
+
+test('Silent x zone: a Dodge takes the blocked weapon\'s Silent (-6) inside the ZoC, the -3 only in ARO', () => {
+  // A trooper from the data, as the app resolves it (first group and profile).
+  /** @param {number} unitId @param {number} factionId @param {number} optionId @param {string} weaponKey @param {object} [over] */
+  const trooper = (unitId, factionId, optionId, weaponKey, over = {}) => {
+    const g = /** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.id === unitId)).byFaction[factionId].groups[0];
+    return {...resolveSelection(army, {unitId, factionId, groupId: g.id, profileId: g.profiles[0].id, optionId, weaponKey}), ...over};
+  };
+  /** @param {import('../types.js').RenderedDerived} r @param {'A' | 'B'} s */
+  const svLines = (r, s) => /** @type {import('../types.js').Section} */ (/** @type {import('../types.js').SideLines} */ (r.lines[s]).sv).lines
+    .filter((l) => !l.struck).map((l) => [l.value, l.label]);
+  for (const zones of [{}, SMOKE]) {
+    const z = JSON.stringify(zones);
+    // Reactive: a Yamabushi's Tactical Bow (193) at 0-8" against a Shasvastii Team-Ops (Corax-1) Dodging with No LoF.
+    const bow = derive({active: trooper(1824, 107, 2, '193:'), reactive: trooper(1934, 603, 4, 'dodge', {noLof: true}), rangeCm: 20, zones});
+    assert.equal(bow.inputs.burstA, zones.smoke ? 0 : 1, z);
+    assert.equal(bow.inputs.successValueB, 2, z);                 // PH 11, No LoF -3, Silent -6
+    assert.deepEqual(svLines(bow, 'B'), [[11, 'PH'], [-3, 'No LoF'], [-6, 'Silent (-6)']], z);
+    // Active: a Qíshì (Gūijiă pilot) Dodging with No LoF against a Spektr's Silenced Pistol (211): Silent alone, no -3.
+    const pistol = derive({active: trooper(1838, 204, 1, 'dodge', {noLof: true}), reactive: trooper(402, 501, 3, '211:'), rangeCm: 20, zones});
+    assert.equal(pistol.inputs.burstB, zones.smoke ? 0 : 1, z);
+    assert.equal(pistol.inputs.successValueA, 5, z);              // PH 11, Silent -6
+    assert.deepEqual(svLines(pistol, 'A'), [[11, 'PH'], [-6, 'Silent (-6)']], z);
+  }
 });
