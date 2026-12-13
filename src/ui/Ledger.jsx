@@ -4,6 +4,7 @@
 // what it comes from. Lines are coloured by the side that caused them;
 // cancelled lines are struck through and say what cancelled them.
 import {shortWeaponName} from '../army/names.js';
+import {isEvasion} from '../army/weapons.js';
 import {useT} from './i18n.jsx';
 
 // Lines are coloured by the side that caused them (.c-active / .c-reactive).
@@ -70,7 +71,7 @@ function SideMods({side, l, tags, weapon}) {
   const upper = (text) => text.toLocaleUpperCase(t.lang);
   const weaponName = shortWeaponName(weapon ?? t('ledger.weapon'), t.lang);
   const sd = l.sd?.lines.length ? l.sd.lines.map((x) => ({...x, label: `${x.label} (${t('abbr.SD')})`})) : [];
-  const svTitle = upper(l.kind === 'dodge' || l.kind === 'reset' ? t(`pseudo.${l.kind}`) : t('ledger.successValue'));
+  const svTitle = upper(isEvasion(l) ? t(`pseudo.${l.kind}`) : t('ledger.successValue'));
   return (
     <section className="mods-card" aria-label={t('ledger.mods', {side: t(`side.${color}`)})}>
       <div className={`mods-top c-${color}`}>{upper(t('ledger.mods', {side: t(`side.${color}`)}))}</div>

@@ -30,6 +30,7 @@
 .btn.on.active { background: var(--active); border-color: var(--active); color: var(--active-ink); font-weight: 600; }
 .btn.on.reactive { background: var(--reactive); border-color: var(--reactive); color: var(--reactive-ink); font-weight: 600; }
 .btn:disabled { opacity: .4; cursor: default; }
+.btn-group button:disabled { opacity: .4; cursor: default; }
 /* Classic's ammo: filled tiles, no outline. */
 .btn.solid { border-color: transparent; background: var(--surface-3); }
 .chip.solid { border-style: solid; color: var(--text-2); }
@@ -46,11 +47,22 @@
 .btn-group.on.reactive .g-name, .btn-group.reactive .g-mode.on { background: var(--reactive); color: var(--reactive-ink); font-weight: 600; }
 .btn-group.on.active .g-mode { border-left-color: var(--active); }
 .btn-group.on.reactive .g-mode { border-left-color: var(--reactive); }
+/* The picked Dodge's toggles (Bangbomb, IMM-A): on is the side's colour at
+   half strength, dimmer than the Dodge it belongs to, with light text (dark
+   ink is ~3:1 on it). As specific as the .g-mode.on rule above, so it wins. */
+.btn-group.active .g-toggle.on, .btn-group.reactive .g-toggle.on { font-weight: 600; color: var(--text); }
+.btn-group.active .g-toggle.on { background: var(--active-half); }
+.btn-group.reactive .g-toggle.on { background: var(--reactive-half); }
+/* SF Mode on the picked weapon (Suppressive Fire State): a small outlined tag
+   in the button's own ink. */
+.sf-tag { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
 
 .chip { all: unset; box-sizing: border-box; cursor: pointer; padding: 7px 12px; border-radius: 999px; border: 1px dashed var(--line-strong); color: var(--text-3); font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
 .chip.on { border-style: solid; color: var(--text); }
 .chip.on.active { background: var(--active-tint); border-color: var(--active); }
 .chip.on.reactive { background: var(--reactive-tint); border-color: var(--reactive); }
+/* The neutral pressed chip: the desk picker's faction scope, Classic's Face to face | Not opposed. */
+.chip.on-plain { border-style: solid; background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
 .chip-group .chip-label { margin-right: 4px; }
 .chip-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 12px; border-radius: 999px; font-size: 13px; }
 .chip-group.active { background: var(--active-tint); border: 1px solid var(--active); }
@@ -65,6 +77,8 @@
 .chip-group.reactive .opt.on { background: var(--reactive); color: var(--reactive-ink); font-weight: 600; }
 .note { font-size: var(--fs-small); color: var(--muted); }
 .link-btn { all: unset; cursor: pointer; color: var(--text-2); text-decoration: underline; }
+.save-view-link { align-self: flex-start; font-size: 13px; padding: 8px 0; }
+.save-view-link:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; border-radius: 4px; }
 
 /* ---------- range selector ----------
    One row of band buttons, the same size and place open or closed; opening

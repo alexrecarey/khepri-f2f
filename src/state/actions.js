@@ -1,9 +1,8 @@
 // Actions whose payload needs the army data. The reducer stays pure; these
 // work out the payload first and return a plain action to dispatch.
 import {vanillaOf} from '../army/factions.js';
-import {SKILL} from '../army/ids.js';
-import {hasSkill} from '../army/traits.js';
 import {hasBerserk} from '../rules/closeCombat.js';
+import {hasNoCover} from '../rules/modifiers.js';
 import {resolveSelection, trooperWeapons} from '../rules/trooper.js';
 import {EMPTY_SIDE, other} from './schema.js';
 
@@ -71,7 +70,7 @@ export function pickTrooper(army, side, hit, {next = false, state = null} = {}) 
   const r = resolveSelection(army, base);
   const sapper = Boolean(r?.canSapper);
   // r has traits, so r is there.
-  const sel = {...base, sapper, inCover: !sapper && Boolean(r?.traits) && !hasSkill(/** @type {NonNullable<typeof r>} */ (r).traits, SKILL.NO_COVER)};
+  const sel = {...base, sapper, inCover: !sapper && Boolean(r?.traits) && !hasNoCover(r)};
   return {
     type: 'pickTrooper',
     side,
@@ -119,3 +118,20 @@ export function setUpgrade(army, state, side, pick) {
   if (sel.berserk && !hasBerserk(r?.traits)) patch.berserk = false;
   return {type: 'patchSide', side, patch};
 }
+
+// A weapon button's pick. It keeps Suppressive Fire State only while the
+// side is in it now (`sfOn`: the view's suppressiveFireOn) and the weapon has
+// the Trait: a chip left on where it can't apply (a shared link's or saved
+// roll's sfB=1 with a Dodge) is dropped, not woken by the next pick. Under
+// No LoF the State is kept, not stale (the No LoF chip leaves it alone); a
+// pick there is a declared reaction, so it drops the chip too, as in a team
+// of 5 that lifts No LoF (Alex, 2026-12-12;
+// rules/suppressiveFire.js).
+/**
+ * @param {Side} side
+ * @param {import('../types.js').Choice} w
+ * @param {boolean} sfOn
+ * @returns {import('../types.js').Action}
+ */
+export const pickWeapon = (side, w, sfOn) => ({type: 'pickWeapon', side, key: w.key, kind: w.kind, zoc: Boolean(w.zoc), band: w.smokeBand,
+  keepsSuppressiveFire: sfOn && Boolean(w.suppressive)});

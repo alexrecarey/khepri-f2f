@@ -13,9 +13,8 @@ dist-ssr
 dev-dist
 *.local
 
-# zero install ignores
+# Yarn: only config-like files are committed; the package cache is per machine.
 .yarn/*
-!.yarn/cache
 !.yarn/patches
 !.yarn/plugins
 !.yarn/releases
@@ -51,3 +50,12 @@ dev-dist
 
 # Rust build output (engine-rs/; the WASM it builds is committed in src/engine/wasm/)
 engine-rs/target/
+
+# Beads / Gas City: local state and generated skill links, not part of the repo
+.beads/
+.beads-credential-key
+*.gate.lock*
+.agents/skills/
+.claude/skills/.gc-skill-ownership.json
+.claude/skills/core.gc-*
+.claude/skills/gc.*

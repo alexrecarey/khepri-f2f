@@ -11,6 +11,8 @@
 //   ca / cr            unit crest slugs (src/army/crests.js)
 //   fa / fr            vanilla faction ids, whose crest stands in
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
+import {supportwareInUse} from '../rules/supportware.js';
+import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
 import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
 import {shortIsc, shortWeaponName} from '../army/names.js';
@@ -19,9 +21,10 @@ import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
-import {classicAmmoKey} from './classicView.js';
+import {winShown} from '../results/headline.js';
+import {CLASSIC_AMMO_LABEL, classicSide, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
-import {pseudoName} from '../rules/trooper.js';
+import {pseudoName} from '../army/weapons.js';
 import {MatchupSchema, emptyMatchup} from './schema.js';
 import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
@@ -59,23 +62,36 @@ const canonical = (x) => (Array.isArray(x) ? x.map(canonical)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canonical(/** @type {Record<string, unknown>} */ (x)[k])])) : x);
 
 // The roll's identity: two rolls with the same setup are the same roll.
+// Whose smoke weapon split the range (matchup.splitBy) is no part of the roll. A
+// Classic roll is keyed as Classic shows it (classicView.js toClassic): one
+// saved with Smoke is the same roll as its Dodge once loaded, while the
+// stored roll itself stays as it was saved.
 /**
  * @param {string} mode
  * @param {import('../types.js').SavedRoll['setup']} setup
  */
-export const setupKey = (mode, setup) => JSON.stringify(canonical([mode, normalizeSetup(mode, setup)]));
+export const setupKey = (mode, setup) => {
+  const s = normalizeSetup(mode, setup);
+  const roll = 'splitBy' in s ? {...s, splitBy: null} : toClassic(s);
+  return JSON.stringify(canonical([mode, roll]));
+};
 
 /** @param {import('../types.js').AppState} state */
 export function currentSetup(state) {
   return state.mode === MODES.matchup ? state.matchup : state.classic;
 }
 
-/** @param {import('../types.js').Summary | null | undefined} s */
-function chances(s) {
+// params: the engine params, for a Dodge against a Direct Template
+// (results/headline.js winShown, the figure the headline shows).
+/**
+ * @param {import('../types.js').Summary | null | undefined} s
+ * @param {Partial<import('../types.js').Params> | null | undefined} params
+ */
+function chances(s, params) {
   if (!s) return {ap: '', rp: ''};
   // An unopposed summary carries each attack on its own.
   if (s.unopposed) return {ap: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).active.wounded), rp: pct0(/** @type {NonNullable<typeof s.attacks>} */ (s.attacks).reactive.wounded)};
-  return {ap: pct0(s.win.active), rp: pct0(s.win.reactive)};
+  return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
 /**
@@ -110,13 +126,17 @@ const ownChips = (x, t) => [
   x.targetedChip && x.resolved.targeted && t('chip.targeted'),
   hackedResetMod(x.resolved) && `${t('chip.hacked')} (${hackedResetMod(x.resolved)})`,
   immADodgeMod(x.resolved) && t('chip.immA'),
+  x.dodgeToggles.some((d) => d.key === 'bangbomb' && d.on) && t('chip.bangbomb'),
+  x.noLofChip && x.resolved.noLof && t('chip.noLof'),
+  usesSuppressiveFire(x.resolved) && t('chip.suppressiveFire'),
 ];
-// Only while it gives the pick a bonus (the chip is hidden otherwise).
+// Only while the team does something for the pick (rules/noLof.js
+// fireteamNamed); the chip can show without it (on a No ARO).
 /**
  * @param {FilledSide} x
  * @param {Translator} t
  */
-const fireteam = (x, t) => (x.fireteamChip && x.resolved.ftSize > 1 ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
+const fireteam = (x, t) => (x.fireteamNamed ? t('ledger.fireteam', {size: x.resolved.ftSize}) : null);
 /**
  * @param {FilledSide} x
  * @param {Side} role
@@ -127,6 +147,16 @@ const surprise = (x, role) => role === 'A' && x.sel.surpriseAttack;
  * @param {Side} role
  */
 const berserk = (x, role) => usesBerserk(x.resolved, role === 'A');
+// The Supportware it rolls with, while its chip shows.
+/**
+ * @param {FilledSide} x
+ * @param {Side} role
+ * @param {Translator} t
+ */
+const supportwareName = (x, role, t) => {
+  const id = supportwareInUse(x.resolved, role);
+  return id ? t(`supportware.${id}`) : null;
+};
 // Allies in contact, as the CC Attack counts them (closeCombat.js ccAllies).
 /**
  * @param {FilledSide} x
@@ -192,6 +222,7 @@ const situationOf = (x, y, role, t) => ({
   allies: allies(x, y, t),
   surprise: surprise(x, role) ? t('roll.surpriseAttack') : null,
   berserk: berserk(x, role) ? t('skill.berserk') : null,
+  supportware: supportwareName(x, role, t),
 });
 
 // view: matchupView(); s: results/summary.js summarize(). The summary is saved as
@@ -210,7 +241,7 @@ export function matchupRollSummary(view, s, t = tEn) {
   const bits = [
     rangeText(view, t), ...zoneNames(view, t), a.foxhole ?? b.foxhole, a.cover ?? b.cover,
     a.firewall, b.firewall, ...a.chips, ...b.chips, a.fireteam, ...a.teamOps, b.fireteam, ...b.teamOps,
-    a.allies, b.allies, a.surprise, a.berserk,
+    a.allies, b.allies, a.surprise, a.berserk, a.supportware, b.supportware,
   ];
   const [au, aw, ru, rw] = [shortUnit(A.resolved.unit), weaponShort(A.resolved.weapon, t), shortUnit(B.resolved.unit), weaponShort(B.resolved.weapon, t)];
   return {
@@ -222,7 +253,7 @@ export function matchupRollSummary(view, s, t = tEn) {
     ad: view.ledger?.ledger.A?.dice ?? '',
     rd: view.ledger?.ledger.B?.dice ?? '',
     setup: bits.filter(Boolean).join(' · '),
-    ...chances(s),
+    ...chances(s, view.params),
   };
 }
 
@@ -242,9 +273,9 @@ export function matchupShareCard(view, h, t = tEn) {
   const side = (role, key) => {
     const x = /** @type {FilledSide} */ (view[role]);
     const s = situationOf(x, /** @type {FilledSide} */ (view[other(role)]), role, t);
-    const situation = [s.foxhole, s.cover, s.firewall, ...s.chips, s.fireteam, s.allies, s.surprise, s.berserk, ...s.teamOps];
+    const situation = [s.foxhole, s.cover, s.firewall, ...s.chips, s.fireteam, s.allies, s.surprise, s.berserk, s.supportware, ...s.teamOps];
     return {
-      n: h.text[key], l: h.label[key],
+      n: h.text[key], ...(h.kinds[key] !== h.kind && {k: h.kinds[key]}), l: h.label[key],
       u: shortUnit(x.resolved.unit), w: weaponShort(x.resolved.weapon, t), s: situation.filter(Boolean).join(', '),
       c: x.crest ?? '',
     };
@@ -259,7 +290,9 @@ export function matchupShareCard(view, h, t = tEn) {
  */
 const classicDice = (p, side, t) => {
   const sd = p[`bonusBurst${side}`];
-  return `${t('abbr.B')}${p[`burst${side}`]}${sd ? `+${sd}` : ''} ${t('abbr.SV')}${p[`successValue${side}`]} ${t('abbr.PS')}${p[`damage${side}`]}`;
+  // No PS for an ammunition with no Saving Roll: the Classic screen hides it (classicSide).
+  const ps = classicSide(p, side).causesSaves ? ` ${t('abbr.PS')}${p[`damage${side}`]}` : '';
+  return `${t('abbr.B')}${p[`burst${side}`]}${sd ? `+${sd}` : ''} ${t('abbr.SV')}${p[`successValue${side}`]}${ps}`;
 };
 
 /**
@@ -274,8 +307,8 @@ export function classicRollSummary(params, s, t = tEn) {
     r: t('side.reactive'),
     ad: classicDice(params, 'A', t),
     rd: classicDice(params, 'B', t),
-    setup: [params.ammoA, params.ammoB].map((a) => (classicAmmoKey(a) ? t(/** @type {string} */ (classicAmmoKey(a))) : a)).join(` ${t('roll.vs')} `),
-    ...chances(s),
+    setup: [params.ammoA, params.ammoB].map((a) => t(CLASSIC_AMMO_LABEL[a])).join(` ${t('roll.vs')} `),
+    ...chances(s, params),
   };
 }
 

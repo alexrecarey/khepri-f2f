@@ -27,6 +27,11 @@ export const AMMO = {
   // An attack whose hits do nothing to the target (e.g. E/M against Immunity
   // (BTS)): still rolled and opposed, but causes no Saving Rolls.
   NONE: {saves: 0},
+  // Smoke / Eclipse: winning the roll keeps the template on the table; it
+  // causes no Saving Rolls (rules/smoke.js).
+  SMOKE: {saves: 0},
+  // A hit that is a State with no Saving Roll (Forward Observer: Targeted).
+  STATE: {saves: 0},
 };
 
 // Keys of one side's engine input; the engine reads these with an A or B suffix.
@@ -85,10 +90,21 @@ export const engineInput = (p) => /** @type {EngineInput} */ ({...sideInput(p, '
  */
 const attacks = (p, s) => p[`template${s}`] || (p[`burst${s}`] > 0 && p[`ammo${s}`] !== 'DODGE');
 
-// A Direct Template against an attack: nothing is opposed, each side's attack
-// is its own roll (a Normal Roll, or the template's automatic hits).
+// Does side s roll (or fire a template) at all? A Dodge included.
+/**
+ * @param {Params} p
+ * @param {import('../types.js').Side} s
+ */
+const acts = (p, s) => p[`template${s}`] || p[`burst${s}`] > 0;
+
+// Nothing is opposed, each side's roll is its own (a Normal Roll, or the
+// template's automatic hits): a Direct Template against an attack, or two
+// rolls that don't oppose each other (p.unopposed, rules/smoke.js: Smoke
+// against a Multispectral Visor that sees through it, a CC or Comms Attack,
+// which needs no LoF, or a Dodge, which is a Normal Roll under the template).
 /** @param {Params} p */
-export const isUnopposed = (p) => (p.templateA || p.templateB) && attacks(p, 'A') && attacks(p, 'B');
+export const isUnopposed = (p) => (p.unopposed ? acts(p, 'A') && acts(p, 'B')
+  : (p.templateA || p.templateB) && attacks(p, 'A') && attacks(p, 'B'));
 
 // Side s's attack on its own: the other side doesn't roll (a fixed roll
 // included, it only means anything against the active side's roll).
@@ -157,8 +173,9 @@ export function formatResult(p, {rolls: count, outcomes}) {
  * Runs the calculator params through `runEngine` (engine input -> engine
  * output: the engine's calculate, see worker.js) and returns the result the display reads.
  *
- * A Direct Template against an attack (isUnopposed) is two engine runs, one
- * per side. The result then holds 'unopposed': {active, reactive}, one result
+ * A Direct Template against an attack, or two rolls nothing opposes
+ * (isUnopposed), is two engine runs, one per side. The result then holds
+ * 'unopposed': {active, reactive}, one result
  * per side, each without the other's rows; its top-level 'faceToFace' and
  * 'expectedWounds' keep only each side's own rows (no 'fail').
  * @param {Params} p
