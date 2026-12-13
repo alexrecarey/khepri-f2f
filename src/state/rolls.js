@@ -62,7 +62,7 @@ const canonical = (x) => (Array.isArray(x) ? x.map(canonical)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canonical(/** @type {Record<string, unknown>} */ (x)[k])])) : x);
 
 // The roll's identity: two rolls with the same setup are the same roll.
-// Whose grenade split the range (matchup.splitBy) is no part of the roll. A
+// Whose smoke weapon split the range (matchup.splitBy) is no part of the roll. A
 // Classic roll is keyed as Classic shows it (classicView.js toClassic): one
 // saved with Smoke is the same roll as its Dodge once loaded, while the
 // stored roll itself stays as it was saved.

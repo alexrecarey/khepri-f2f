@@ -32,9 +32,9 @@ const weaponTitle = (w, t) => `${w.name}${modeText(w, t)}`;
 /**
  * @param {import('../types.js').Side} side
  * @param {import('../types.js').Choice} w
- * @param {boolean} [sfOn] the side is in Suppressive Fire State (state/actions.js pickWeapon)
+ * @param {boolean} sfOn the side is in Suppressive Fire State (state/actions.js pickWeapon)
  */
-const pick = (side, w, sfOn = false) => dispatch(pickWeapon(side, w, sfOn));
+const pick = (side, w, sfOn) => dispatch(pickWeapon(side, w, sfOn));
 
 // On the picked weapon in Suppressive Fire State: it fires in SF Mode.
 function SfTag() {
@@ -57,7 +57,7 @@ function DodgeGroup({side, w, toggles, color}) {
   const name = render(t, pseudoName(/** @type {import('../types.js').PseudoEntry} */ (w)));
   return (
     <span className={`btn-group on ${color}`} role="group" aria-label={name}>
-      <button type="button" className="g-name" aria-pressed onClick={() => pick(side, w)}>{name}</button>
+      <button type="button" className="g-name" aria-pressed onClick={() => pick(side, w, false)}>{name}</button>
       {toggles.map((x) => (
         <button type="button" key={x.key} className={`g-mode g-toggle${x.on ? ' on' : ''}`} aria-pressed={x.on} onClick={() => toggle(side, x)}>
           {t(`chip.${x.key}`)}
