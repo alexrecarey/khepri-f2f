@@ -135,7 +135,7 @@ test('never the default weapon while there is another', () => {
   }
 });
 
-// Ruling 2 (proposed by Brandon, 2026-11-24, awaiting Alex): a BS Attack, so
+// Ruling 2 (Alex, 2026-12-13): a BS Attack, so
 // every rule of one reaches it. One case per rule that touches the roll.
 
 test('BS Attack (+1B): B3 in the Active Turn, still B1 in ARO; Surprise Attack\'s MOD goes on the target', () => {

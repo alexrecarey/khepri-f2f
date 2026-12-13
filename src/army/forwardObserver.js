@@ -1,4 +1,4 @@
-// Forward Observer (wiki; proposed by Brandon, 2026-11-24, awaiting Alex): a
+// Forward Observer (wiki; Alex, 2026-12-13): a
 // skill used as a BS Attack with a BS Weapon (WIP). A hit puts the target in
 // Targeted State, with no Saving Roll (army/weapons.js noSavingRoll): the
 // results read it from the win chance (rules/smoke.js winState).

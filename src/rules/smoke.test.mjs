@@ -237,7 +237,7 @@ test('a Smoke win is the template, not a State on a target: its ammunition secti
   }
 });
 
-test('Smoke thrown against Forward Observer: Face to Face, like against any shot that needs LoF (proposed by Brandon, 2026-11-24, awaiting Alex)', () => {
+test('Smoke thrown against Forward Observer: Face to Face, like against any shot that needs LoF (Alex, 2026-12-13)', () => {
   const observer = side(profile({wip: 13, skills: [{id: 59, name: 'Forward Observer'}]}), combi, 'fo');
   const r = at8(observer, thrower());
   assert.deepEqual([r.inputs.ammoA, r.inputs.burstA, r.inputs.ammoB, r.inputs.burstB, r.inputs.unopposed], ['STATE', 2, 'SMOKE', 1, false]);
