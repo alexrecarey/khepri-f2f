@@ -12,7 +12,7 @@ import {
 } from './modifiers.js';
 import {clamp} from '../lib/clamp.js';
 import {other} from '../lib/side.js';
-import {calcAmmo, hasImmunity, hasNoEffect, immunityAgainst, immunityFor, immunityNote, saveHalving, shockApplies, vulnerabilityTo} from './saves.js';
+import {calcAmmo, hasImmunity, hasNoEffect, immunityAgainst, immunityFor, immunityNote, killsOutright, saveHalving, shockApplies, vulnerabilityTo} from './saves.js';
 import {bsAttackWeaponMods} from './trooper.js';
 import {ccAttackSkill, isCcAttack} from './closeCombat.js';
 import {smokeName} from './smoke.js';
@@ -110,7 +110,7 @@ export function ammoLines(x, s, ammo, contImmune) {
 }
 
 // What x's hits do to y: PS, ammunition, Continuous Damage, Shock, with the
-// notes on Immunity and Vulnerability. The same for a shot and a CC Attack.
+// notes on State: Dead, Immunity and Vulnerability. The same for a shot and a CC Attack.
 // Returns the inputs, the PS lines (the save section's first lines), the
 // ammunition lines and the notes.
 /**
@@ -144,6 +144,7 @@ export function hitInputs(x, y, side) {
   const lost = vulnerable && immunityFor(/** @type {Trooper} */ (y).traits, row);
   const notes = compact([
     shock && note(side, 'note.shock'),
+    killsOutright(row, y) && note(side, 'note.stateDead', {weapon: row.name}),
     // State-only weapons get a warning instead (no effect), or play as always (Stunned).
     state && !noEffect && note(side, 'note.stateCaused', {weapon: row.name, state: stateMsg(state)}),
     !immunity && contImmune && cont && note(side, 'note.contImmune'),

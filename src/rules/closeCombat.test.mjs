@@ -10,6 +10,7 @@ import {ccAttackMods} from './closeCombat.js';
 import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
 import {deriveInputs as deriveRaw} from './matchup.js';
+import {winState} from './smoke.js';
 import {derive as checked, deriveInputs, profile as baseProfile} from './testFixtures.mjs';
 
 /** @typedef {import('../types.js').WeaponRow} WeaponRow */
@@ -202,6 +203,26 @@ test('PARA CC Weapon: the target saves on PH-6, and its (-X) goes on the opponen
   assert.equal(inputs.damageA, 0);
   assert.equal(inputs.armB, 8);
   assert.equal(inputs.successValueB, 12);
+});
+
+test('State: Dead (Vorpal CC Weapon, both modes): a failed save is Dead, unless Immunity (ARM) / (Enhanced) ignores the Trait', () => {
+  const weapons = [{id: 149, name: 'Vorpal CC Weapon'}];
+  const immunity = (/** @type {string} */ kind) => ({arm: 5, skills: [skill(SKILL.IMMUNITY, kind)]});
+  const dead = 'Active: Vorpal CC Weapon; a failed save is Dead, whatever the VITA or STR (no Unconscious, NWI or Dogged)';
+  for (const key of ['149:CC Mode', '149:BS Mode']) {
+    /** @param {Parameters<typeof trooper>[1]} target */
+    const vs = (target) => {
+      const [active, reactive] = [trooper(key, {weapons}), trooper('cc', target)];
+      const r = derive({active, reactive, rangeCm: 20});
+      return {state: winState(active, false, reactive).state, notes: r.notes, arm: r.inputs.armB};
+    };
+    for (const target of [{arm: 5}, {arm: 5, w: 3, str: true}, immunity('BTS'), immunity('Shock')]) {
+      assert.deepEqual(vs(target), {state: 'Dead', notes: [dead], arm: 0}, `${key} ${JSON.stringify(target)}`);
+    }
+    for (const kind of ['ARM', 'Enhanced']) {
+      assert.deepEqual(vs(immunity(kind)), {state: null, notes: [`Active: target has Immunity (${kind}); ARM=0, State: Dead ignored`], arm: 5}, `${key} ${kind}`);
+    }
+  }
 });
 
 test('Smoke does not stop a CC Attack', () => {

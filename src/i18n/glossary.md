@@ -58,6 +58,7 @@ correct them before merging.
 | Non-lethal | No Letal | Army |
 | Stun ammunition | Aturdidora | Army |
 | Unconscious / Dead | Inconsciente / Muerto | wiki |
+| State: Dead (the weapon Trait) | Estado: Muerto | **check** |
 | Isolated / Stunned | Aislado / Aturdido | wiki |
 | Immobilized-B / Targeted / Possessed | Inmovilizado-B / Marcado / Poseído | Army (program chart); **check** Poseído |
 | Carbonite, Total Control | Carbonita, Control Total; Oblivion, Spotlight, Trinity, Zero Pain unchanged | Army (program chart) |

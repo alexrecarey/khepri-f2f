@@ -47,6 +47,13 @@ test('anything that is not a complete matchup has no card', () => {
   assert.equal(cardFromSetup('?mode=matchup&unitA=999999&unitB=1', army, runEngine), null);
 });
 
+test('a Monofilament CC Weapon link: the card says Dead, with its chance', () => {
+  const q = '?mode=matchup&unitA=503&factionA=601&groupA=1&optionA=1&weaponA=9%3A&unitB=1&factionB=101&groupB=1&optionB=2&range=20';
+  const card = cardFromSetup(q, army, runEngine);
+  assert.ok(card);
+  assert.deepEqual([card.a.n, card.a.l, card.b.l], ['68.6%', 'Dead', 'at least one wound']);
+});
+
 test('a Forward Observer link: the card says Targeted, with its win chance', () => {
   const q = '?mode=matchup&unitA=1&factionA=101&groupA=1&optionA=8&weaponA=fo&unitB=1&factionB=101&groupB=1&optionB=2&range=40';
   const card = cardFromSetup(q, army, runEngine);
