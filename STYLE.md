@@ -175,7 +175,7 @@ Use No LoF (`rules/noLof.js`) as the model:
 
 ## Pull requests
 
-- Base `dev`. Alex merges, by rebase. When your PR needs changes, he (or an
+- Alex merges, by rebase. When your PR needs changes, he (or an
   agent working for him) may push commits onto your branch and squash-merge
   it; pull before you push again, and never force-push over them.
 - The template (`.github/pull_request_template.md`) asks for:
@@ -193,7 +193,7 @@ Use No LoF (`rules/noLof.js`) as the model:
 
 ## Before you open a PR
 
-Go through this on `git diff dev...` and fix what you find. Reviewers use
+Go through this on `git diff main...` and fix what you find. Reviewers use
 the same list.
 
 1. For each new condition, helper, number or skill name: grep for it.
