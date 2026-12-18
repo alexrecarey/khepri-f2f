@@ -305,7 +305,7 @@
  * @property {PseudoEntry[]} pseudo Dodge, Reset..., for the side's role (No ARO on the reactive side only)
  * @property {boolean} teamOps a Team-Ops trooper with upgrades to pick from
  * @property {UpgradeItem[]} upgrades the picked Team-Ops upgrades
- * @property {string[]} unsupportedUpgradeWeapons upgrade weapons the calculator can't roll, for a warning
+ * @property {Message[]} unsupportedUpgradeWeapons the names of the upgrade weapons the calculator can't roll, for a warning
  * @property {boolean} inCover Partial Cover (a Foxhole counts)
  * @property {boolean} targeted the Targeted chip
  * @property {number} hackedReset the Hacked chip's MOD to a Reset (0 for none)

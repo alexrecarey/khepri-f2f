@@ -453,6 +453,17 @@ function loadoutWeapons(option, weapons, keep, cc) {
  */
 export const bsWeapons = (option, weapons) => loadoutWeapons(option, weapons, isBsAttackWeapon, false);
 
+// A loadout weapon in its first mode, whether the calculator rolls it or
+// not: to name one it can't roll (a Team-Ops upgrade's mine) the way every
+// weapon is named (army/names.js weaponName), its ammo extra included.
+/**
+ * @param {import('../types.js').TraitRef} ref the loadout's weapon
+ * @param {Record<string, WeaponRow[]> | null | undefined} weapons
+ * @returns {WeaponEntry | null}
+ */
+export const firstMode = (ref, weapons) =>
+  loadoutWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [ref]}), weapons, () => true, false)[0] ?? null;
+
 /**
  * CC weapons of a loadout (CC Mode of a weapon with several), kind 'cc'.
  * @param {import('../types.js').OptionRow | null | undefined} option

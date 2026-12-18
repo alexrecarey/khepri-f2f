@@ -8,11 +8,11 @@ import {SKILL, SKILL_NAME} from './ids.js';
 import {splitNames, withNames} from './localize.js';
 import {weaponName, weaponNameMsg, weaponNameParts} from './names.js';
 import {army} from './testArmy.mjs';
-import {bsWeapons} from './weapons.js';
+import {bsWeapons, firstMode} from './weapons.js';
 import {translator, tEn} from '../i18n/index.js';
 import esMessages from '../i18n/es.js';
 import {render} from '../i18n/message.js';
-import {pseudoWeapons, trooperWeapons} from '../rules/trooper.js';
+import {pseudoWeapons, resolveSelection, trooperWeapons} from '../rules/trooper.js';
 import {vulnerabilityTo} from '../rules/saves.js';
 import {W, bsAttack} from '../rules/testMatchups.mjs';
 import {option} from '../rules/testFixtures.mjs';
@@ -109,6 +109,23 @@ test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one
   assert.deepEqual(multi[0].modes?.map((w) => w.row.loadoutAmmo), ['AP', 'AP', 'AP']);
 });
 
+test('a weapon the calculator can\'t roll is named by the same formatter: "Shock Mine Dispenser", "Minas Shock"', () => {
+  // The Mine Dispenser (176) with its loadout's Shock.
+  const dispenser = {id: 176, name: '', extra: ['Shock']};
+  assert.equal(weaponName(/** @type {WeaponEntry} */ (firstMode(dispenser, army.weapons)), tEn), 'Shock Mine Dispenser');
+  assert.equal(weaponName(/** @type {WeaponEntry} */ (firstMode(dispenser, es.weapons)), tEs), 'Dispersador de Minas Shock');
+  // Combined Army Team-Ops (1932) with Minelayer, Shock Mine: the warning names the mine in the player's language.
+  const unit = army.units.find((u) => u.id === 1932);
+  assert.ok(unit?.upgrades);
+  const upgrade = unit.upgrades.chart.findIndex((i) => i.label === 'Minelayer, Shock Mine');
+  const f = unit.inFactions[0];
+  const group = unit.byFaction[f].groups[0];
+  const sel = {unitId: unit.id, factionId: f, groupId: group.id, optionId: group.options[0].id, upgrade};
+  for (const [data, t, name] of /** @type {const} */ ([[army, tEn, 'Shock Mine'], [es, tEs, 'Minas Shock']])) {
+    assert.deepEqual(resolveSelection(data, sel)?.unsupportedUpgradeWeapons.map((m) => render(t, m)), [name]);
+  }
+});
+
 test('Vulnerability (Viral) reads the loadout\'s Viral, not the name shown', () => {
   const vulnerable = {skills: [{id: SKILL.VULNERABILITY, name: SKILL_NAME.VULNERABILITY, extra: ['Viral']}], equip: []};
   // A Combi Rifle with Viral, in Spanish ("Fusil Combi Viral"): the tag says Viral.
@@ -129,7 +146,6 @@ const NAME_READS = {
   'src/search/buildIndex.js': 'the picker\'s index: weapons by id, before any loadout picks one',
   'src/search/search.js': 'the picker\'s hit: the index\'s weapon name',
   'src/state/pickerView.js': 'the desktop picker\'s chart line for a weapon id',
-  'src/rules/trooper.js': 'upgrade weapons the calculator can\'t roll: named from the Army\'s list, there is no entry',
 };
 const NAME_READ = /\b(?:row|weapon|w|incoming|entry|base)\??\.(?:name|en)\b|\.row\??\.(?:name|en)\b/;
 
