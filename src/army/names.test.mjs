@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {SKILL, SKILL_NAME} from './ids.js';
 import {splitNames, withNames} from './localize.js';
-import {weaponName, weaponNameMsg, weaponNameParts} from './names.js';
+import {modeName, weaponName, weaponNameMsg, weaponNameParts} from './names.js';
 import {army} from './testArmy.mjs';
 import {bsWeapons, firstMode} from './weapons.js';
 import {translator, tEn} from '../i18n/index.js';
@@ -14,6 +14,7 @@ import esMessages from '../i18n/es.js';
 import {render} from '../i18n/message.js';
 import {pseudoWeapons, resolveSelection, trooperWeapons} from '../rules/trooper.js';
 import {vulnerabilityTo} from '../rules/saves.js';
+import {withModeLabels} from '../rules/weaponModes.js';
 import {W, bsAttack} from '../rules/testMatchups.mjs';
 import {option} from '../rules/testFixtures.mjs';
 import {matchupView} from '../state/matchupView.js';
@@ -24,19 +25,37 @@ import {EMPTY_SIDE} from '../state/schema.js';
 const es = withNames(splitNames(army).core, JSON.parse(readFileSync(new URL('./names.es.json', import.meta.url), 'utf8')), 'es');
 const tEs = translator(esMessages, 'es', es.terms);
 
-// The loadout weapon `id` with `extra`, as fired, from the English or Spanish army.
+// The loadout weapon `id` with `extra`, as fired, from the English or
+// Spanish army; its modes labelled as a side's are (withModeLabels).
 /**
  * @param {number} id
  * @param {string[] | null} extra
  * @param {import('../types.js').Army} [data]
  */
-const fired = (id, extra, data = army) => bsWeapons(option([{id, name: '', ...(extra && {extra})}]), data.weapons);
+const fired = (id, extra, data = army) => withModeLabels([bsWeapons(option([{id, name: '', ...(extra && {extra})}]), data.weapons)])[0];
 
-test('the parts: the loadout\'s ammo, the chart\'s name, the mode', () => {
+test('the parts: the loadout\'s ammo, the chart\'s name, the mode as its button says it', () => {
   // Combi Rifle 33 with AP; Missile Launcher 58, Hit Mode first.
   assert.deepEqual(weaponNameParts(fired(33, ['AP'])[0]), {ammo: 'AP', weapon: 'Combi Rifle', mode: null});
   assert.deepEqual(weaponNameParts(fired(33, null)[0]), {ammo: null, weapon: 'Combi Rifle', mode: null});
-  assert.deepEqual(weaponNameParts(fired(58, null)[0]), {ammo: null, weapon: 'Missile Launcher', mode: 'Hit Mode'});
+  const ml = weaponNameParts(fired(58, null)[0]);
+  assert.deepEqual([ml.ammo, ml.weapon, ml.mode && render(tEn, ml.mode)], [null, 'Missile Launcher', 'Hit']);
+});
+
+test('the mode is the word its button says, in English and Spanish (Alex, 2026-12-18)', () => {
+  // MULTI HMG 4, MULTI Marksman 169, MULTI Red Fury 210 have the Army's long
+  // anti-materiel mode names; their buttons, and so their names, say its ammo.
+  /** @param {WeaponEntry[]} list @param {import('../types.js').Translator} t */
+  const named = (list, t) => list.map((w) => weaponName(w, t, {short: true, mode: true})).sort();
+  assert.deepEqual(named(fired(4, null), tEn), ['HMG (AP)', 'HMG (EXP)', 'HMG (Shock)'].map((m) => `MULTI ${m}`));
+  assert.deepEqual(named(fired(169, null), tEn), ['MULTI Marksman (AP)', 'MULTI Marksman (DA)', 'MULTI Marksman (Shock)']);
+  assert.deepEqual(named(fired(210, null), tEn), ['MULTI Red Fury (AP)', 'MULTI Red Fury (DA)', 'MULTI Red Fury (Shock)']);
+  for (const id of [4, 58, 169, 210, 212, 221]) {
+    for (const [data, t] of /** @type {const} */ ([[army, tEn], [es, tEs]])) {
+      // The name's mode is the button's word (modeName), in both languages.
+      for (const w of fired(id, null, data)) assert.ok(weaponName(w, t, {mode: true}).endsWith(`(${modeName(w, t)})`), `${id} ${t.lang}`);
+    }
+  }
 });
 
 test('the ammo goes where the language\'s Army puts it: "AP Combi Rifle", "Fusil Combi AP"', () => {
@@ -92,7 +111,7 @@ test('ammo a skill adds is not in the name (Alex, 2026-12-18)', () => {
 // The tag per weapon (proposed by Claude for Alex, 2026-12-18, awaiting Alex).
 test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one group of buttons', () => {
   // Fixture MULTI Rifle 2: its AP Mode fires AP already, its Shock Mode doesn't.
-  const modes = bsWeapons(option([{id: 2, name: 'MULTI Rifle', extra: ['AP']}]), W);
+  const modes = withModeLabels([bsWeapons(option([{id: 2, name: 'MULTI Rifle', extra: ['AP']}]), W)])[0];
   assert.deepEqual(modes.map((w) => weaponName(w, tEn, {mode: true})), ['AP MULTI Rifle (AP)', 'AP MULTI Rifle (Shock)']);
   // Agent Dukash's MULTI Rifle (41) with AP: its modes stay one group (by the weapon's id).
   const dukash = army.units.find((u) => u.id === 1514);
@@ -147,7 +166,7 @@ test('Vulnerability (Viral) reads the loadout\'s Viral, not the name shown', () 
 /** @type {Record<string, {why: string, lines: string[]}>} */
 const NAME_READS = {
   'src/army/names.js': {why: 'weaponNameParts: the one place that reads the chart name for display',
-    lines: ['export const weaponNameParts = (w) => ({ammo: w.row.loadoutAmmo ?? null, weapon: w.row.name, mode: w.mode});']},
+    lines: ['export const weaponNameParts = (w) => ({ammo: w.row.loadoutAmmo ?? null, weapon: w.row.name, mode: w.modeLabel ?? null});']},
   'src/army/localize.js': {why: 'builds the rows: the Spanish name, the English one kept as `en`', lines: [
     'for (const [id, rows] of Object.entries(army.weapons)) names.weapons[id] ??= /** @type {string} */ (rows[0]?.name);',
     'return name && name !== row.name ? {...row, name, en: row.name} : row;',

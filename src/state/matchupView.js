@@ -23,7 +23,7 @@ import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
 import {supportwareChips, supportwareInUse} from '../rules/supportware.js';
 import {resolveSelection, withWeapon} from '../rules/trooper.js';
-import {modeLabels, orderModes} from '../rules/weaponModes.js';
+import {orderModes} from '../rules/weaponModes.js';
 import {woundStates} from '../rules/woundStates.js';
 import {winState} from '../rules/smoke.js';
 import {ROLE} from './schema.js';
@@ -87,8 +87,8 @@ const dodgeToggles = (resolved) => [
 // Weapon buttons in list order, a weapon's fire modes gathered into one group
 // by the weapon's id (a CC Mode joins its weapon's BS Mode: Vorpal, Kobra
 // Pistol), never by its name, and put in their order for the side's role:
-//   [{key, id, w, modes?, labels?}]  modes / labels only for a weapon
-//   with several fire modes (labels: modeLabels, descriptors until rendered).
+//   [{key, id, w, modes?}]  modes only for a weapon with several fire
+//   modes, each with its button's label (`modeLabel`, resolveSelection).
 /**
  * @param {Choice[]} list
  * @param {'active' | 'reactive'} role
@@ -110,7 +110,6 @@ function weaponGroups(list, role) {
   for (const g of groups) {
     if (!g.modes) continue;
     g.modes = orderModes(g.modes, role, sortWeapons);
-    g.labels = modeLabels(g.modes);
   }
   return groups;
 }
@@ -286,7 +285,7 @@ export function matchupCore(army, matchup) {
 
 /**
  * The core in t's language: every descriptor rendered (ledger lines and
- * notes, zone lines, wound states, mode labels), the Team-Ops labels in its
+ * notes, zone lines, wound states), the Team-Ops labels in its
  * unit. `derived` stays the core's: the rules' output, descriptors and all.
  * t: the player's translator (src/i18n), with the army's terms.
  * @param {MatchupCore} core
@@ -311,7 +310,6 @@ export function renderMatchup(core, t = tEn) {
   /** @param {SideView} x */
   const side = (x) => ({
     ...x,
-    groups: x.groups.map((g) => (g.labels ? {...g, labels: new Map([...g.labels].map(([k, m]) => [k, say(m)]))} : g)),
     teamOps: x.teamOps && {chart: x.teamOps.chart.map(t.inchText), ball: x.teamOps.ball.map(t.inchText)},
   });
   const A = side(core.A);

@@ -1,13 +1,14 @@
 // A side card's weapon buttons (CC weapons included): each weapon a button,
 // a weapon with several fire modes a group (name + one button per mode).
-import {weaponName} from '../army/names.js';
+import {modeName, weaponName} from '../army/names.js';
 import {isPseudo} from '../army/weapons.js';
 import {pickWeapon} from '../state/actions.js';
 import {dispatch} from '../state/store.js';
 import {useT} from './i18n.jsx';
 
 // Button text: the short name and fire mode, "Missile L. (Blast)"; the title
-// the full name (army/names.js weaponName). The full stat line (B, PS, ammo)
+// the full name (army/names.js weaponName). A mode's button says the word
+// the name gives it (modeName): "DA", "Blast". The full stat line (B, PS, ammo)
 // belongs to the results, not to a button.
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
 
@@ -61,15 +62,14 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
         // other modes outlined.
         <span key={g.key} className={`btn-group ${color}${g.modes.some((w) => w.key === selected) ? ' on' : ''}`}
           role="group" aria-label={weaponName(g.modes[0], t, {short: true})}>
-          {/* A group with modes has their labels, rendered (renderMatchup). */}
-          <button type="button" className="g-name" title={`${weaponName(g.modes[0], t)}: ${/** @type {Map<string, string>} */ (g.labels).get(g.modes[0].key)}`}
+          <button type="button" className="g-name" title={weaponName(g.modes[0], t, {mode: true})}
             aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off} onClick={() => pick(side, /** @type {WeaponEntry[]} */ (g.modes)[0], sfOn)}>
             {weaponName(g.modes[0], t, {short: true})}
           </button>
           {/** @type {WeaponEntry[]} */ (g.modes).map((w) => (
             <button type="button" key={w.key} className={`g-mode${selected === w.key ? ' on' : ''}`}
               aria-pressed={selected === w.key} title={weaponName(w, t, {mode: true})} disabled={g.off} onClick={() => pick(side, w, sfOn)}>
-              {/** @type {Map<string, string>} */ (g.labels).get(w.key)}
+              {modeName(w, t)}
               {sfOn && selected === w.key && <SfTag />}
             </button>
           ))}

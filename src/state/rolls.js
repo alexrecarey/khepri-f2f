@@ -92,8 +92,8 @@ function chances(s, params) {
   return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
-// The side's weapon as its button names it, mode and all: "Missile L.
-// (Blast)", "Kobra Pistol (CC)" (Alex, 2026-12-18).
+// The side's weapon as its button names it, the mode by its button's word:
+// "Missile L. (Blast)", "Kobra Pistol (CC)", "MULTI HMG (EXP)" (Alex, 2026-12-18).
 /**
  * @param {import('../types.js').Choice | null | undefined} w
  * @param {Translator} t

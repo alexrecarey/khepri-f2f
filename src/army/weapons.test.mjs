@@ -8,6 +8,7 @@ import {effectiveTraits} from './traits.js';
 import {WEAPON_KINDS, bsWeapons, ccWeapons, isPseudo, isTemplate, parseWeaponMods, rolls} from './weapons.js';
 import {weaponName} from './names.js';
 import {pseudoWeapons} from '../rules/trooper.js';
+import {withModeLabels} from '../rules/weaponModes.js';
 import {weaponTable} from '../rules/testFixtures.mjs';
 import {army} from './testArmy.mjs';
 import {tEn} from '../i18n/index.js';
@@ -92,7 +93,8 @@ test('a mode that fires the extra\'s ammo already is only tagged; the weapon\'s 
     ],
   });
   /** @param {number} id @param {string} extra */
-  const modes = (id, extra) => bsWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [{id, name: '', extra: [extra]}]}), X);
+  // Labelled as a side's are (rules/weaponModes.js withModeLabels): each mode is named as its button says it.
+  const modes = (id, extra) => withModeLabels([bsWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [{id, name: '', extra: [extra]}]}), X)])[0];
   /** @param {number} id @param {string} mode */
   const chart = (id, mode) => X[id].find((r) => r.mode === mode);
 
@@ -102,7 +104,7 @@ test('a mode that fires the extra\'s ammo already is only tagged; the weapon\'s 
   assert.deepEqual(t2.find((w) => w.mode === 'Hit Mode')?.row.ammo, ['T2']);
 
   const shock = modes(2, 'Shock');
-  assert.deepEqual(shock.map((w) => weaponName(w, tEn, {mode: true})), ['Shock MULTI Rifle (AP)', 'Shock MULTI Rifle (Shock)']);
+  assert.deepEqual(shock.map((w) => weaponName(w, tEn, {mode: true})), ['Shock MULTI Rifle (AP+Shock)', 'Shock MULTI Rifle (Shock)']);
   assert.deepEqual(shock.find((w) => w.mode === 'Shock Mode')?.row, {...chart(2, 'Shock Mode'), loadoutAmmo: 'Shock'});
   assert.deepEqual(shock.find((w) => w.mode === 'Shock Mode')?.row.ammo, ['Shock']);
   assert.deepEqual(shock.find((w) => w.mode === 'AP Mode')?.row.ammo, ['AP', 'Shock']);

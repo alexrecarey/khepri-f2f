@@ -10,6 +10,7 @@ import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/trai
 import {ammoTypes, bsWeapons, ccWeapons, firstMode, hasAmmo, hasShockAmmo, isBsAttackWeapon} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
 import {smokeBand} from './smoke.js';
+import {withModeLabels} from './weaponModes.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -204,8 +205,9 @@ export function resolveSelection(army, sel, side = 'B') {
   // What the trooper can roll with, built once: the side card shows these
   // lists and the weapon key is looked up in them. BS and CC weapons and
   // programs need a loadout; Dodge and Reset only a profile.
-  const weapons = option ? trooperWeapons(option, army.weapons, traits) : [];
-  const ccWeapons = option ? trooperCcWeapons(option, army.weapons, traits) : [];
+  const [weapons, ccWeapons] = option
+    ? withModeLabels([trooperWeapons(option, army.weapons, traits), trooperCcWeapons(option, army.weapons, traits)])
+    : [[], []];
   const programs = option ? trooperPrograms(traits, army.lang) : [];
   // No ARO is looked up whichever the side (a share link may carry it), but
   // only the reactive side is offered it.

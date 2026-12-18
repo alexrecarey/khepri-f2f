@@ -262,6 +262,8 @@
  * @property {'bs' | 'smoke' | 'template' | 'cc' | 'program'} kind
  * @property {number | string} id the Army's weapon id, a number (a program's or Forward Observer's: its key)
  * @property {string | null} mode the firing mode
+ * @property {Message} [modeLabel] on a mode of a weapon with several, its button's word ("DA", "Blast", "CC"):
+ *   set with the side's lists (rules/weaponModes.js withModeLabels); army/names.js weaponName names the mode by it
  * @property {WeaponRow} row as fired: the loadout's ammo extra applied
  * @property {WeaponMods} mods
  * @property {true} [zoc] reaches the Zone of Control instead of range bands
@@ -854,7 +856,6 @@
  * @property {number | string} [id] a pseudo-weapon has none
  * @property {Choice} w the first (or only) mode
  * @property {WeaponEntry[]} [modes] a weapon with several fire modes, in the role's order
- * @property {Map<string, Message>} [labels] the mode labels (rules/weaponModes.js modeLabels), by key
  * @property {true} [off] can't be picked: No LoF leaves the reactive only No ARO or a Dodge (rules/noLof.js)
  */
 

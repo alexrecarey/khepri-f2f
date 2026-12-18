@@ -10,6 +10,7 @@ import {deriveInputs as deriveRaw} from './matchup.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {resolveSelection, trooperWeapons} from './trooper.js';
+import {withModeLabels} from './weaponModes.js';
 import {W, side, combi, immune, sansLines, shotAt, withExtra, label, byIsc, bsAttackAP, bsAttack, shoot, minus3, warhorse, flamer, duel, at, shooter} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
@@ -142,7 +143,7 @@ test('template burst comes from loadout extras (Dog-Warrior B2 Chain Rifle)', ()
 test('BS Attack (AP) on the profile gives every BS weapon AP', () => {
   const p = profile({skills: [bsAttackAP]});
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 3, name: 'Heavy Flamethrower'}, {id: 2, name: 'MULTI Rifle'}]);
-  const labels = trooperWeapons(o, W, effectiveTraits(p, o)).map(label);
+  const labels = withModeLabels([trooperWeapons(o, W, effectiveTraits(p, o))])[0].map(label);
   assert.deepEqual(labels, [
     'Combi Rifle · B3 · PS7 · AP',
     'Heavy Flamethrower · B1 · PS6 · AP+Fire',
@@ -205,10 +206,11 @@ test('Immunity (AP) ignores AP halving only, not E/M BTS/2', () => {
 test('BS Attack (T2) adds T2 to every BS Attack', () => {
   const p = profile({skills: [bsAttack('T2')]});
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 2, name: 'MULTI Rifle'}, {id: 10, name: 'T2 Rifle'}]);
-  assert.deepEqual(trooperWeapons(o, W, effectiveTraits(p, o)).map(label), [
+  // A mode is named as its button says it, the skill's T2 included.
+  assert.deepEqual(withModeLabels([trooperWeapons(o, W, effectiveTraits(p, o))])[0].map(label), [
     'Combi Rifle · B3 · PS7 · T2',
-    'MULTI Rifle (AP) · B3 · PS7 · AP+T2',
-    'MULTI Rifle (Shock) · B3 · PS7 · Shock+T2',
+    'MULTI Rifle (AP+T2) · B3 · PS7 · AP+T2',
+    'MULTI Rifle (Shock+T2) · B3 · PS7 · Shock+T2',
     'T2 Rifle · B3 · PS6 · T2',             // already T2: unchanged
   ]);
   assert.equal(shoot([bsAttack('T2')], [{id: 1, name: 'Combi Rifle'}], '1:').inputs.ammoA, 'T2');

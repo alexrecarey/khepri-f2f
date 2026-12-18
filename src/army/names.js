@@ -1,6 +1,6 @@
 // Display names shared by the search index, the picker, the side cards and
 // saved rolls; and the one way a weapon is named (weaponName, below).
-import {msg, render, term} from '../i18n/message.js';
+import {msg, render} from '../i18n/message.js';
 import {words} from '../search/text.js';
 import {sharedLoadoutName} from './shortNames.js';
 import {ammoMsg, isPseudo, pseudoName} from './weapons.js';
@@ -80,30 +80,23 @@ const shortWeaponName = (name, lang) => (SHORT_WEAPON[lang] ?? SHORT_WEAPON.en).
 //           withAmmoExtra): "AP" on Acmon's Combi Rifle. Ammo a skill adds
 //           (BS Attack (AP)) is not part of the name (Alex, 2026-12-18).
 //   weapon  the chart's name, in the army's language
-//   mode    the fire mode, on a weapon with several (every row with a mode is one of several)
+//   mode    the fire mode, on a weapon with several: the word its mode
+//           button says (`modeLabel`, rules/weaponModes.js withModeLabels),
+//           "DA", "Blast", "CC"; one rule for the button and the name
 // weaponName puts them together for every screen: the weapon buttons, the
 // range footer, the ledger, saved rolls, the share card and the Worker's
 // card. weaponNameMsg is the same name as a message (i18n/message.js), for
 // the rules' notes and ledger lines. The language sets the word order
 // ('weapon.withAmmo': "AP Combi Rifle", "Fusil Combi AP", as each Army
-// writes its own), and the mode's word (the Army's translation, per weapon).
+// writes its own).
 
-/** @typedef {{ammo: string | null, weapon: string, mode: string | null}} WeaponNameParts */
+/** @typedef {{ammo: string | null, weapon: string, mode: import('../types.js').Message | null}} WeaponNameParts */
 
 /**
  * @param {WeaponEntry} w
  * @returns {WeaponNameParts}
  */
-export const weaponNameParts = (w) => ({ammo: w.row.loadoutAmmo ?? null, weapon: w.row.name, mode: w.mode});
-
-// "Hit Mode" -> "Hit", "Modo Impacto" -> "Impacto": the mode in the player's
-// language, without the word for mode.
-const MODE_WORD = / Mode$|^Modo /i;
-/**
- * @param {WeaponEntry} w
- * @returns {import('../types.js').MessageTerm}
- */
-export const modeMsg = (w) => ({...term('modes', w.mode ?? '', w.id), strip: MODE_WORD});
+export const weaponNameParts = (w) => ({ammo: w.row.loadoutAmmo ?? null, weapon: w.row.name, mode: w.modeLabel ?? null});
 
 // The one assembly: [ammo + chart name in the language's order] (mode).
 // A choice that is not a weapon is named as itself ("Dodge").
@@ -118,7 +111,7 @@ function nameMsg(w, {short, mode}, lang) {
   const parts = weaponNameParts(w);
   const weapon = short ? shortWeaponName(parts.weapon, lang) : parts.weapon;
   const name = parts.ammo ? msg('weapon.withAmmo', {ammo: ammoMsg(parts.ammo), name: weapon}) : weapon;
-  return mode && parts.mode ? msg('weapon.withMode', {name, mode: modeMsg(w)}) : name;
+  return mode && parts.mode ? msg('weapon.withMode', {name, mode: parts.mode}) : name;
 }
 
 // The weapon's name as every screen shows it: "AP Combi Rifle", short
@@ -130,6 +123,13 @@ function nameMsg(w, {short, mode}, lang) {
  * @returns {string}
  */
 export const weaponName = (w, t, {short = false, mode = false} = {}) => render(t, nameMsg(w, {short, mode}, t.lang));
+
+// The mode as its button says it: "DA", "Blast", "Impacto".
+/**
+ * @param {WeaponEntry} w a mode of a weapon with several, its side resolved
+ * @param {Translator} t
+ */
+export const modeName = (w, t) => render(t, /** @type {import('../types.js').Message} */ (w.modeLabel));
 
 // The full name as a message, for the rules, which never translate (a short
 // name depends on the language, so a message is never short).

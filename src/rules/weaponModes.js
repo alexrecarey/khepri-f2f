@@ -8,9 +8,8 @@
 //   - DA wins over AP, AP over Shock;
 //   - Boarding Pistol always defaults to its Direct Template.
 // A weapon not listed falls back to the default-weapon keys (defaultWeapon.js).
-import {modeMsg} from '../army/names.js';
 import {ammoMsg, isImpactTemplate} from '../army/weapons.js';
-import {list} from '../i18n/message.js';
+import {list, term} from '../i18n/message.js';
 
 // 'Anti-materiel Mode', 'Anti-Material Mode', 'Antimaterial Mode' -> 'am';
 // otherwise the mode's first word: 'ap', 'shock', 'blast', 'hit', 'burst'...
@@ -72,6 +71,15 @@ const ammoKey = (w) => (w.row.ammo ?? ['N']).map((a) => a.toUpperCase()).join('+
 /** @param {WeaponEntry} w */
 const ammoLabel = (w) => list((w.row.ammo ?? ['N']).map(ammoMsg), '+');
 
+// "Hit Mode" -> "Hit", "Modo Impacto" -> "Impacto": the mode in the player's
+// language, without the word for mode.
+const MODE_WORD = / Mode$|^Modo /i;
+/**
+ * @param {WeaponEntry} w
+ * @returns {import('../types.js').MessageTerm}
+ */
+const modeMsg = (w) => ({...term('modes', w.mode ?? '', w.id), strip: MODE_WORD});
+
 // What each mode's button says: its ammo (DA, EXP, AP, Shock, AP+DA), so a
 // MULTI weapon reads [MULTI Rifle | AP | Shock | DA]. Where a mode is a
 // template the ammo doesn't tell them apart, so Hit / Blast stays; so does
@@ -88,4 +96,26 @@ export function modeLabels(modes) {
   const keys = modes.map(ammoKey);
   const clash = new Set(keys).size < keys.length;
   return new Map(modes.map((w) => [w.key, template || clash ? modeMsg(w) : ammoLabel(w)]));
+}
+
+// The side's BS and CC lists, each mode of a weapon with several carrying
+// its button's label (`modeLabel`, modeLabels above): the one word for a
+// mode, which its button and every name with the mode (army/names.js
+// weaponName) say. Labelled over both lists, as a CC Mode joins its
+// weapon's BS Mode (Kobra Pistol: "BS" / "CC"), and after the trooper's
+// skills, as its buttons were ("Shock+T2" with BS Attack (T2)).
+/**
+ * @template {WeaponEntry[][]} L
+ * @param {L} lists
+ * @returns {L}
+ */
+export function withModeLabels(lists) {
+  /** @type {Map<WeaponEntry['id'], WeaponEntry[]>} */
+  const byId = new Map();
+  for (const w of lists.flat()) if (w.mode) byId.set(w.id, [...(byId.get(w.id) ?? []), w]);
+  const labels = new Map([...byId.values()].flatMap((modes) => [...modeLabels(modes)]));
+  return /** @type {L} */ (lists.map((l) => l.map((w) => {
+    const modeLabel = labels.get(w.key);
+    return modeLabel ? {...w, modeLabel} : w;
+  })));
 }

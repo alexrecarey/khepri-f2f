@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {splitNames, withNames} from '../army/localize.js';
+import {modeName, weaponName} from '../army/names.js';
 import {army} from '../army/testArmy.mjs';
 import {translator, tEn} from '../i18n/index.js';
 import esMessages from '../i18n/es.js';
@@ -25,6 +26,7 @@ const corax = {...EMPTY_SIDE, unitId: 1934, factionId: 603, groupId: 1, optionId
 const bayara = {...EMPTY_SIDE, unitId: 1866, factionId: 202, groupId: 1, optionId: 1};     // Kobra Pistol: BS Mode, CC Mode
 const e112 = {...EMPTY_SIDE, unitId: 255, factionId: 301, groupId: 1, optionId: 1};        // Boarding Pistol: Blast, Hit
 const boyg = {...EMPTY_SIDE, unitId: 1507, factionId: 106, groupId: 1, optionId: 1};       // Missile Launcher: Blast, Hit
+const gator = {...EMPTY_SIDE, unitId: 1580, factionId: 501, groupId: 1, optionId: 1};      // MULTI HMG: AP, Shock, Anti-materiel
 
 const headline = /** @type {import('../types.js').Headline} */ ({kind: 'win', kinds: {active: 'win', reactive: 'win'}, fallback: false,
   text: {active: '1', reactive: '2'}, label: {active: 'a', reactive: 'r'}});
@@ -66,6 +68,18 @@ test('a weapon with fire modes: the saved roll, the card and the ledger name the
   assert.deepEqual(names(bayara, '221:BS Mode', 'en'), ['Kobra Pistol (BS)', 'Kobra Pistol (BS)', 'Kobra Pistol (BS)', 'Kobra Pistol']);
   assert.deepEqual(names(bayara, '221:CC Mode', 'en'), ['Kobra Pistol (CC)', 'Kobra Pistol (CC)', 'Kobra Pistol (CC)', 'Kobra Pistol']);
   assert.deepEqual(names(bayara, '221:CC Mode', 'es'), ['Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra']);
+});
+
+test('the mode is named as its button says it: a MULTI HMG\'s anti-materiel mode is "EXP" (Alex, 2026-12-18)', () => {
+  // The Army calls it "Anti-materiel Mode" ("Modo Antimaterial"); its button says its ammo.
+  assert.deepEqual(names(gator, '4:Anti-materiel Mode', 'en'), ['MULTI HMG (EXP)', 'MULTI HMG (EXP)', 'MULTI HMG (EXP)', 'MULTI Heavy Machine Gun']);
+  assert.deepEqual(names(gator, '4:Anti-materiel Mode', 'es').slice(0, 3), Array(3).fill('Ametralladora MULTI (EXP)'));
+  assert.deepEqual(names(gator, '4:AP Mode', 'en').slice(0, 3), Array(3).fill('MULTI HMG (AP)'));
+  // Each mode button says the word every name gives the mode.
+  for (const [data, t] of /** @type {const} */ ([[army, tEn], [es, tEs]])) {
+    const g = matchupView(data, {A: gator, B: e112, rangeCm: 40}, t).A.groups.find((x) => x.id === 4);
+    for (const w of g?.modes ?? []) assert.ok(weaponName(w, t, {short: true, mode: true}).endsWith(`(${modeName(w, t)})`), w.key);
+  }
 });
 
 test('a weapon\'s fire modes are one group of buttons', () => {

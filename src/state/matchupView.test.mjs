@@ -12,6 +12,7 @@ import es from '../i18n/es.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {unitById} from '../army/lookup.js';
+import {modeName} from '../army/names.js';
 import {army, unitByIsc} from '../army/testArmy.mjs';
 import {matchupRollSummary, matchupShareCard} from './rolls.js';
 import {headline} from '../results/headline.js';
@@ -138,9 +139,8 @@ test('CC weapons are in the weapon list; a CC Mode joins its weapon as a BS / CC
   assert.ok(kobra);
   const v = matchupView(army, {A: kobra, B: chaksa, rangeCm: 40});
   const g = v.A.groups.find((x) => x.id === 221);
-  assert.ok(g && g.modes && g.labels);
-  const labels = g.labels;
-  assert.deepEqual(g.modes.map((w) => labels.get(w.key)), ['BS', 'CC']);
+  assert.ok(g && g.modes);
+  assert.deepEqual(g.modes.map((w) => modeName(w, tEn)), ['BS', 'CC']);
   assert.ok(v.A.groups.some((x) => x.w.kind === 'cc' && !x.modes));
   // The default stays a shot.
   assert.equal(v.A.resolved?.weapon?.kind, 'bs');
