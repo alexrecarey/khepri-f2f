@@ -133,7 +133,8 @@ function bandMod(resolved, to) {
 // the other side's resolution, for what follows both picks. With no army (`resolved`
 // null) it is the empty side, so this is the one place that builds the fields
 // (types.js SideView).
-// Language-free: renderMatchup words the mode labels and the Team-Ops options.
+// Language-free: renderMatchup words the Team-Ops options; the weapon
+// buttons name each weapon and mode (army/names.js weaponName, modeName).
 /**
  * @param {Army | null} army
  * @param {Side} side
