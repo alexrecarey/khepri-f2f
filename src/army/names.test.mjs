@@ -108,7 +108,7 @@ test('ammo a skill adds is not in the name (Alex, 2026-12-18)', () => {
   assert.equal(weaponName(ap, tEn), 'AP Combi Rifle');
 });
 
-// The tag per weapon (proposed by Claude for Alex, 2026-12-18, awaiting Alex).
+// The tag per weapon (Alex, 2026-12-18).
 test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one group of buttons', () => {
   // Fixture MULTI Rifle 2: its AP Mode fires AP already, its Shock Mode doesn't.
   const modes = withModeLabels([bsWeapons(option([{id: 2, name: 'MULTI Rifle', extra: ['AP']}]), W)])[0];
