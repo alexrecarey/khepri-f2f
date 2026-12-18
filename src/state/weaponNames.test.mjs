@@ -1,6 +1,8 @@
 // How a weapon is named on each screen that names it: the saved roll, the
 // share card, the ledger's weapon, its Burst line and the notes, in English
-// and Spanish.
+// and Spanish. One formatter names it everywhere (army/names.js weaponName):
+// the loadout's ammo in the language's order ("AP Combi Rifle", "Fusil Combi
+// AP").
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,19 +45,21 @@ function names(side, weaponKey, lang) {
 
 test('a loadout\'s ammo extra is in the weapon\'s name on every screen', () => {
   assert.deepEqual(names(acmon, '33:', 'en'), Array(4).fill('AP Combi Rifle'));
-  assert.deepEqual(names(acmon, '33:', 'es'), Array(4).fill('AP Fusil Combi'));
+  // The Spanish Army writes the ammo after the name.
+  assert.deepEqual(names(acmon, '33:', 'es'), Array(4).fill('Fusil Combi AP'));
   assert.deepEqual(names(treitak, '33:', 'en'), Array(4).fill('T2 Combi Rifle'));
-  assert.deepEqual(names(treitak, '33:', 'es'), Array(4).fill('T2 Fusil Combi'));
+  assert.deepEqual(names(treitak, '33:', 'es'), Array(4).fill('Fusil Combi T2'));
   assert.deepEqual(names(corax, '33:', 'en'), Array(4).fill('Viral Combi Rifle'));
-  assert.deepEqual(names(corax, '33:', 'es'), Array(4).fill('Viral Fusil Combi'));
+  assert.deepEqual(names(corax, '33:', 'es'), Array(4).fill('Fusil Combi Viral'));
   // No extra: the chart's name.
   assert.deepEqual(names(corax, '72:', 'en'), Array(4).fill('Flash Pulse'));
   assert.deepEqual(names(corax, '72:', 'es'), Array(4).fill('Pulso Flash'));
 });
 
 test('a weapon with fire modes: the saved roll and the card name a CC Mode only', () => {
-  assert.deepEqual(names(boyg, '58:Hit Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile Launcher', 'Missile Launcher']);
-  assert.deepEqual(names(boyg, '58:Blast Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile Launcher', 'Missile Launcher']);
+  // The ledger's weapon is in short, as the ledger shows it.
+  assert.deepEqual(names(boyg, '58:Hit Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile L.', 'Missile Launcher']);
+  assert.deepEqual(names(boyg, '58:Blast Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile L.', 'Missile Launcher']);
   assert.deepEqual(names(boyg, '58:Blast Mode', 'es'), Array(4).fill('Lanzamisiles'));
   assert.deepEqual(names(e112, '212:Hit Mode', 'en'), Array(4).fill('Boarding Pistol'));
   assert.deepEqual(names(e112, '212:Blast Mode', 'es'), Array(4).fill('Pistola de Abordaje'));

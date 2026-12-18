@@ -13,14 +13,16 @@ import {
 
 // Vulnerability (wiki): no Immunity against the bracketed weapon, e.g. any
 // weapon with "Viral" in its name. Returns the bracketed name, or null.
-// Matched on the English name (`en` when the names are in another language).
+// Matched on the data, never on a name as shown: the loadout's ammo extra
+// (a Combi Rifle with Viral, army/weapons.js withAmmoExtra) and the chart's
+// English name (`en` when the names are in another language).
 /**
  * @param {MaybeTraits} targetTraits
  * @param {MaybeRow} row
  * @returns {string | null}
  */
 export function vulnerabilityTo(targetTraits, row) {
-  const name = (row?.en ?? row?.name ?? '').toLowerCase();
+  const name = [row?.loadoutAmmo, row?.en ?? row?.name].filter(Boolean).join(' ').toLowerCase();
   return (targetTraits?.skills ?? [])
     .filter((s) => s.id === SKILL.VULNERABILITY)
     .flatMap((s) => s.extra ?? [])

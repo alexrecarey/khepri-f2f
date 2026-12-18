@@ -6,6 +6,7 @@
 //
 // Every MOD here is a line {value, label} (label: i18n/message.js); deriveInputs (matchup.js) adds
 // them up and the ledger lists them, so a rule lives only in this file.
+import {weaponNameMsg} from '../army/names.js';
 import {SKILL} from '../army/ids.js';
 import {extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
@@ -133,7 +134,7 @@ export function ccAttackMods(x, active) {
   if (skill.mod) lines.push({value: skill.mod, label: msg('skill.ccAttackMod', {mod: `+${skill.mod}`})});
   for (const p of row.props ?? []) {
     const m = /^CC Attack \(\+(\d+)\)$/.exec(p);
-    if (m) lines.push({value: Number(m[1]), label: msg('weapon.withMod', {name: row.name, mod: `+${m[1]}`})});
+    if (m) lines.push({value: Number(m[1]), label: msg('weapon.withMod', {name: weaponNameMsg(x.weapon), mod: `+${m[1]}`})});
   }
   if ((row.props ?? []).includes('Improvised')) lines.push({value: IMPROVISED_MOD, label: msg('cc.improvised')});
   return lines;
@@ -153,7 +154,7 @@ export function ccOpposingMods(x) {
   const skill = ccAttackSkill(x.traits);
   if (skill.opponent) lines.push({value: skill.opponent, label: msg('skill.ccAttackMod', {mod: skill.opponent})});
   const weapon = x.weapon.mods?.opponent ?? 0;
-  if (weapon) lines.push({value: weapon, label: msg('weapon.withMod', {name: x.weapon.name, mod: weapon})});
+  if (weapon) lines.push({value: weapon, label: msg('weapon.withMod', {name: weaponNameMsg(x.weapon), mod: weapon})});
   return lines;
 }
 
@@ -180,7 +181,7 @@ export const naturalBornWarrior = (x, y) =>
 export function ccBurst(x, active, y) {
   const {row, mods} = x.weapon;
   /** @type {(Mod & {aro?: true})[]} */
-  const lines = [{value: row.burst ?? 1, label: x.weapon.name}];
+  const lines = [{value: row.burst ?? 1, label: weaponNameMsg(x.weapon)}];
   const extra = (mods?.burst ?? 0) + ccAttackSkill(x.traits).burst;
   if (extra) lines.push({value: extra, label: msg('cc.loadoutOrCcAttack')});
   if (!active) {

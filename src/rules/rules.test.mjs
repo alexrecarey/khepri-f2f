@@ -242,7 +242,7 @@ test('BS Weapon (PH) / (WIP) roll against PH / WIP', () => {
   const f = polaris.inFactions[0];
   const group = /** @type {import('../types.js').GroupRow} */ (polaris.byFaction[f].groups.find((g) => g.profiles[0].ph === 16));
   const o = group.options[0];
-  const grenades = /** @type {WeaponEntry} */ (bsWeapons(o, army.weapons).find((w) => w.name === 'Grenades'));
+  const grenades = /** @type {WeaponEntry} */ (bsWeapons(o, army.weapons).find((w) => w.row.name === 'Grenades'));
   const x = /** @type {Trooper} */ (resolveSelection(army, {unitId: polaris.id, factionId: f, groupId: group.id, optionId: o.id, weaponKey: grenades.key}));
   const r = derive({active: x, reactive: null, rangeCm: 20}).inputs;
   assert.equal(r.successValueA, 16 + /** @type {number} */ (rangeModFor(grenades.row, 20)));
@@ -278,7 +278,7 @@ test('Team-Ops upgrades: stat, equipment, TacBall weapon, unsupported weapon war
   assert.ok(pick(idx(upgrades.chart, 'Multispectral Visor L1')).traits.equip.some((e) => e.name === 'Multispectral Visor L1'));
 
   const tac = pick(null, idx(upgrades.ball, 'Plasma Carbine'));
-  assert.ok(bsWeapons(tac.option, army.weapons).some((w) => w.name === 'Plasma Carbine'));
+  assert.ok(bsWeapons(tac.option, army.weapons).some((w) => w.row.name === 'Plasma Carbine'));
 
   const mines = pick(idx(upgrades.chart, 'Minelayer, Shock Mine'));
   const w = bsWeapons(mines.option, army.weapons)[0];

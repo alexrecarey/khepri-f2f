@@ -1,11 +1,11 @@
 // Run with: yarn test:js
-// Every weapon entry carries one `kind` (WEAPON_KINDS), set where it is built,
-// over the whole committed army.json.
+// Weapon entries over the whole committed army.json: each carries one `kind`
+// (WEAPON_KINDS), set where it is built; a loadout's ammo extra tags its row.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {trooperPrograms} from './hacking.js';
 import {effectiveTraits} from './traits.js';
-import {WEAPON_KINDS, bsWeapons, ccWeapons, isPseudo, isTemplate, rolls} from './weapons.js';
+import {WEAPON_KINDS, bsWeapons, ccWeapons, isPseudo, isTemplate, parseWeaponMods, rolls} from './weapons.js';
 import {pseudoWeapons} from '../rules/trooper.js';
 import {army} from './testArmy.mjs';
 
@@ -42,13 +42,49 @@ test('isPseudo and rolls split the kinds', () => {
   assert.equal(rolls(null), false);
 });
 
-test('a loadout ammo extra is in the name: AP Thunderbolt, T2 Combi Rifle, Viral Combi Rifle', () => {
-  // Thunderbolt 207, Combi Rifle 33; the extra is the loadout's.
-  const name = (id, extra) => bsWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [{id, name: '', extra}]}), army.weapons)[0].name;
-  assert.equal(name(207, ['AP']), 'AP Thunderbolt');
-  assert.equal(name(33, ['AP', '+1B']), 'AP Combi Rifle');
-  assert.equal(name(33, ['T2']), 'T2 Combi Rifle');
-  assert.equal(name(33, ['Viral']), 'Viral Combi Rifle');
-  assert.equal(name(207, null), 'Thunderbolt');
-  assert.equal(name(207, ['+1B']), 'Thunderbolt');
+/**
+ * The loadout's weapon `id` with `extra`, as fired.
+ * @param {number} id
+ * @param {string[] | null} extra
+ */
+const fired = (id, extra) => bsWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [{id, name: '', extra}]}), army.weapons)[0];
+
+test('a loadout ammo extra tags the row with its ammo; the row keeps the chart\'s name', () => {
+  // Thunderbolt 207, Combi Rifle 33.
+  const tag = (id, extra) => [fired(id, extra).row.name, fired(id, extra).row.loadoutAmmo];
+  assert.deepEqual(tag(207, ['AP']), ['Thunderbolt', 'AP']);
+  assert.deepEqual(tag(33, ['AP', '+1B']), ['Combi Rifle', 'AP']);
+  assert.deepEqual(tag(33, ['T2']), ['Combi Rifle', 'T2']);
+  assert.deepEqual(tag(33, ['Shock']), ['Combi Rifle', 'Shock']);
+  assert.deepEqual(tag(33, ['Viral']), ['Combi Rifle', 'Viral']);
+  assert.deepEqual(tag(207, null), ['Thunderbolt', undefined]);
+  assert.deepEqual(tag(207, ['+1B']), ['Thunderbolt', undefined]);
+});
+
+test('a row that fires the extra\'s ammo already is not tagged, nor changed', () => {
+  // AP Rifle 32, T2 Rifle 42, Shock Marksman Rifle 155, Viral Combi Rifle 83:
+  // the chart's row, as it is.
+  for (const [id, extra] of /** @type {[number, string][]} */ ([[32, 'AP'], [42, 'T2'], [155, 'Shock'], [83, 'Viral']])) {
+    assert.deepEqual(fired(id, [extra]).row, army.weapons[id][0], `${id} ${extra}`);
+  }
+});
+
+test('army: a loadout weapon has one ammo extra at most', () => {
+  // row.loadoutAmmo is one ammo: a weapon with two would lose one from its name.
+  const isAmmo = (x) => {
+    const mods = parseWeaponMods([x]);
+    return mods.forceAP || mods.ammo !== null;
+  };
+  let seen = 0;
+  for (const u of army.units) {
+    // Loadouts, and the weapons Team-Ops upgrades add to them.
+    const upgrades = [...(u.upgrades?.chart ?? []), ...(u.upgrades?.ball ?? [])].flatMap((i) => i.attrs.filter((a) => a.type === 'weapon'));
+    const options = Object.values(u.byFaction).flatMap((e) => e.groups.flatMap((g) => g.options));
+    for (const w of [...options.flatMap((o) => o.weapons), ...upgrades]) {
+      const n = (w.extra ?? []).filter(isAmmo).length;
+      assert.ok(n <= 1, `${u.isc}: ${w.name} ${w.extra}`);
+      seen += n;
+    }
+  }
+  assert.ok(seen > 50, `only ${seen} ammo extras`);
 });

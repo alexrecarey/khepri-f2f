@@ -159,16 +159,16 @@ test('Team-Ops picks: a weapon joins the weapon list, a stat shows in the ledger
   const t = at(corax).A.teamOps;
   assert.ok(t);
   const plain = at(corax);
-  assert.ok(!plain.A.weapons.some((w) => w.name === 'Plasma Carbine'));
+  assert.ok(!plain.A.weapons.some((w) => w.row.name === 'Plasma Carbine'));
 
   /** @type {AppState} */
   let s = {...initialState(), matchup: {...initialState().matchup, A: corax, B: chaksa}};
   s = reduce(s, setUpgrade(army, s, 'A', {ball: t.ball.indexOf('Plasma Carbine')}));
-  const plasma = at(s.matchup.A).A.weapons.find((w) => w.name === 'Plasma Carbine');
+  const plasma = at(s.matchup.A).A.weapons.find((w) => w.row.name === 'Plasma Carbine');
   assert.ok(plasma);
   // No kind: a plain weapon pick.
   s = reduce(s, /** @type {import('../types.js').Action} */ ({type: 'pickWeapon', side: 'A', key: plasma.key}));
-  assert.equal(at(s.matchup.A).A.resolved?.weapon?.name, 'Plasma Carbine');
+  assert.equal(at(s.matchup.A).A.resolved?.weapon?.row?.name, 'Plasma Carbine');
   // The TacBall pick goes: so does its weapon, back to the default.
   s = reduce(s, setUpgrade(army, s, 'A', {ball: null}));
   assert.equal(s.matchup.A.weaponKey, null);
@@ -184,7 +184,7 @@ test('Team-Ops picks: a weapon joins the weapon list, a stat shows in the ledger
 test('a Stun Pistol: its target can only be Stunned, however many wounds it has', () => {
   const magistrate = {...EMPTY_SIDE, unitId: /** @type {import('../types.js').UnitRow} */ (army.units.find((x) => x.slug === 'bca-magistrates')).id, factionId: 101, groupId: 1, optionId: 1};
   const plain = matchupView(army, {A: magistrate, B: chaksa, rangeCm: 20});
-  const stun = plain.A.weapons.find((w) => w.name === 'Stun Pistol');
+  const stun = plain.A.weapons.find((w) => w.row.name === 'Stun Pistol');
   assert.ok(stun, 'the Stun Pistol is a weapon button');
   const v = matchupView(army, {A: {...magistrate, weaponKey: stun.key}, B: chaksa, rangeCm: 20});
   assert.ok(v.targets?.active && v.targets.reactive && v.ledger);
@@ -202,7 +202,7 @@ test('a Team-Ops Jammer: Reset shows against it, and its target can only be Isol
   const A = {...EMPTY_SIDE, unitId: u.id, factionId: f, groupId: g.id, optionId: g.options[0].id, ball: u.upgrades.ball.findIndex((i) => i.label === 'Jammer')};
   const plain = matchupView(army, {A, B: chaksa, rangeCm: 20});
   assert.ok(!plain.B.groups.some((x) => x.w?.kind === 'reset'), 'no Reset against a shot');
-  const jam = plain.A.weapons.find((w) => w.name === 'Jammer');
+  const jam = plain.A.weapons.find((w) => w.row.name === 'Jammer');
   assert.ok(jam, 'the Jammer is a weapon button');
   const v = matchupView(army, {A: {...A, weaponKey: jam.key}, B: chaksa, rangeCm: 20});
   assert.ok(v.B.groups.some((x) => x.w?.kind === 'reset'));
@@ -495,7 +495,7 @@ test('Suppressive Fire: a MULTI Rifle\'s AP and Shock Modes fire in SF Mode, its
   // Agent Dukash: MULTI Rifle. Its Anti-Materiel Mode has no Suppressive Fire Trait.
   const dukash = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2, suppressiveFire: true};
   const v = matchupView(army, {A: corax, B: dukash, rangeCm: 40});
-  const multi = /** @type {import('../types.js').WeaponGroup} */ (v.B.groups.find((g) => g.name === 'MULTI Rifle'));
+  const multi = /** @type {import('../types.js').WeaponGroup} */ (v.B.groups.find((g) => g.w.row?.name === 'MULTI Rifle'));
   const am = /** @type {import('../types.js').WeaponEntry} */ (multi.modes?.find((w) => w.mode === 'Anti-Materiel Mode'));
   assert.ok(multi.modes?.filter((w) => w !== am).every((w) => w.suppressive));
   assert.equal(am.suppressive, undefined);
@@ -548,7 +548,7 @@ const rolled = (m) => {
 
 test('a Fusilier Forward Observer: a weapon button from the skill, Face to Face, "Targeted"', () => {
   const plain = matchupView(army, {A: observer, B: fusilier, rangeCm: 40});
-  assert.deepEqual(plain.A.weapons.filter((w) => w.key === 'fo').map((w) => [w.name, w.kind]), [['Forward Observer', 'bs']]);
+  assert.deepEqual(plain.A.weapons.filter((w) => w.key === 'fo').map((w) => [w.row.name, w.kind]), [['Forward Observer', 'bs']]);
   assert.notEqual(plain.A.resolved?.weapon?.key, 'fo', 'not the default weapon');
   assert.equal(plain.B.weapons.some((w) => w.key === 'fo'), false, 'no skill, no button');
   const v = matchupView(army, {A: {...observer, weaponKey: 'fo'}, B: fusilier, rangeCm: 40});
@@ -632,7 +632,7 @@ test('Yojimbo throws Smoke in ARO: a weapon button, Face to Face against a Fusil
   const fusilier = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 1};
   const nisse = {...EMPTY_SIDE, unitId: 3, factionId: 101, groupId: 1, optionId: 2};
   const plain = matchupView(army, {A: fusilier, B: yojimbo, rangeCm: 20});
-  const smoke = plain.B.weapons.filter((w) => w.kind === 'smoke').map((w) => w.name);
+  const smoke = plain.B.weapons.filter((w) => w.kind === 'smoke').map((w) => w.row.name);
   assert.deepEqual(smoke, ['Smoke Grenades', 'Smoke Grenade Launcher']);
   assert.notEqual(plain.B.resolved?.weapon?.kind, 'smoke', 'not the default weapon');
   const v = matchupView(army, {A: fusilier, B: {...yojimbo, weaponKey: '45:'}, rangeCm: 20});

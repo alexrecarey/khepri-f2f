@@ -55,6 +55,7 @@ export default {
   'ammo.SMOKE': 'Smoke',
   'ammo.ECLIPSE': 'Eclipse',
   'ammo.PLASMA': 'Plasma',
+  'ammo.VIRAL': 'Viral',
   'tag.cont': 'Cont',
   'tag.contUpper': 'CONT',
   'tag.blast': 'Blast',
@@ -99,6 +100,10 @@ export default {
   'equip.nanoscreen': 'Nanoscreen',
   'equip.msv': 'MSV{level}',
   'weapon.withMod': '{name} ({mod})',
+  // A weapon named with its loadout's ammo, in the order the language's Army
+  // writes it: "AP Combi Rifle" (src/army/names.js weaponName).
+  'weapon.withAmmo': '{ammo} {name}',
+  'weapon.withMode': '{name} ({mode})',
   'cc.improvised': 'Improvised',
   'cc.loadoutOrCcAttack': 'loadout / CC Attack',
   'cc.alliesInContact_one': '{count} ally in contact',

@@ -6,7 +6,7 @@ import {SKILL} from '../army/ids.js';
 import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadouts.js';
 import {unitById} from '../army/lookup.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
-import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
+import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
 import {smokeBand} from './smoke.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
@@ -74,7 +74,7 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
   return list.map((w) => {
     const mods = {...w.mods, ...(ap && {forceAP: true}), ...(cont && {cont: true}), ...(sr && {psMod: w.mods.psMod - sr})};
     const row = ammo && !hasAmmo(w.row) ? {...w.row, ammo: [...ammoTypes(w.row), ammo]} : w.row;
-    return {...w, row, mods, label: weaponLabel(row, mods)};
+    return {...w, row, mods};
   });
 }
 

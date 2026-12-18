@@ -33,7 +33,7 @@ test('Hatamoto plasma vs Sierra Dronbot HMG at 8-16"', () => {
   const sierra = byIsc('Sierra Dronbot');
   const active = /** @type {Trooper} */ (resolveSelection(army, {unitId: hatamoto.id, factionId: 1102, optionId: 1, weaponKey: '111:Hit Mode'}));
   const sierraGroup = sierra.byFaction['107'].groups[0];
-  const hmg = /** @type {WeaponEntry} */ (bsWeapons(sierraGroup.options[0], army.weapons).find((w) => /Machine Gun/.test(w.name)));
+  const hmg = /** @type {WeaponEntry} */ (bsWeapons(sierraGroup.options[0], army.weapons).find((w) => /Machine Gun/.test(w.row.name)));
   const reactive = /** @type {Trooper} */ (resolveSelection(army, {unitId: sierra.id, factionId: 107, optionId: sierraGroup.options[0].id, weaponKey: hmg.key, inCover: true}));
   assert.equal(active.factionId, 1102);
   const r = derive({active, reactive, rangeCm: 40});
@@ -134,7 +134,7 @@ test('Moonraker: the Adhesive Launcher Rifle is one of its BS weapons', () => {
   const moonraker = byIsc('Moonrakers, Forward Remote Devices');
   for (const f of moonraker.inFactions) {
     for (const o of moonraker.byFaction[f].groups[0].options) {
-      assert.ok(bsWeapons(o, army.weapons).some((w) => w.name === 'Adhesive Launcher Rifle'), `${f} ${o.id}`);
+      assert.ok(bsWeapons(o, army.weapons).some((w) => w.row.name === 'Adhesive Launcher Rifle'), `${f} ${o.id}`);
     }
   }
 });
@@ -193,7 +193,7 @@ test('army.json: every resolved trooper\'s largest ARM input is within LIMITS.ar
                   if (!save) continue;
                   const arm = /** @type {number} */ (save.total) - /** @type {number} */ (r.inputs.damageA);
                   most = Math.max(most, arm);
-                  assert.ok(arm <= LIMITS.arm[1], `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade}, ball ${ball}) against ${active.weapon?.name}: ${arm} > ${LIMITS.arm[1]}`);
+                  assert.ok(arm <= LIMITS.arm[1], `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade}, ball ${ball}) against ${active.weapon?.key}: ${arm} > ${LIMITS.arm[1]}`);
                 }
               }
             }

@@ -15,8 +15,7 @@ import {supportwareInUse} from '../rules/supportware.js';
 import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
 import {hackedResetMod, immADodgeMod} from '../rules/modifiers.js';
 import {RANGE_BANDS, bandLabel} from '../rules/ranges.js';
-import {shortIsc, shortWeaponName} from '../army/names.js';
-import {isPseudo} from '../army/weapons.js';
+import {shortIsc, weaponName} from '../army/names.js';
 import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
@@ -24,7 +23,6 @@ import {MODES} from './modes.js';
 import {winShown} from '../results/headline.js';
 import {CLASSIC_AMMO_LABEL, classicSide, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
-import {pseudoName} from '../army/weapons.js';
 import {MatchupSchema, emptyMatchup} from './schema.js';
 import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
@@ -94,16 +92,13 @@ function chances(s, params) {
   return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
+// The side's weapon in short. A CC Mode says so: "Kobra Pistol (CC)", not
+// the same as its shot.
 /**
  * @param {import('../types.js').Choice | null | undefined} w
  * @param {Translator} t
  */
-function weaponShort(w, t) {
-  if (!w) return '';
-  if (isPseudo(w)) return render(t, pseudoName(w));
-  // A CC Mode says so: "Kobra Pistol (CC)", not the same as its shot.
-  return `${shortWeaponName(w.name, t.lang)}${w.kind === 'cc' && w.mode ? ` (${t('abbr.CC')})` : ''}`;
-}
+const weaponShort = (w, t) => (w ? weaponName(w, t, {short: true, mode: w.kind === 'cc'}) : '');
 
 // What a side's situation says, for the saved-rolls line and the share card.
 // A sapper's cover is its Foxhole, so it never says Cover as well. A hacked

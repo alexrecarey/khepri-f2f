@@ -1,14 +1,11 @@
 // The shared distance between the two side cards, and the swap button.
-import {isPseudo} from '../army/weapons.js';
+import {weaponName} from '../army/names.js';
 import {RANGE_BANDS, bandFrom, bandLabel} from '../rules/ranges.js';
-import {pseudoName} from '../army/weapons.js';
-import {render} from '../i18n/message.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {bandColor, signedMod as signed} from './bands.js';
 import useEscape from './useEscape.js';
 import RangeScale, {SplitChip} from './RangeScale.jsx';
 import {ZoneChips, ZoneMarks, zoneText} from './RangeZones.jsx';
-import {weaponText} from './WeaponButtons.jsx';
 import {useT} from './i18n.jsx';
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -38,16 +35,15 @@ function flipSwap(run) {
   });
 }
 
-// "Missile Launcher (Hit)", "Dodge": what the footer's Range MOD belongs to.
+// "Missile L. (Hit)", "Dodge": what the footer's Range MOD belongs to, named
+// as its button is.
 /**
  * @param {import('../types.js').SideView} side
  * @param {import('../types.js').Translator} t
  */
-const weaponName = (side, t) => {
+const footerName = (side, t) => {
   const w = side.resolved?.weapon;
-  if (!w) return '—';
-  if (isPseudo(w)) return render(t, pseudoName(w));
-  return weaponText(w, t);
+  return w ? weaponName(w, t, {short: true, mode: true}) : '—';
 };
 
 /** @param {number} cm */
@@ -122,8 +118,8 @@ export default function RangeSelector({view}) {
       <div className="collapse foot" aria-hidden={!open}>
         <div className="range-foot">
           <div className="mods">
-            <span className="c-active">{weaponName(view.A, t)} <b>{signed(modA)}</b><small>{vis && zoneText(vis.A, t)}</small></span>
-            <span className="c-reactive">{weaponName(view.B, t)} <b>{signed(modB)}</b><small>{vis && zoneText(vis.B, t)}</small></span>
+            <span className="c-active">{footerName(view.A, t)} <b>{signed(modA)}</b><small>{vis && zoneText(vis.A, t)}</small></span>
+            <span className="c-reactive">{footerName(view.B, t)} <b>{signed(modB)}</b><small>{vis && zoneText(vis.B, t)}</small></span>
           </div>
           <div className="key">
             <span><i className="plus" />+3</span>

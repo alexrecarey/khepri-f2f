@@ -8,8 +8,9 @@
 //   - DA wins over AP, AP over Shock;
 //   - Boarding Pistol always defaults to its Direct Template.
 // A weapon not listed falls back to the default-weapon keys (defaultWeapon.js).
+import {modeMsg} from '../army/names.js';
 import {ammoMsg, isImpactTemplate} from '../army/weapons.js';
-import {list, term} from '../i18n/message.js';
+import {list} from '../i18n/message.js';
 
 // 'Anti-materiel Mode', 'Anti-Material Mode', 'Antimaterial Mode' -> 'am';
 // otherwise the mode's first word: 'ap', 'shock', 'blast', 'hit', 'burst'...
@@ -70,13 +71,6 @@ export function orderModes(modes, role, fallback) {
 const ammoKey = (w) => (w.row.ammo ?? ['N']).map((a) => a.toUpperCase()).join('+');
 /** @param {WeaponEntry} w */
 const ammoLabel = (w) => list((w.row.ammo ?? ['N']).map(ammoMsg), '+');
-// "Hit Mode" -> "Hit", "Modo Impacto" -> "Impacto": the mode in the player's
-// language (the army's own translation), without the word for mode.
-/**
- * @param {WeaponEntry} w
- * @returns {import('../types.js').MessageTerm}
- */
-const modeWord = (w) => ({...term('modes', w.mode ?? '', w.id), strip: / Mode$|^Modo /i});
 
 // What each mode's button says: its ammo (DA, EXP, AP, Shock, AP+DA), so a
 // MULTI weapon reads [MULTI Rifle | AP | Shock | DA]. Where a mode is a
@@ -93,5 +87,5 @@ export function modeLabels(modes) {
   const template = modes.some((w) => w.kind === 'template' || isImpactTemplate(w.row) || w.kind === 'cc');
   const keys = modes.map(ammoKey);
   const clash = new Set(keys).size < keys.length;
-  return new Map(modes.map((w) => [w.key, template || clash ? modeWord(w) : ammoLabel(w)]));
+  return new Map(modes.map((w) => [w.key, template || clash ? modeMsg(w) : ammoLabel(w)]));
 }

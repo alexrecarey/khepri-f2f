@@ -10,7 +10,7 @@
 // REM gets a chip for them (rules/supportware.js) when its army runs them.
 import {EQUIP, SKILL} from './ids.js';
 import {effectiveTraits, hasEquip} from './traits.js';
-import {parseWeaponMods, weaponLabel} from './weapons.js';
+import {parseWeaponMods} from './weapons.js';
 
 // Troop Types with the Hackable Characteristic.
 const HACKABLE_TYPES = ['TAG', 'HI', 'REM', 'VH'];
@@ -221,7 +221,7 @@ export function trooperPrograms(traits, lang = 'en') {
     const mods = {...NO_MODS(), opponent: PROGRAMS[id].opponent};
     for (const mod of [...general, ...list.filter((i) => i.program === id && i.mod).map((i) => i.mod)]) addProgramMod(mods, /** @type {string} */ (mod));
     const key = `hack:${id}`;
-    return {key, kind: 'program', id: key, name: row.name, mode: null, row, mods, label: weaponLabel(row, mods)};
+    return {key, kind: 'program', id: key, mode: null, row, mods};
   });
 }
 

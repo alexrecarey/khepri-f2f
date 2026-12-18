@@ -55,7 +55,7 @@ test('the skill is a weapon choice: B2, no PS, Targeted, no MODs of its own', ()
   assert.deepEqual(fo.mods, parseWeaponMods(), 'no bracketed value read (scripts/army-validate.mjs stops on one)');
   // The army's own name, the English kept for the rules.
   const es = trooperForwardObserver({skills: [{id: 59, name: 'Observador de Artillería'}], equip: []})[0];
-  assert.deepEqual([es.name, es.row.en], ['Observador de Artillería', 'Forward Observer']);
+  assert.deepEqual([es.row.name, es.row.en], ['Observador de Artillería', 'Forward Observer']);
 });
 
 test('a BS Attack on WIP: Range MODs, the target\'s MODs, B2 in the Active Turn, no Saving Roll', () => {

@@ -1,0 +1,146 @@
+// Weapon names: one formatter (weaponName) puts the loadout's ammo, the
+// chart's name and the fire mode together, in the language's order.
+// Run with: yarn test:js
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
+import {SKILL, SKILL_NAME} from './ids.js';
+import {splitNames, withNames} from './localize.js';
+import {weaponName, weaponNameMsg, weaponNameParts} from './names.js';
+import {army} from './testArmy.mjs';
+import {bsWeapons} from './weapons.js';
+import {translator, tEn} from '../i18n/index.js';
+import esMessages from '../i18n/es.js';
+import {render} from '../i18n/message.js';
+import {pseudoWeapons, trooperWeapons} from '../rules/trooper.js';
+import {vulnerabilityTo} from '../rules/saves.js';
+import {W, bsAttack} from '../rules/testMatchups.mjs';
+import {option} from '../rules/testFixtures.mjs';
+import {matchupView} from '../state/matchupView.js';
+import {EMPTY_SIDE} from '../state/schema.js';
+
+/** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
+
+const es = withNames(splitNames(army).core, JSON.parse(readFileSync(new URL('./names.es.json', import.meta.url), 'utf8')), 'es');
+const tEs = translator(esMessages, 'es', es.terms);
+
+// The loadout weapon `id` with `extra`, as fired, from the English or Spanish army.
+/**
+ * @param {number} id
+ * @param {string[] | null} extra
+ * @param {import('../types.js').Army} [data]
+ */
+const fired = (id, extra, data = army) => bsWeapons(option([{id, name: '', ...(extra && {extra})}]), data.weapons);
+
+test('the parts: the loadout\'s ammo, the chart\'s name, the mode', () => {
+  // Combi Rifle 33 with AP; Missile Launcher 58, Hit Mode first.
+  assert.deepEqual(weaponNameParts(fired(33, ['AP'])[0]), {ammo: 'AP', weapon: 'Combi Rifle', mode: null});
+  assert.deepEqual(weaponNameParts(fired(33, null)[0]), {ammo: null, weapon: 'Combi Rifle', mode: null});
+  assert.deepEqual(weaponNameParts(fired(58, null)[0]), {ammo: null, weapon: 'Missile Launcher', mode: 'Hit Mode'});
+});
+
+test('the ammo goes where the language\'s Army puts it: "AP Combi Rifle", "Fusil Combi AP"', () => {
+  for (const [extra, en, sp] of [['AP', 'AP Combi Rifle', 'Fusil Combi AP'], ['T2', 'T2 Combi Rifle', 'Fusil Combi T2'],
+    ['Shock', 'Shock Combi Rifle', 'Fusil Combi Shock'], ['Viral', 'Viral Combi Rifle', 'Fusil Combi Viral']]) {
+    assert.equal(weaponName(fired(33, [extra])[0], tEn), en);
+    assert.equal(weaponName(fired(33, [extra], es)[0], tEs), sp);
+  }
+  // Thunderbolt 207: no Spanish name of its own.
+  assert.equal(weaponName(fired(207, ['AP'], es)[0], tEs), 'Thunderbolt AP');
+});
+
+test('the row keeps the chart\'s name and its English name', () => {
+  const row = fired(33, ['AP'], es)[0].row;
+  assert.deepEqual([row.name, row.en, row.loadoutAmmo], ['Fusil Combi', 'Combi Rifle', 'AP']);
+  assert.deepEqual([fired(33, ['AP'])[0].row.name, fired(33, ['AP'])[0].row.en], ['Combi Rifle', undefined]);
+});
+
+test('short and mode are options of the one name; a Spanish short name is shortened before the ammo', () => {
+  const ml = fired(58, null);
+  assert.deepEqual(ml.map((w) => weaponName(w, tEn, {short: true, mode: true})), ['Missile L. (Hit)', 'Missile L. (Blast)']);
+  assert.deepEqual(ml.map((w) => weaponName(w, tEn, {mode: true})), ['Missile Launcher (Hit)', 'Missile Launcher (Blast)']);
+  assert.deepEqual(ml.map((w) => weaponName(w, tEn, {short: true})), ['Missile L.', 'Missile L.']);
+  assert.deepEqual(fired(58, null, es).map((w) => weaponName(w, tEs, {short: true, mode: true})), ['Lanzamisiles (Impacto)', 'Lanzamisiles (Expansivo)']);
+  // Marksman Rifle 85 is "Fusil de Precisión": "F. Precisión" in short, its ammo after it.
+  const marksman = fired(85, ['AP'], es)[0];
+  assert.equal(weaponName(marksman, tEs), 'Fusil de Precisión AP');
+  assert.equal(weaponName(marksman, tEs, {short: true}), 'F. Precisión AP');
+  assert.equal(weaponName(fired(85, ['AP'])[0], tEn, {short: true}), 'AP Marksman Rifle');
+});
+
+test('the message for the rules says the same name; a choice that is not a weapon is named as itself', () => {
+  const w = fired(33, ['AP'], es)[0];
+  assert.equal(render(tEs, weaponNameMsg(w)), weaponName(w, tEs));
+  const ml = fired(58, null)[1];
+  assert.equal(render(tEn, weaponNameMsg(ml, {mode: true})), 'Missile Launcher (Blast)');
+  const dodge = pseudoWeapons({skills: [], equip: []}, 'B').find((p) => p.kind === 'dodge');
+  assert.ok(dodge);
+  assert.equal(weaponName(dodge, tEn, {short: true, mode: true}), 'Dodge');
+});
+
+test('ammo a skill adds is not in the name (Alex, 2026-12-18)', () => {
+  // BS Attack (T2) and BS Attack (AP) fire the Combi Rifle with T2 / AP; it is still a Combi Rifle.
+  for (const extra of ['T2', 'AP']) {
+    const [w] = trooperWeapons(option([{id: 1, name: 'Combi Rifle'}]), W, {skills: [bsAttack(extra)], equip: []});
+    assert.equal(weaponName(w, tEn), 'Combi Rifle', extra);
+  }
+  // With the loadout's AP too, the loadout's is the name's.
+  const [ap] = trooperWeapons(option([{id: 1, name: 'Combi Rifle', extra: ['AP']}]), W, {skills: [bsAttack('T2')], equip: []});
+  assert.equal(weaponName(ap, tEn), 'AP Combi Rifle');
+});
+
+test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one group of buttons', () => {
+  // Fixture MULTI Rifle 2: its AP Mode fires AP already, its Shock Mode doesn't.
+  const modes = bsWeapons(option([{id: 2, name: 'MULTI Rifle', extra: ['AP']}]), W);
+  assert.deepEqual(modes.map((w) => weaponName(w, tEn, {mode: true})), ['AP MULTI Rifle (AP)', 'AP MULTI Rifle (Shock)']);
+  // Agent Dukash's MULTI Rifle (41) with AP: its modes stay one group (by the weapon's id).
+  const dukash = army.units.find((u) => u.id === 1514);
+  assert.ok(dukash);
+  const withAp = structuredClone(dukash);
+  const loadout = withAp.byFaction['603'].groups[0].options.find((o) => o.id === 2);
+  assert.ok(loadout);
+  loadout.weapons = loadout.weapons.map((w) => (w.id === 41 ? {...w, extra: ['AP']} : w));
+  const data = {...army, units: army.units.map((u) => (u.id === 1514 ? withAp : u))};
+  const side = {...EMPTY_SIDE, unitId: 1514, factionId: 603, groupId: 1, optionId: 2};
+  const v = matchupView(data, {A: side, B: side, rangeCm: 40});
+  const multi = v.A.groups.filter((g) => g.id === 41);
+  assert.equal(multi.length, 1);
+  assert.deepEqual(multi[0].modes?.map((w) => w.row.loadoutAmmo), ['AP', 'AP', 'AP']);
+});
+
+test('Vulnerability (Viral) reads the loadout\'s Viral, not the name shown', () => {
+  const vulnerable = {skills: [{id: SKILL.VULNERABILITY, name: SKILL_NAME.VULNERABILITY, extra: ['Viral']}], equip: []};
+  // A Combi Rifle with Viral, in Spanish ("Fusil Combi Viral"): the tag says Viral.
+  assert.equal(vulnerabilityTo(vulnerable, fired(33, ['Viral'], es)[0].row), 'Viral');
+  assert.equal(vulnerabilityTo(vulnerable, fired(33, ['Viral'])[0].row), 'Viral');
+  // The chart's Viral Combi Rifle (83), by its English name.
+  assert.equal(vulnerabilityTo(vulnerable, fired(83, null, es)[0].row), 'Viral');
+  assert.equal(vulnerabilityTo(vulnerable, fired(33, null)[0].row), null);
+});
+
+// Weapon names are put together only by weaponName / weaponNameMsg: no other
+// module reads a weapon's name to show it. The reads that are left, and why.
+const NAME_READS = {
+  'src/army/names.js': 'weaponNameParts: the one place that reads the chart name for display',
+  'src/army/localize.js': 'builds the rows: the Spanish name, the English one kept as `en`',
+  'src/rules/saves.js': 'Vulnerability matches the English chart name (and the loadout tag), never the name shown',
+  'src/army/fireteams.js': 'a loadout entry, not a weapon (FTO)',
+  'src/search/buildIndex.js': 'the picker\'s index: weapons by id, before any loadout picks one',
+  'src/search/search.js': 'the picker\'s hit: the index\'s weapon name',
+  'src/state/pickerView.js': 'the desktop picker\'s chart line for a weapon id',
+  'src/rules/trooper.js': 'upgrade weapons the calculator can\'t roll: named from the Army\'s list, there is no entry',
+};
+const NAME_READ = /\b(?:row|weapon|w|incoming|entry|base)\??\.(?:name|en)\b|\.row\??\.(?:name|en)\b/;
+
+test('weapon names: only army/names.js reads a weapon\'s name to show it', () => {
+  const root = new URL('../../', import.meta.url);
+  /** @param {string} dir @returns {string[]} */
+  const files = (dir) => readdirSync(new URL(dir, root), {withFileTypes: true}).flatMap((e) => {
+    const path = `${dir}/${e.name}`;
+    if (e.isDirectory()) return path === 'src/engine/wasm' ? [] : files(path);
+    return /\.(js|jsx)$/.test(e.name) ? [path] : [];
+  });
+  const found = [...files('src'), ...files('worker')].filter((f) => readFileSync(new URL(f, root), 'utf8').split('\n')
+    .some((l) => !/^\s*(\/\/|\*)/.test(l) && NAME_READ.test(l)));
+  assert.deepEqual(found.sort(), Object.keys(NAME_READS).sort());
+});

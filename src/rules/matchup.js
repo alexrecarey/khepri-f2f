@@ -5,6 +5,7 @@
 // one each side makes and what the two sides do to each other's roll. Every
 // helper returns what it found (inputs, lines, notes); this is the one place
 // that puts the two sides' results together.
+import {weaponNameMsg} from '../army/names.js';
 import {isEvasion, isNonLethal, stateCaused} from '../army/weapons.js';
 import {attackStat, opposingMods, reaches} from './modifiers.js';
 import {SIDES, other} from '../lib/side.js';
@@ -51,13 +52,15 @@ export const STATE_IMMUNITIES = ['IMM-B', 'Isolated', 'POS'];
  * @returns {Message[]}
  */
 function approximationWarnings(s, side, target) {
-  const row = side?.weapon?.row;
+  const w = side?.weapon;
+  const row = w?.row;
+  const name = w && weaponNameMsg(w);
   // hasNoEffect read the target's traits: it is there.
   const weapon = !row ? null
-    : hasNoEffect(target?.traits, row) ? note(s, 'warning.noEffect', {weapon: row.name, by: noEffectBy(/** @type {Trooper} */ (target).traits, row)})
+    : hasNoEffect(target?.traits, row) ? note(s, 'warning.noEffect', {weapon: name, by: noEffectBy(/** @type {Trooper} */ (target).traits, row)})
       // Not a warning: the results say Isolated / Stunned / Immobilized-A / Smoke placed (rules/woundStates.js).
       : stateCaused(row) ? null
-        : isNonLethal(row) ? note(s, 'warning.nonLethal', {weapon: row.name})
+        : isNonLethal(row) ? note(s, 'warning.nonLethal', {weapon: name})
           : null;
   return compact([
     weapon,
@@ -124,8 +127,8 @@ function sideRoll(x, y, s, ctx) {
   if (y && !reaches(x, y)) {
     return {roll: {
       inputs: noLofInputs(s),
-      lines: {kind: 'none', reason: msg('ledger.cantTarget', {program: w.row.name})},
-      notes: [note(s, 'note.cantTarget', {program: w.row.name})],
+      lines: {kind: 'none', reason: msg('ledger.cantTarget', {program: weaponNameMsg(w)})},
+      notes: [note(s, 'note.cantTarget', {program: weaponNameMsg(w)})],
     }};
   }
   const roll = attackInputs(/** @type {Attacker} */ (x), y, rangeOf(s, ctx.rangeCm, ctx.rangeCmB), s, ctx);
