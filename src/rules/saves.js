@@ -177,8 +177,8 @@ export function shockApplies(row, target) {
 // State: Dead (wiki: Traits, State; Immunity, example 2): a failed Saving Roll
 // puts the target straight in Dead State, unless its Immunity (ARM) /
 // (Enhanced) ignores the Trait. The wiki names no exception for VITA 2+, STR,
-// NWI, Dogged or Remote Presence, so it is Dead for all of them (proposed by
-// Brandon, 2026-12-15, awaiting Alex).
+// NWI, Dogged or Remote Presence, so it is Dead for all of them (Alex,
+// 2026-12-18).
 /**
  * @param {MaybeRow} row
  * @param {Pick<import('../types.js').ResolvedSide, 'traits'> | null | undefined} target

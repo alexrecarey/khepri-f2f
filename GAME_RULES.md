@@ -200,7 +200,7 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
   - Stunned: Stun Ammunition (Flash Pulse, Stun Pistol). Immunity never stops it (Non-Lethal and State: Stunned always apply); with Immunity (BTS) the hit is Normal Ammunition, one save per hit.
   - Isolated: Jammer. Immunity (Isolated) and Warhorse stop it.
   - Immobilized-A: PARA Ammunition (Adhesive Launcher Rifle, Riotstoppers, PARA CC Weapon). The target saves on PH−6, PS 0; a SR−X MOD (BS Attack (SR−1)) lowers that roll, not below 0.
-  - Dead: the State: Dead Trait (Monofilament CC Weapon, Vorpal CC Weapon in both modes). VITA 2+, STR, NWI, Dogged and Remote Presence don't change it (proposed by Brandon, 2026-12-15, awaiting Alex). Immunity (ARM) / (Enhanced) ignores the Trait: wounds as usual (wiki, Immunity, example 2).
+  - Dead: the State: Dead Trait (Monofilament CC Weapon, Vorpal CC Weapon in both modes). VITA 2+, STR, NWI, Dogged and Remote Presence don't change it (Alex, 2026-12-18). Its headline is "% Dead", as for the other States (Alex, 2026-12-18). Classic doesn't read it: it has no weapons to read the Trait from, as for Shock (Alex, 2026-12-18). Immunity (ARM) / (Enhanced) ignores the Trait: wounds as usual (wiki, Immunity, example 2).
   - Cybermines (Stunned, or Immobilized-B for hackable troopers) are Deployables, which the app doesn't offer.
 
 ## Classic
