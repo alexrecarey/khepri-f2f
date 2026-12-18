@@ -124,10 +124,10 @@ test('army ammo extras: Corax Combi Rifle (Viral), Treitak Combi Rifle (T2), Igu
   const bow = /** @type {Trooper} */ (resolveSelection(army, {unitId: robin.id, factionId: 503, groupId: 1, profileId: 1, optionId: 1, weaponKey: '193:'}));
   assert.equal(derive({active: bow, reactive: null, rangeCm: 20}).inputs.successValueA, 11 + 3 + 3);
 
-  // The Mine Dispenser is not a BS Attack, whatever mines it lays.
+  // The Mine Dispenser (176) is not a BS Attack, whatever mines it lays.
   const iguana = byIsc("'Iguana' Squadron").byFaction['403'].groups[0].options[0];
-  assert.ok(iguana.weapons.some((w) => w.name === 'Mine Dispenser' && w.extra?.includes('Shock')));
-  assert.ok(bsWeapons(iguana, army.weapons).every((w) => w.name !== 'Mine Dispenser'));
+  assert.ok(iguana.weapons.some((w) => w.id === 176 && w.extra?.includes('Shock')));
+  assert.ok(bsWeapons(iguana, army.weapons).every((w) => w.id !== 176));
 });
 
 test('Moonraker: the Adhesive Launcher Rifle is one of its BS weapons', () => {
