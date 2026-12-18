@@ -264,16 +264,16 @@ export function matchupCore(army, matchup) {
   // The states each side's hits push its target through. The active side's
   // results are what it does to the reactive trooper, so they follow B's
   // states (and the other way round).
-  // A Jammer's failed save is Isolated, a Flash Pulse's Stunned, not a
-  // wound; a Forward Observer's win is Targeted, a Smoke throw's "Smoke
-  // placed" (rules/smoke.js winState).
+  // A Jammer's failed save is Isolated, a Flash Pulse's Stunned, a
+  // Monofilament CC Weapon's Dead, not a wound; a Forward Observer's win is
+  // Targeted, a Smoke throw's "Smoke placed" (rules/smoke.js winState).
   /**
    * @param {ResolvedSide | null} target
    * @param {boolean} shock
    * @param {ResolvedSide | null} attacker
    */
   const statesOf = (target, shock, attacker) => (target?.profile
-    ? woundStates(target.profile, target.traits, {shock, ...winState(attacker, Boolean(/** @type {import('../types.js').Params} */ (params).unopposed))}) : null);
+    ? woundStates(target.profile, target.traits, {shock, ...winState(attacker, Boolean(/** @type {import('../types.js').Params} */ (params).unopposed), target)}) : null);
   const targets = complete
     ? {active: statesOf(B.resolved, /** @type {import('../types.js').Params} */ (params).shockA, A.resolved), reactive: statesOf(A.resolved, /** @type {import('../types.js').Params} */ (params).shockB, B.resolved)} : null;
   // Each band's Range MOD per side, for the range selector's stripes.

@@ -25,6 +25,7 @@ import {ammoMsg, isEvasion, isReflective, isPseudo, needsLof, noSavingRoll, pseu
 import {hasMsv, msvName} from '../army/traits.js';
 import {msg} from '../i18n/message.js';
 import {bestBandTo} from './ranges.js';
+import {killsOutright} from './saves.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 /** @typedef {import('../types.js').Message} Message */
@@ -81,7 +82,8 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 // What x's win shows in place of wounds (rules/woundStates.js): the State's
 // English name, or null for wounds, and whether the win itself causes it.
 // - A Jammer's or a Flash Pulse's State (army/weapons.js stateCaused) comes
-//   with each failed Saving Roll, like a wound: onWin false.
+//   with each failed Saving Roll, like a wound: onWin false. So does Dead,
+//   from a State: Dead weapon, unless y is immune (saves.js killsOutright).
 // - A Smoke or Eclipse throw rolls no Saving Roll: winning places the
 //   template. A Forward Observer's hit is Targeted, with no Saving Roll
 //   either (army/weapons.js noSavingRoll). So does a Dodge or Reset rolled
@@ -89,11 +91,14 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {boolean} unopposed
+ * @param {ResolvedSide | null | undefined} y x's target: its Immunity can
+ *   ignore State: Dead, so every caller passes it
  * @returns {{state: string | null, onWin: boolean}}
  */
-export function winState(x, unopposed) {
+export function winState(x, unopposed, y) {
   const w = x?.weapon;
   if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
   const row = w?.row;
+  if (killsOutright(row, y)) return {state: 'Dead', onWin: false};
   return {state: stateCaused(row), onWin: noSavingRoll(row)};
 }
