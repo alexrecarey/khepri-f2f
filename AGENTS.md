@@ -137,8 +137,9 @@ contributor PRs (#117, #118).
   (`MOD_CAP`, `LIMITS`, `COVER_BS_MOD`, `TEAM_SIZE`, `SKILL_NAME`...), never
   typed again elsewhere. Export the table rather than copy a value from it.
 - A weapon is named only by `weaponName` (`src/army/names.js`; the rules'
-  notes by `weaponNameMsg`): the loadout's ammo, the chart's name and the
-  fire mode, in the language's order. Nothing else reads a weapon's
+  notes by `weaponNameMsg`, the picker's list by `loadoutWeaponName`): the
+  loadout's ammo, the chart's name and the fire mode (the word its mode
+  button says), in the language's order. Nothing else reads a weapon's
   `name` / `en` to show it (`src/army/names.test.mjs` checks).
 - Never classify things by their display label (`label.startsWith(...)`,
   `hit.parent` as "is Team-Ops", two rendered strings compared): carry a

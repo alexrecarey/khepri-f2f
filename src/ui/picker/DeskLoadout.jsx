@@ -36,7 +36,7 @@ function ChartLine({c, sub}) {
 /** @param {{h: import('../../types.js').ProfileHit, i: number, tag?: string | null, on?: boolean, tint: string, army: import('../../types.js').Army | null, onPick: (hit: import('../../types.js').ProfileHit) => void}} props */
 export default function DeskLoadout({h, i, tag, on, tint, army, onPick}) {
   const t = useT();
-  const charts = loadoutCharts(army, h.weaponIds);
+  const charts = loadoutCharts(army, h);
   const main = charts[0];
   return (
     <div id={`dp-lo-${i}`} role="option" aria-selected={on} className={`dp-loadout${on ? ` on ${tint}` : ''}`}

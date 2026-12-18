@@ -18,5 +18,8 @@
   {"query": "fus ml", "expect": "fusilero", "note": "English weapon shorthand in Spanish"},
   {"query": "fusilero lanzamisiles", "expect": "fusilero", "note": "unit and Spanish weapon"},
   {"query": "mecaingeniero", "expect": "meca ingeniero", "note": "dropped hyphen"},
-  {"query": "corresponsal de guerra", "expect": "warcor", "note": "the Spanish full name of an English short one"}
+  {"query": "corresponsal de guerra", "expect": "warcor", "note": "the Spanish full name of an English short one"},
+  {"query": "acmon ap", "expect": "acmon", "note": "unit and its loadout's ammo extra: Fusil Combi AP"},
+  {"query": "fusil combi t2", "expect": "treitak spec ops", "note": "a loadout's ammo extra, after the name as the Spanish Army writes it"},
+  {"query": "ap", "expect": "apache", "note": "a unit's prefix still leads now that AP is a weapon word too"}
 ]

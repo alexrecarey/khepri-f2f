@@ -86,7 +86,13 @@ A loadout's ammo extra (AP, T2, Shock, Viral) goes where each Army writes it
 (`weapon.withAmmo`, used by `src/army/names.js` `weaponName`): English
 "AP Combi Rifle", Spanish "Fusil Combi AP", "Fusil Combi Viral", as the
 Spanish chart writes its own ("Fusil Combi Viral", "Thunderbolt AP"). The
-weapon row keeps the chart's name; the ammo is a separate tag on it.
+weapon row keeps the chart's name; the ammo is a separate tag on it. The
+picker lists a loadout's weapons by the same name.
+
+A name with the fire mode gives it the word its mode button says: the
+mode's ammo ("Fusil MULTI (DA)", "Ametralladora MULTI (EXP)", never the
+Army's "Antimaterial"), or the mode's own name where the ammo doesn't tell
+the modes apart ("Lanzamisiles (Expansivo)", "Pistola Kobra (CD)").
 
 ## Short weapon names
 

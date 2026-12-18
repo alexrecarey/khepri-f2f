@@ -128,6 +128,26 @@ test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one
   assert.deepEqual(multi[0].modes?.map((w) => w.row.loadoutAmmo), ['AP', 'AP', 'AP']);
 });
 
+test('the picker names every loadout\'s weapons as its side card does, in English and Spanish', () => {
+  // The shipped indexes (yarn build-search-index), every row: each weapon
+  // the side card offers is in the picker's list under the same name.
+  for (const [file, data, t] of /** @type {const} */ ([['index.json', army, tEn], ['index.es.json', es, tEs]])) {
+    /** @type {import('../types.js').SearchIndex} */
+    const index = JSON.parse(readFileSync(new URL(`../search/${file}`, import.meta.url), 'utf8'));
+    let named = 0;
+    for (const row of index.rows) {
+      const shown = new Set(row.weapons.map((at) => index.weapons[at].shown));
+      const r = resolveSelection(data, {unitId: row.unitId, factionId: Object.values(row.factions)[0], groupId: row.groupId, optionId: row.optionId});
+      for (const w of [...(r?.weapons ?? []), ...(r?.ccWeapons ?? [])]) {
+        if (typeof w.id !== 'number') continue; // Forward Observer: a skill, not a loadout weapon
+        assert.ok(shown.has(weaponName(w, t)), `${file} ${row.unit} ${weaponName(w, t)} not in ${[...shown].join(', ')}`);
+        named++;
+      }
+    }
+    assert.ok(named > 5000, `${file}: ${named}`);
+  }
+});
+
 test('a weapon the calculator can\'t roll is named by the same formatter: "Shock Mine Dispenser", "Minas Shock"', () => {
   // The Mine Dispenser (176) with its loadout's Shock.
   const dispenser = {id: 176, name: '', extra: ['Shock']};
@@ -175,16 +195,9 @@ const NAME_READS = {
     lines: ['const name = [row?.loadoutAmmo, row?.en ?? row?.name].filter(Boolean).join(\' \').toLowerCase();']},
   'src/army/fireteams.js': {why: 'a loadout entry, not a weapon (FTO)',
     lines: ['const isFto = (entry) => /\\bFTO\\b/.test(entry.name) || /^\\s*FTO/.test(entry.comment ?? \'\');']},
-  'src/search/buildIndex.js': {why: 'the picker\'s index: weapons by id, before any loadout picks one',
-    lines: ['for (const w of option.weapons) weapons[w.id] ??= {name: w.name, words: weaponWords(w.name, army.weapons[w.id]?.[0]?.en)};']},
-  'src/search/search.js': {why: 'the picker\'s hit: the index\'s weapon name', lines: [
-    'const weapon = wid != null ? {id: wid, name: index.weapons[wid].name} : null;',
-    'weapon: weapon?.name ?? null,',
-    'weapons: row.weapons.map((id) => index.weapons[id].name),',
-  ]},
-  'src/state/pickerView.js': {why: 'the desktop picker\'s chart line and hit line, for a weapon id', lines: [
-    'name: row.name,',
-    'const main = /** @type {Army} */ (army).weapons[/** @type {number} */ (mainWeapon(army, hit.weaponIds))]?.[0]?.name ?? hit.weapons[0] ?? hit.loadout;',
+  'src/search/buildIndex.js': {why: 'search words, never shown: the chart\'s name gives a weapon\'s initials ("cr"), its English name keys the players\' aliases ("hmg"); the picker shows loadoutWeaponName\'s', lines: [
+    'const chart = row?.name ?? shown;',
+    'for (const a of WEAPON_ALIASES[row?.en ?? chart] ?? []) if (!out.has(a)) out.set(a, FIELD.ALIAS);',
   ]},
 };
 const WEAPONISH = /\b(?:weapons?|rows?|wpn|w|r|entry|entries|incoming|base)\b/;

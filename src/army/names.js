@@ -1,9 +1,10 @@
 // Display names shared by the search index, the picker, the side cards and
-// saved rolls; and the one way a weapon is named (weaponName, below).
+// saved rolls; and the one way a weapon is named (weaponName, below), the
+// picker's list included (loadoutWeaponName).
 import {msg, render} from '../i18n/message.js';
 import {words} from '../search/text.js';
 import {sharedLoadoutName} from './shortNames.js';
-import {ammoMsg, isPseudo, pseudoName} from './weapons.js';
+import {ammoMsg, firstMode, isPseudo, pseudoName} from './weapons.js';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
 /** @typedef {import('../types.js').Choice} Choice */
@@ -123,6 +124,20 @@ function nameMsg(w, {short, mode}, lang) {
  * @returns {string}
  */
 export const weaponName = (w, t, {short = false, mode = false} = {}) => render(t, nameMsg(w, {short, mode}, t.lang));
+
+// A loadout's weapon as the picker lists it, before a side fires it: its
+// first mode by weaponName, no mode ("AP Combi Rifle", "Fusil Combi AP").
+// An item the army has no chart for (an Armed Turret, a SymbioBomb) goes
+// by the loadout's own name for it.
+/**
+ * @param {import('../types.js').TraitRef} ref the loadout's weapon
+ * @param {Record<string, import('../types.js').WeaponRow[]>} weapons the army's, in t's language
+ * @param {Translator} t
+ */
+export function loadoutWeaponName(ref, weapons, t) {
+  const entry = firstMode(ref, weapons);
+  return entry ? weaponName(entry, t) : ref.name;
+}
 
 // The mode as its button says it: "DA", "Blast", "Impacto".
 /**

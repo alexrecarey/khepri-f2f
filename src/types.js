@@ -641,7 +641,7 @@
  * @property {Record<string, number>} factions vanilla faction id -> the real faction to load it from
  * @property {string} unit the short unit name
  * @property {string} loadout the loadout's name
- * @property {number[]} weapons weapon ids (index.weapons)
+ * @property {number[]} weapons positions in index.weapons
  * @property {string | null} type Troop Type
  * @property {number | null} bs
  * @property {number} points
@@ -661,7 +661,8 @@
  * @property {number} version
  * @property {{id: number, name: string}[]} factions the vanilla factions
  * @property {IndexUnit[]} units
- * @property {Record<string, {name: string, words: [string, number][]}>} weapons by id
+ * @property {{id: number, shown: string, words: [string, number][]}[]} weapons each weapon id with the name the picker
+ *   shows it by (`shown`, army/names.js loadoutWeaponName: "AP Combi Rifle"), once per id and name
  * @property {{id: number, name: string, words: string[]}[]} skills
  * @property {IndexRow[]} rows
  */
