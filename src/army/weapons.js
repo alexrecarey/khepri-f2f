@@ -236,6 +236,11 @@ export const isolates = (row) => isNonLethal(row) && (row?.props ?? []).includes
 /** @param {MaybeRow} row */
 export const causesStunned = (row) => (row?.props ?? []).some((p) => p.startsWith('State: Stunned'));
 
+// The State: Dead Trait (Monofilament and Vorpal CC Weapons). Not in
+// STATE_CAUSED: it depends on the target's Immunity (rules/saves.js killsOutright).
+/** @param {MaybeRow} row */
+export const causesDead = (row) => (row?.props ?? []).includes('State: Dead');
+
 // A failed save leaves the target Stunned instead of wounded (Flash Pulse,
 // Stun Pistol): how many saves fail doesn't matter.
 /** @param {MaybeRow} row */

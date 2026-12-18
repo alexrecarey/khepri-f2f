@@ -1,5 +1,4 @@
-<!-- Base: dev (`gh pr create --base dev`), never main. Alex merges; don't
-     merge your own PR. Run STYLE.md "Before you open a PR" on your diff first. -->
+<!-- Alex merges; don't merge your own PR. Run STYLE.md "Before you open a PR" on your diff first. -->
 
 ## What changes for the player
 <!-- One or two sentences. A behaviour change: a before/after figure

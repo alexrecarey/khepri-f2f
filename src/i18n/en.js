@@ -60,6 +60,7 @@ export default {
   'tag.contUpper': 'CONT',
   'tag.blast': 'Blast',
   'trait.continuousDamage': 'Continuous Damage',
+  'trait.stateDead': 'State: Dead',
   'trait.silentMod': 'Silent ({mod})',
   'save.armZero': 'ARM=0',
 
@@ -192,6 +193,7 @@ export default {
   'note.suppressiveFireTeam': 'Suppressive Fire State: out of its Fireteam of {size}, no Fireteam bonus',
   'note.neurocinetics': 'Neurocinetics; Burst reduced to 1 in the Active Turn',
   'note.shock': 'Shock against VITA 1; a failed save is Dead (no Unconscious, NWI or Dogged)',
+  'note.stateDead': '{weapon}; a failed save is Dead, whatever the VITA or STR (no Unconscious, NWI or Dogged)',
   'note.stateCaused': '{weapon}; a failed save leaves the target {state}, not wounded',
   'note.stateOnHit': '{weapon}; a hit leaves the target {state}, with no Saving Roll',
   'note.cantTarget': '{program} can\'t target this trooper; it isn\'t rolled',

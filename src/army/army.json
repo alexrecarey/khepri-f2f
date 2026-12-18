@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-25T15:39:11.921Z",
+ "generatedAt": "2026-12-17T15:56:16.834Z",
  "source": "https://api.corvusbelli.com/army (Corvus Belli, Infinity Army). Unofficial snapshot.",
  "factions": {
   "101": {
@@ -8,7 +8,7 @@
    "slug": "panoceania",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/panoceania.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "102": {
    "id": 102,
@@ -16,7 +16,7 @@
    "slug": "shock-army-of-acontecimento",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/shock-army-of-acontecimento.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "103": {
    "id": 103,
@@ -24,7 +24,7 @@
    "slug": "military-orders",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/military-orders.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "104": {
    "id": 104,
@@ -32,7 +32,7 @@
    "slug": "neoterran-capitaline-army",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/neoterran-capitaline-army.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "105": {
    "id": 105,
@@ -40,7 +40,7 @@
    "slug": "varuna-immediate-reaction-division",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/varuna-immediate-reaction-division.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "106": {
    "id": 106,
@@ -48,7 +48,7 @@
    "slug": "svalarheima-s-winter-force",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/svalarheima-s-winter-force.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "107": {
    "id": 107,
@@ -56,7 +56,7 @@
    "slug": "kestrel-colonial-force",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/kestrel-colonial-force.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "201": {
    "id": 201,
@@ -64,7 +64,7 @@
    "slug": "yu-jing",
    "parent": 201,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/yu-jing.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "202": {
    "id": 202,
@@ -72,7 +72,7 @@
    "slug": "imperial-service",
    "parent": 201,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/imperial-service.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "204": {
    "id": 204,
@@ -80,7 +80,7 @@
    "slug": "invincible-army",
    "parent": 201,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/invincible-army.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "205": {
    "id": 205,
@@ -88,7 +88,7 @@
    "slug": "white-banner",
    "parent": 201,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/white-banner.svg",
-   "version": "7.26329.478"
+   "version": "7.26351.308"
   },
   "301": {
    "id": 301,
@@ -96,7 +96,7 @@
    "slug": "ariadna",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/ariadna.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "302": {
    "id": 302,
@@ -104,7 +104,7 @@
    "slug": "caledonian-highlander-army",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/caledonian-highlander-army.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "303": {
    "id": 303,
@@ -112,7 +112,7 @@
    "slug": "force-de-reponse-rapide-merovingienne",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/force-de-reponse-rapide-merovingienne.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "304": {
    "id": 304,
@@ -120,7 +120,7 @@
    "slug": "usariadna",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/usariadna.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "305": {
    "id": 305,
@@ -128,7 +128,7 @@
    "slug": "tartary",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/tartary.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "306": {
    "id": 306,
@@ -136,7 +136,7 @@
    "slug": "kosmoflot",
    "parent": 301,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/kosmoflot.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "401": {
    "id": 401,
@@ -144,7 +144,7 @@
    "slug": "haqqislam",
    "parent": 401,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/haqqislam.svg",
-   "version": "7.26329.506"
+   "version": "7.26351.308"
   },
   "402": {
    "id": 402,
@@ -152,7 +152,7 @@
    "slug": "hassassin-bahram",
    "parent": 401,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/hassassin-bahram.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "403": {
    "id": 403,
@@ -160,7 +160,7 @@
    "slug": "qapu-khalqi",
    "parent": 401,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/qapu-khalqi.svg",
-   "version": "7.26329.506"
+   "version": "7.26351.308"
   },
   "404": {
    "id": 404,
@@ -168,7 +168,7 @@
    "slug": "ramah-taskforce",
    "parent": 401,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/ramah-taskforce.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "501": {
    "id": 501,
@@ -176,7 +176,7 @@
    "slug": "nomads",
    "parent": 501,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/nomads.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "502": {
    "id": 502,
@@ -184,7 +184,7 @@
    "slug": "corregidor",
    "parent": 501,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/corregidor.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "503": {
    "id": 503,
@@ -192,7 +192,7 @@
    "slug": "bakunin",
    "parent": 501,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/bakunin.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "504": {
    "id": 504,
@@ -200,7 +200,7 @@
    "slug": "tunguska",
    "parent": 501,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/tunguska.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "601": {
    "id": 601,
@@ -208,7 +208,7 @@
    "slug": "combined-army",
    "parent": 601,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/combined-army.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "602": {
    "id": 602,
@@ -216,7 +216,7 @@
    "slug": "morat",
    "parent": 601,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/morat.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "603": {
    "id": 603,
@@ -224,7 +224,7 @@
    "slug": "shasvastii",
    "parent": 601,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/shasvastii.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "604": {
    "id": 604,
@@ -232,7 +232,7 @@
    "slug": "onyx",
    "parent": 601,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/onyx.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "605": {
    "id": 605,
@@ -240,7 +240,7 @@
    "slug": "next-wave",
    "parent": 601,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/next-wave.svg",
-   "version": "7.26329.479"
+   "version": "7.26351.308"
   },
   "701": {
    "id": 701,
@@ -248,7 +248,7 @@
    "slug": "aleph",
    "parent": 701,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/aleph.svg",
-   "version": "7.26329.508"
+   "version": "7.26351.309"
   },
   "702": {
    "id": 702,
@@ -256,7 +256,7 @@
    "slug": "steel-phalanx",
    "parent": 701,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/steel-phalanx.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "703": {
    "id": 703,
@@ -264,7 +264,7 @@
    "slug": "operations",
    "parent": 701,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/operations.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "801": {
    "id": 801,
@@ -272,7 +272,7 @@
    "slug": "tohaa",
    "parent": 801,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/tohaa.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "901": {
    "id": 901,
@@ -280,7 +280,7 @@
    "slug": "non-aligned-armies",
    "parent": 900,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/non-aligned-armies.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "902": {
    "id": 902,
@@ -288,7 +288,7 @@
    "slug": "druze",
    "parent": 901,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/druze.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "904": {
    "id": 904,
@@ -296,7 +296,7 @@
    "slug": "ikari",
    "parent": 901,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/ikari.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "905": {
    "id": 905,
@@ -304,7 +304,7 @@
    "slug": "starco-free-company-of-the-star",
    "parent": 901,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/starco-free-company-of-the-star.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "908": {
    "id": 908,
@@ -312,7 +312,7 @@
    "slug": "dahshat",
    "parent": 901,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/dahshat.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "909": {
    "id": 909,
@@ -320,7 +320,7 @@
    "slug": "white-company",
    "parent": 901,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/white-company.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "1001": {
    "id": 1001,
@@ -328,7 +328,7 @@
    "slug": "o-12",
    "parent": 1001,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/o-12.svg",
-   "version": "7.26329.512"
+   "version": "7.26351.309"
   },
   "1002": {
    "id": 1002,
@@ -336,7 +336,7 @@
    "slug": "starmada",
    "parent": 1001,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/starmada.svg",
-   "version": "7.26329.512"
+   "version": "7.26351.309"
   },
   "1003": {
    "id": 1003,
@@ -344,7 +344,7 @@
    "slug": "torchlight-brigade",
    "parent": 1001,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/torchlight-brigade.svg",
-   "version": "7.26329.512"
+   "version": "7.26351.309"
   },
   "1101": {
    "id": 1101,
@@ -352,7 +352,7 @@
    "slug": "jsa",
    "parent": 1101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/jsa.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "1102": {
    "id": 1102,
@@ -360,7 +360,7 @@
    "slug": "shindenbutai",
    "parent": 1101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/shindenbutai.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   },
   "1103": {
    "id": 1103,
@@ -368,7 +368,7 @@
    "slug": "oban",
    "parent": 1101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/oban.svg",
-   "version": "7.26329.480"
+   "version": "7.26351.309"
   }
  },
  "units": [
@@ -5906,10 +5906,6 @@
            "name": "Courage"
           },
           {
-           "id": 25,
-           "name": "Booty"
-          },
-          {
            "id": 161,
            "name": "Forward Deployment",
            "extra": [
@@ -6017,7 +6013,12 @@
            ]
           }
          ],
-         "skills": [],
+         "skills": [
+          {
+           "id": 25,
+           "name": "Booty"
+          }
+         ],
          "equip": [],
          "fto": true
         }
@@ -6060,10 +6061,6 @@
            "name": "Courage"
           },
           {
-           "id": 25,
-           "name": "Booty"
-          },
-          {
            "id": 161,
            "name": "Forward Deployment",
            "extra": [
@@ -6171,7 +6168,12 @@
            ]
           }
          ],
-         "skills": [],
+         "skills": [
+          {
+           "id": 25,
+           "name": "Booty"
+          }
+         ],
          "equip": [],
          "fto": true
         }
@@ -6214,10 +6216,6 @@
            "name": "Courage"
           },
           {
-           "id": 25,
-           "name": "Booty"
-          },
-          {
            "id": 161,
            "name": "Forward Deployment",
            "extra": [
@@ -6325,7 +6323,12 @@
            ]
           }
          ],
-         "skills": [],
+         "skills": [
+          {
+           "id": 25,
+           "name": "Booty"
+          }
+         ],
          "equip": [],
          "fto": true
         }
@@ -6368,10 +6371,6 @@
            "name": "Courage"
           },
           {
-           "id": 25,
-           "name": "Booty"
-          },
-          {
            "id": 161,
            "name": "Forward Deployment",
            "extra": [
@@ -6479,7 +6478,12 @@
            ]
           }
          ],
-         "skills": [],
+         "skills": [
+          {
+           "id": 25,
+           "name": "Booty"
+          }
+         ],
          "equip": [],
          "fto": true
         }
@@ -6522,10 +6526,6 @@
            "name": "Courage"
           },
           {
-           "id": 25,
-           "name": "Booty"
-          },
-          {
            "id": 161,
            "name": "Forward Deployment",
            "extra": [
@@ -6633,7 +6633,12 @@
            ]
           }
          ],
-         "skills": [],
+         "skills": [
+          {
+           "id": 25,
+           "name": "Booty"
+          }
+         ],
          "equip": [],
          "fto": true
         }
@@ -7027,11 +7032,158 @@
    "name": "AL FASID Regiment",
    "slug": "al-fasid-regiment",
    "inFactions": [
+    401,
     404,
     904,
     908
    ],
    "byFaction": {
+    "401": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Al Fasid Regiment",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "AL FASID Regiment",
+         "type": "HI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 17,
+         "bs": 13,
+         "ph": 14,
+         "wip": 14,
+         "arm": 5,
+         "bts": 6,
+         "w": 2,
+         "str": false,
+         "s": 5,
+         "ava": 2,
+         "skills": [
+          {
+           "id": 267,
+           "name": "Warhorse"
+          },
+          {
+           "id": 56,
+           "name": "Minelayer"
+          },
+          {
+           "id": 67,
+           "name": "Sixth Sense"
+          },
+          {
+           "id": 262,
+           "name": "Combat Instinct"
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "FASID",
+         "points": 50,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 194,
+           "name": "Grenade Launcher"
+          },
+          {
+           "id": 195,
+           "name": "Smoke Grenade Launcher"
+          },
+          {
+           "id": 196,
+           "name": "Shock Mine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "SR-2"
+           ]
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "FASID",
+         "points": 44,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 89,
+           "name": "Heavy Rocket Launcher"
+          },
+          {
+           "id": 77,
+           "name": "Submachine Gun"
+          },
+          {
+           "id": 196,
+           "name": "Shock Mine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "+1SD"
+           ]
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    },
     "404": {
      "groups": [
       {
@@ -7127,7 +7279,7 @@
            "id": 201,
            "name": "BS Attack",
            "extra": [
-            "SR-1"
+            "SR-2"
            ]
           }
          ],
@@ -7273,7 +7425,7 @@
            "id": 201,
            "name": "BS Attack",
            "extra": [
-            "SR-1"
+            "SR-2"
            ]
           }
          ],
@@ -7419,7 +7571,7 @@
            "id": 201,
            "name": "BS Attack",
            "extra": [
-            "SR-1"
+            "SR-2"
            ]
           }
          ],
@@ -75260,7 +75412,7 @@
          "w": 1,
          "str": false,
          "s": 2,
-         "ava": 3,
+         "ava": 2,
          "skills": [
           {
            "id": 58,
@@ -75358,6 +75510,13 @@
          ],
          "skills": [
           {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
            "id": 29,
            "name": "Camouflage",
            "extra": [
@@ -75399,6 +75558,13 @@
           }
          ],
          "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
           {
            "id": 29,
            "name": "Camouflage",
@@ -75445,7 +75611,7 @@
          "w": 1,
          "str": false,
          "s": 2,
-         "ava": 2,
+         "ava": 5,
          "skills": [
           {
            "id": 58,
@@ -75715,6 +75881,13 @@
          ],
          "skills": [
           {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
            "id": 29,
            "name": "Camouflage",
            "extra": [
@@ -75756,6 +75929,13 @@
           }
          ],
          "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
           {
            "id": 29,
            "name": "Camouflage",

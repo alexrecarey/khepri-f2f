@@ -47,6 +47,13 @@ test('a weapon that only Isolates (Jammer): one state, Isolated, whatever the VI
   assert.deepEqual(labels(3, skills(SKILL.NWI), {state: 'Isolated'}), ['Isolated']);
 });
 
+test('State: Dead (Monofilament CC Weapon): one state, Dead, whatever the VITA, NWI or Remote Presence', () => {
+  const [st, ...rest] = woundStates(/** @type {import('../types.js').ProfileRow} */ ({w: 3}), skills(SKILL.NWI, SKILL.REMOTE_PRESENCE), {state: 'Dead'});
+  assert.deepEqual(rest, []);
+  assert.deepEqual(st, {key: 'dead', label: {key: 'state.dead'}, wounds: 1, glyph: 'dead', outOfFight: true, state: true});
+  assert.deepEqual(labels(1, skills(), {shock: true, state: 'Dead'}), ['Dead']);
+});
+
 test('a Stun weapon (Flash Pulse): one state, Stunned, however many saves fail', () => {
   const [st] = woundStates(/** @type {import('../types.js').ProfileRow} */ ({w: 2}), skills(), {state: 'Stunned'});
   assert.deepEqual(st, {key: 'stunned', label: {key: 'state.stunned'}, wounds: 1, glyph: null, outOfFight: true, state: true});

@@ -60,6 +60,7 @@ export default {
   'tag.contUpper': 'CONT',
   'tag.blast': 'Expansiva',
   'trait.continuousDamage': 'Daño Continuo',
+  'trait.stateDead': 'Estado: Muerto',
   'trait.silentMod': 'Silencioso ({mod})',
   'save.armZero': 'BLI=0',
 
@@ -190,6 +191,7 @@ export default {
   'note.suppressiveFireTeam': 'Estado Fuego de Supresión: fuera de su Fireteam de {size}, sin bonificación de Fireteam',
   'note.neurocinetics': 'Neurocinética; Ráfaga 1 en el Turno Activo',
   'note.shock': 'Shock contra VITA 1; una salvación fallada es Muerto (sin Inconsciente, SIH ni Tenaz)',
+  'note.stateDead': '{weapon}; una salvación fallada es Muerto, sea cual sea la VITA o EST (sin Inconsciente, SIH ni Tenaz)',
   'note.stateCaused': '{weapon}; una salvación fallada deja al objetivo {state}, no herido',
   'note.stateOnHit': '{weapon}; un impacto deja al objetivo {state}, sin Tirada de Salvación',
   'note.cantTarget': '{program} no puede tener como objetivo a esta tropa; no tira',

@@ -39,7 +39,7 @@ One formatter names a weapon on every screen (`src/army/names.js` `weaponName`; 
 - Cover: −3 to the attacker's SV, +3 to the target's saves. Direct and Blast templates ignore the +3.
 - Nanoscreen = cover's MOD (doesn't stack with it). Limited Cover keeps only the +3 save. No Cover gets nothing.
 - Marksmanship ignores the −3 from cover/Nanoscreen, not the +3 save.
-- Immunity (ARM) / (BTS): on a save with that Attribute the hit is Normal Ammunition (one save, one wound, no halving, no ARM=0 or Continuous Damage). Immunity (Enhanced) = both, so not a PH save (PARA). A hit it fully negates is still rolled and opposed, it just causes no saves; State: Stunned still applies.
+- Immunity (ARM) / (BTS): on a save with that Attribute the hit is Normal Ammunition (one save, one wound, no halving, no ARM=0, State: Dead or Continuous Damage). Immunity (Enhanced) = both, so not a PH save (PARA). A hit it fully negates is still rolled and opposed, it just causes no saves; State: Stunned still applies.
 - Vulnerability (X): no Immunity against that weapon: X in its English chart name (Viral Combi Rifle) or the loadout's X ammo (a Combi Rifle with Viral), never the name as shown.
 
 ## Skills and MODs
@@ -206,6 +206,7 @@ Checked against the wiki (Close Combat, CC Attack, Martial Arts, Natural Born Wa
   - Stunned: Stun Ammunition (Flash Pulse, Stun Pistol). Immunity never stops it (Non-Lethal and State: Stunned always apply); with Immunity (BTS) the hit is Normal Ammunition, one save per hit.
   - Isolated: Jammer. Immunity (Isolated) and Warhorse stop it.
   - Immobilized-A: PARA Ammunition (Adhesive Launcher Rifle, Riotstoppers, PARA CC Weapon). The target saves on PH−6, PS 0; a SR−X MOD (BS Attack (SR−1)) lowers that roll, not below 0.
+  - Dead: the State: Dead Trait (Monofilament CC Weapon, Vorpal CC Weapon in both modes). VITA 2+, STR, NWI, Dogged and Remote Presence don't change it (Alex, 2026-12-18). Its headline is "% Dead", as for the other States (Alex, 2026-12-18). Classic doesn't read it: it has no weapons to read the Trait from, as for Shock (Alex, 2026-12-18). Immunity (ARM) / (Enhanced) ignores the Trait: wounds as usual (wiki, Immunity, example 2).
   - Cybermines (Stunned, or Immobilized-B for hackable troopers) are Deployables, which the app doesn't offer.
 
 ## Classic

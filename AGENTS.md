@@ -30,11 +30,9 @@ GAME_RULES.md.
 
 ## Branches, pull requests and history
 
-- One branch per feature off `dev`; its PR goes into `dev`
-  (`gh pr create --base dev`: GitHub's default branch is still `main`).
-- `main` is production (infinitythecalculator.com). Alex merges `dev` into
-  `main` by hand, and that merge is the release. Never commit to `main` or
-  `dev` directly.
+- One branch per feature.
+- `main` is production (infinitythecalculator.com). Alex merges each PR, and
+  that merge is the release. Never commit to `main` directly.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.
@@ -42,7 +40,7 @@ GAME_RULES.md.
   including which screens the change reaches.
 - Every commit is a good tree: no file added in one commit and deleted in
   the next, no caches or binaries (`.yarn/cache`). Squash fixups before
-  review: with rebase-merge, every commit lands on `dev`.
+  review: with rebase-merge, every commit lands on `main`.
 - Alex merges; never merge your own PR, and never as a merge commit.
   PRs are rebase-merged, with one exception: when a contributor's PR needs
   changes, the maintainer (or an agent working for him) pushes commits onto
@@ -51,8 +49,8 @@ GAME_RULES.md.
 
 ### Before opening a PR
 
-Run STYLE.md "Before you open a PR" over `git diff dev...` and fix what it
-finds, then `gh pr create --base dev`.
+Run STYLE.md "Before you open a PR" over `git diff main...` and fix what it
+finds, then `gh pr create`.
 
 ### Reviewing a contributor's PR
 
@@ -60,19 +58,18 @@ Read the diff against this file and STYLE.md's checklist; grep for every new
 condition, helper and constant to see whether it already existed. Report
 each finding with file:line, the rule it breaks and what it should be, split
 into behaviour fixes and cleanups (as #117 and #118 were). Check that the
-description covers the whole diff, the base is `dev`, and every new ruling
-is flagged for Alex (see "Rulings" below).
+description covers the whole diff and every new ruling is flagged for Alex
+(see "Rulings" below).
 
 ### Every change gets a preview URL
 
 Alex tests on Cloudflare preview deploys, not on a local machine. So for any
 change, without being asked:
 
-1. Work on a feature branch off `dev` (never commit to `main` or `dev`),
-   commit and push.
-2. Open a PR into `dev` (a draft is fine) if the branch has none; previews
-   are only built for PRs, whatever their base (`.github/workflows/deploy.yml`).
-   A push to `dev` deploys nothing; a push to `main` deploys production.
+1. Work on a feature branch (never commit to `main`), commit and push.
+2. Open a PR (a draft is fine) if the branch has none; previews are only
+   built for PRs, whatever their base (`.github/workflows/deploy.yml`).
+   A push to `main` deploys production.
 3. Run `scripts/preview-url.sh` after each push. It waits for the preview of
    the pushed commit and prints the URL.
 4. End your reply with that URL and the short commit hash it was built from.

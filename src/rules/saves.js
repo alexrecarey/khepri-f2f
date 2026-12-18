@@ -1,9 +1,10 @@
-// What a hit does to its target: Ammunition, Immunity, Vulnerability, Shock.
+// What a hit does to its target: Ammunition, Immunity, Vulnerability, Shock,
+// State: Dead.
 import {SKILL} from '../army/ids.js';
 import {hasSkill} from '../army/traits.js';
 import {list, msg, term} from '../i18n/message.js';
 import {
-  ammoMsg, ammoTypes, bioweaponAmmo, bioweaponProp, causesStunned, causesWounds, hasAmmo, hasContinuousDamage, hasShockAmmo,
+  ammoMsg, ammoTypes, bioweaponAmmo, bioweaponProp, causesDead, causesStunned, causesWounds, hasAmmo, hasContinuousDamage, hasShockAmmo,
   isCommsAttack, isPlasma, noSavingRoll, saveAttribute, stateCaused,
 } from '../army/weapons.js';
 
@@ -65,8 +66,8 @@ export function immunityFor(targetTraits, row) {
 // Immunity (ARM) / (BTS) (wiki): when the Saving Roll uses that Attribute, the
 // Ammunition is treated as Normal: one Saving Roll per hit, one Wound per
 // failure, Attribute not halved. Weapon Traits that cause States, reduce the
-// Attribute or refer to Wounds (ARM=0, Continuous Damage) are ignored too. A
-// Critical still adds its Saving Roll, and a combined ARM+BTS save (Plasma)
+// Attribute or refer to Wounds (State: Dead, ARM=0, Continuous Damage) are
+// ignored too. A Critical still adds its Saving Roll, and a combined ARM+BTS save (Plasma)
 // still rolls both. Immunity (Enhanced) is Immunity (ARM) plus Immunity (BTS).
 // Returns the bracketed name of the Immunity that applies, or null.
 /**
@@ -136,6 +137,7 @@ export function immunityNote(immunity, row, mods) {
   /** @type {import('../types.js').Message[]} */
   const traits = [];
   if (row.save?.armZero) traits.push(msg('save.armZero'));
+  if (causesDead(row)) traits.push(msg('trait.stateDead'));
   if (hasContinuousDamage(row, mods)) traits.push(msg('trait.continuousDamage'));
   if (traits.length > 0) parts.push(msg('note.ignored', {what: list(traits)}));
   return parts.length > 0
@@ -173,6 +175,17 @@ export function shockApplies(row, target) {
   if (target.profile.str || target.profile.w !== 1) return false;
   return !immunityAgainst(target.traits, row) && !hasImmunity(target.traits, 'Shock', row);
 }
+
+// State: Dead (wiki: Traits, State; Immunity, example 2): a failed Saving Roll
+// puts the target straight in Dead State, unless its Immunity (ARM) /
+// (Enhanced) ignores the Trait. The wiki names no exception for VITA 2+, STR,
+// NWI, Dogged or Remote Presence, so it is Dead for all of them (Alex,
+// 2026-12-18).
+/**
+ * @param {MaybeRow} row
+ * @param {Pick<import('../types.js').ResolvedSide, 'traits'> | null | undefined} target
+ */
+export const killsOutright = (row, target) => causesDead(row) && !immunityAgainst(target?.traits, row);
 
 // How a hit halves the target's ARM / BTS: by AP Ammunition (the weapon's own,
 // a loadout "AP", BS Attack (AP)), or printed halved for another reason (E/M:

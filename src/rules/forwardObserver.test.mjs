@@ -93,8 +93,8 @@ test('a hit is Targeted: the win itself, no Saving Roll, so the results read the
   // No save: none per hit, and a Critical only wins (engine/calculate.js).
   const e = engineInput(fullParams(at(a, rifle()).inputs));
   assert.deepEqual([e.savesA, e.critSaveA], [0, false]);
-  assert.deepEqual(winState(a, false), {state: 'Targeted', onWin: true});
-  const [step, ...rest] = woundStates(profile(), null, winState(a, false));
+  assert.deepEqual(winState(a, false, null), {state: 'Targeted', onWin: true});
+  const [step, ...rest] = woundStates(profile(), null, winState(a, false, null));
   assert.deepEqual(rest, []);
   // Targeted takes nobody out of the fight.
   assert.deepEqual([step.key, render(tEn, step.label), step.onWin, step.outOfFight], ['targeted', 'Targeted', true, false]);
@@ -193,7 +193,7 @@ test('Direct Template against it: not Face to Face; each rolls on its own, and T
   const r = at(fo, side(profile(), flamer, '3:'), 20);
   const p = fullParams(r.inputs);
   assert.equal(isUnopposed(p), true);
-  const targets = {active: woundStates(profile(), null, winState(fo, true)), reactive: woundStates(profile(), null)};
+  const targets = {active: woundStates(profile(), null, winState(fo, true, null)), reactive: woundStates(profile(), null)};
   const s = /** @type {import('../types.js').Summary} */ (summarize(calculate(p, runEngine), targets, p));
   const own = /** @type {NonNullable<typeof s.attacks>} */ (s.attacks).active;
   assert.equal(render(tEn, /** @type {import('../types.js').Message} */ (own.state)), 'Targeted');

@@ -112,7 +112,7 @@ project and I suggest you write in first.
 
 Before a PR, read AGENTS.md (the rules; CLAUDE.md is a link to it) and
 STYLE.md (how they look in practice, and the checklist to run on your diff).
-PRs go into `dev`; the PR template asks for the rest.
+The PR template asks for the rest.
 
 
 # Contact

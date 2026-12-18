@@ -546,6 +546,23 @@ const rolled = (m) => {
   return {v, p, s: /** @type {import('../types.js').Summary} */ (summarize(calculate(p, runEngine), v.targets, p))};
 };
 
+test('Monofilament CC Weapon: one failed save or more is Dead on every screen; Immunity (ARM) keeps the wound states', () => {
+  const speculo = {...EMPTY_SIDE, unitId: 503, factionId: 601, groupId: 1, optionId: 1, weaponKey: '9:'};
+  const {v, s} = rolled({A: speculo, B: fusilier, rangeCm: 20});
+  assert.ok(s.states);
+  assert.deepEqual(s.states.active.map((x) => x.label), ['Dead']);
+  // Every failed save counts, a Critical's second one no more than the first.
+  assert.equal(s.states.active[0].exactly, s.atLeast.active[0]);
+  assert.ok(s.states.active[0].exactly > s.atLeast.active[1]);
+  const h = headline(s, 'wpo', v.params, v.ledger?.ledger);
+  assert.deepEqual([h.text.active, h.label.active], ['68.6%', 'Dead']);
+  // Caledonian Mormaers: Immunity (ARM), NWI.
+  const mormaer = unitByIsc('Caledonian Mormaers');
+  const [factionId, {groups: [group]}] = Object.entries(mormaer.byFaction)[0];
+  const immune = {...EMPTY_SIDE, unitId: mormaer.id, factionId: Number(factionId), groupId: group.id, optionId: group.options[0].id};
+  assert.deepEqual(rolled({A: speculo, B: immune, rangeCm: 20}).s.states?.active.map((x) => x.label), ['NWI', 'Dead']);
+});
+
 test('a Fusilier Forward Observer: a weapon button from the skill, Face to Face, "Targeted"', () => {
   const plain = matchupView(army, {A: observer, B: fusilier, rangeCm: 40});
   assert.deepEqual(plain.A.weapons.filter((w) => w.key === 'fo').map((w) => [w.row.name, w.kind]), [['Forward Observer', 'bs']]);

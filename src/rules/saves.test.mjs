@@ -1,8 +1,12 @@
-// Saving Rolls: AP and halving, the ammunition the calculator rolls, BTS weapons, Shock.
+// Saving Rolls: AP and halving, the ammunition the calculator rolls, BTS weapons, Shock,
+// State: Dead over army.json.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bsWeapons} from '../army/weapons.js';
+import {army} from '../army/testArmy.mjs';
+import {effectiveTraits} from '../army/traits.js';
+import {bsWeapons, ccWeapons} from '../army/weapons.js';
+import {killsOutright} from './saves.js';
 import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {RIFLE_RANGES, W, side, combi, immune, at, shooter} from './testMatchups.mjs';
 
@@ -113,4 +117,30 @@ test('Shock is cleared when the side stops shooting', () => {
   const back = derive({active: side(profile(), armed, '3:'), reactive: side(profile(), pistol, '6:'), rangeCm: 20});
   assert.equal(back.inputs.templateA, true);
   assert.equal(back.inputs.shockB, true);
+});
+
+test('army.json: State: Dead is read from every weapon a trooper can pick that carries it, and only those', () => {
+  const plain = {traits: effectiveTraits(profile(), option([]))};
+  const immuneArm = {traits: effectiveTraits(profile({skills: [{id: 162, name: 'Immunity', extra: ['ARM']}]}), option([]))};
+  /** @type {Set<string>} */
+  const dead = new Set();
+  for (const u of army.units) {
+    for (const {groups} of Object.values(u.byFaction)) {
+      for (const g of groups) {
+        for (const o of g.options) {
+          for (const w of [...bsWeapons(o, army.weapons), ...ccWeapons(o, army.weapons)]) {
+            const trait = (w.row.props ?? []).filter((p) => /\bDead\b/i.test(p));
+            // One spelling only, so causesDead's exact match misses none.
+            assert.deepEqual(trait.filter((p) => p !== 'State: Dead'), [], w.key);
+            assert.equal(killsOutright(w.row, plain), trait.length > 0, w.key);
+            if (trait.length === 0) continue;
+            // Every one saves on ARM, so Immunity (ARM) ignores it.
+            assert.equal(killsOutright(w.row, immuneArm), false, w.key);
+            dead.add(`${w.row.name} ${w.row.mode ?? ''}`.trim());
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual([...dead].sort(), ['Monofilament CC Weapon', 'Vorpal CC Weapon BS Mode', 'Vorpal CC Weapon CC Mode']);
 });

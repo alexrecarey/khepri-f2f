@@ -8,8 +8,9 @@
 // failed save as one extra wound).
 //
 // A weapon whose failed save causes a State instead of wounds (Jammer:
-// Isolated, Flash Pulse: Stunned, PARA: Immobilized-A): that one state, for
-// one failed save or more (the engine counts each as a wound).
+// Isolated, Flash Pulse: Stunned, PARA: Immobilized-A, Monofilament: Dead):
+// that one state, for one failed save or more (the engine counts each as a
+// wound).
 //
 // A State the win itself causes (onWin: Smoke placed, Dodged, Reset,
 // Forward Observer's Targeted; see rules/smoke.js winState): that one state,
@@ -41,7 +42,7 @@ export function woundStates(profile, traits, {shock = false, state = null, onWin
   if (state) {
     const key = state.toLowerCase();
     /** @type {WoundStep} */
-    const step = {key, label: stateMsg(state), wounds: 1, glyph: null, outOfFight: !onWin, state: true};
+    const step = {key, label: stateMsg(state), wounds: 1, glyph: key === 'dead' ? key : null, outOfFight: !onWin, state: true};
     return [onWin ? {...step, onWin: true} : step];
   }
   if (shock) return [{key: 'dead', label: msg('state.dead'), wounds: 1, glyph: 'dead', outOfFight: true, shock: true}];
