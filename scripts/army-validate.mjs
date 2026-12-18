@@ -14,19 +14,19 @@ import {MODELED_IMMUNITIES, STATE_IMMUNITIES} from '../src/rules/matchup.js';
 const KNOWN_AMMO = ['N', 'AP', 'DA', 'Exp', 'T2', 'Shock', 'E/M', 'PARA', 'Stun', 'Eclipse', 'Smoke'];
 
 // Weapon properties. Read by army/weapons.js: templates, BS Weapon (PH/WIP),
-// Bioweapon, Continuous Damage, Non-lethal, State: Stunned, Reflective
-// (Eclipse), and the ones that make a weapon not a BS Attack (CC, Deployable,
-// Perimeter, Technical Weapon). Targetless weapons are BS Attacks only with
+// Bioweapon, Continuous Damage, Non-lethal, State: Stunned, State: Dead
+// (causesDead), Reflective (Eclipse), and the ones that make a weapon not a
+// BS Attack (CC, Deployable, Perimeter, Technical Weapon). Targetless weapons are BS Attacks only with
 // Smoke / Eclipse ammo (army/weapons.js isSmoke). The others don't change a
 // single BS Attack.
 const KNOWN_PROPS = [
   'Direct Template (Small Teardrop)', 'Direct Template (Large Teardrop)', 'Impact Template (Circular)',
   'BS Weapon (PH)', 'BS Weapon (WIP)', 'Bioweapon (DA+SHOCK)', 'Continuous Damage', 'Non-lethal',
-  'State: Stunned', 'State: Stunned / Immbolized-B',
+  'State: Stunned', 'State: Stunned / Immbolized-B', 'State: Dead',
   'CC', 'CC Attack (+3)', 'Deployable', 'Perimeter', 'Comms. Attack', 'Technical Weapon', 'Targetless',
   // Not modelled (a single BS Attack plays the same):
   'Suppressive Fire', 'Anti-materiel', 'Intuitive Attack', 'Speculative Attack', 'Disposable (1)', 'Disposable (2)',
-  'Disposable (3)', 'Non-Reloadable', 'Concealed', 'State: IMM-A', 'State: Dead', 'State: Sepsitorized',
+  'Disposable (3)', 'Non-Reloadable', 'Concealed', 'State: IMM-A', 'State: Sepsitorized',
   'State: Isolated', 'No LoF', 'Zone of Control', 'Reflective', 'Double Shot', 'Silent (-6)', 'Boost',
   'Burst: Single Target', 'Target (VITA)', 'Throwing Weapon', 'Indiscriminate',
   // Read by rules/closeCombat.js: -6 to the user's CC (D-Charges in CC Mode).
