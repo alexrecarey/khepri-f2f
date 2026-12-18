@@ -92,13 +92,13 @@ function chances(s, params) {
   return {ap: pct0(winShown(s, 'active', params)), rp: pct0(winShown(s, 'reactive', params))};
 }
 
-// The side's weapon in short. A CC Mode says so: "Kobra Pistol (CC)", not
-// the same as its shot.
+// The side's weapon as its button names it, mode and all: "Missile L.
+// (Blast)", "Kobra Pistol (CC)" (Alex, 2026-12-18).
 /**
  * @param {import('../types.js').Choice | null | undefined} w
  * @param {Translator} t
  */
-const weaponShort = (w, t) => (w ? weaponName(w, t, {short: true, mode: w.kind === 'cc'}) : '');
+const weaponShort = (w, t) => (w ? weaponName(w, t, {short: true, mode: true}) : '');
 
 // What a side's situation says, for the saved-rolls line and the share card.
 // A sapper's cover is its Foxhole, so it never says Cover as well. A hacked

@@ -17,7 +17,7 @@ test('a matchup link gets the card the app shows for it', () => {
   assert.deepEqual(cardFromSetup(`${FINAL}&headline=wpo`, army, runEngine), {
     k: 'wpo', nf: false, x: '24-32"',
     a: {n: '0.81', l: 'wounds / order', u: 'Squalos Mk-II', w: 'HMG', s: '', c: 'squalos-mk-ii-1-1'},
-    b: {n: '0.46', l: 'wounds / order', u: 'Fennec Fusiliers', w: 'Missile L.', s: 'Cover, Fireteam 5', c: 'fennec-fusiliers-1-1'},
+    b: {n: '0.46', l: 'wounds / order', u: 'Fennec Fusiliers', w: 'Missile L. (Blast)', s: 'Cover, Fireteam 5', c: 'fennec-fusiliers-1-1'},
   });
 });
 

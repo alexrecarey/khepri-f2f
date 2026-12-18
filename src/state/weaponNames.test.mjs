@@ -2,7 +2,7 @@
 // share card, the ledger's weapon, its Burst line and the notes, in English
 // and Spanish. One formatter names it everywhere (army/names.js weaponName):
 // the loadout's ammo in the language's order ("AP Combi Rifle", "Fusil Combi
-// AP").
+// AP"), the fire mode wherever the screen names a weapon in short.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,16 +56,16 @@ test('a loadout\'s ammo extra is in the weapon\'s name on every screen', () => {
   assert.deepEqual(names(corax, '72:', 'es'), Array(4).fill('Pulso Flash'));
 });
 
-test('a weapon with fire modes: the saved roll and the card name a CC Mode only', () => {
-  // The ledger's weapon is in short, as the ledger shows it.
-  assert.deepEqual(names(boyg, '58:Hit Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile L.', 'Missile Launcher']);
-  assert.deepEqual(names(boyg, '58:Blast Mode', 'en'), ['Missile L.', 'Missile L.', 'Missile L.', 'Missile Launcher']);
-  assert.deepEqual(names(boyg, '58:Blast Mode', 'es'), Array(4).fill('Lanzamisiles'));
-  assert.deepEqual(names(e112, '212:Hit Mode', 'en'), Array(4).fill('Boarding Pistol'));
-  assert.deepEqual(names(e112, '212:Blast Mode', 'es'), Array(4).fill('Pistola de Abordaje'));
-  assert.deepEqual(names(bayara, '221:BS Mode', 'en'), Array(4).fill('Kobra Pistol'));
-  assert.deepEqual(names(bayara, '221:CC Mode', 'en'), ['Kobra Pistol (CC)', 'Kobra Pistol (CC)', 'Kobra Pistol', 'Kobra Pistol']);
-  assert.deepEqual(names(bayara, '221:CC Mode', 'es'), ['Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra', 'Pistola Kobra']);
+test('a weapon with fire modes: the saved roll, the card and the ledger name the mode (Alex, 2026-12-18)', () => {
+  // The Burst line is the rules' (the full name); the rest name it in short, as its button does.
+  assert.deepEqual(names(boyg, '58:Hit Mode', 'en'), ['Missile L. (Hit)', 'Missile L. (Hit)', 'Missile L. (Hit)', 'Missile Launcher']);
+  assert.deepEqual(names(boyg, '58:Blast Mode', 'en'), ['Missile L. (Blast)', 'Missile L. (Blast)', 'Missile L. (Blast)', 'Missile Launcher']);
+  assert.deepEqual(names(boyg, '58:Blast Mode', 'es'), ['Lanzamisiles (Expansivo)', 'Lanzamisiles (Expansivo)', 'Lanzamisiles (Expansivo)', 'Lanzamisiles']);
+  assert.deepEqual(names(e112, '212:Hit Mode', 'en'), ['Boarding Pistol (Hit)', 'Boarding Pistol (Hit)', 'Boarding Pistol (Hit)', 'Boarding Pistol']);
+  assert.deepEqual(names(e112, '212:Blast Mode', 'es'), ['Pistola de Abordaje (Expansivo)', 'Pistola de Abordaje (Expansivo)', 'Pistola de Abordaje (Expansivo)', 'Pistola de Abordaje']);
+  assert.deepEqual(names(bayara, '221:BS Mode', 'en'), ['Kobra Pistol (BS)', 'Kobra Pistol (BS)', 'Kobra Pistol (BS)', 'Kobra Pistol']);
+  assert.deepEqual(names(bayara, '221:CC Mode', 'en'), ['Kobra Pistol (CC)', 'Kobra Pistol (CC)', 'Kobra Pistol (CC)', 'Kobra Pistol']);
+  assert.deepEqual(names(bayara, '221:CC Mode', 'es'), ['Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra']);
 });
 
 test('a weapon\'s fire modes are one group of buttons', () => {

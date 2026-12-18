@@ -320,12 +320,12 @@ export function renderMatchup(core, t = tEn) {
   // keeps the core's own `derived` (descriptors), one shape under one name.
   // A ready core has derived and vis; rendered notes are strings.
   const rendered = renderDerived(/** @type {import('../types.js').Derived} */ (core.derived), t);
-  // The weapon the ledger's PS and ammo sections start from, in short
-  // ("Missile L."); none for a Dodge.
+  // The weapon the ledger's PS and ammo sections start from, named as the
+  // weapon buttons name it ("Missile L. (Blast)"); none for a Dodge.
   /** @param {SideView} x */
   const weapon = (x) => {
     const w = x.resolved?.weapon;
-    return w && !isPseudo(w) ? weaponName(w, t, {short: true}) : undefined;
+    return w && !isPseudo(w) ? weaponName(w, t, {short: true, mode: true}) : undefined;
   };
   const ledger = core.ledger && {
     ledger: buildLedger({active: A.resolved, reactive: B.resolved, derived: rendered, t}),

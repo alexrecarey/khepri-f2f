@@ -31,6 +31,7 @@ the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
 One formatter names a weapon on every screen (`src/army/names.js` `weaponName`; Alex, 2026-12-18).
 - A loadout's ammo extra (AP, T2, Shock, Viral) is part of the weapon's name, where the language's Army writes it: "AP Combi Rifle", "Fusil Combi AP". Not when the weapon already fires that ammo in every mode (an AP Rifle with AP); a MULTI weapon with AP is "AP MULTI Rifle" in all its modes (Alex, 2026-12-18).
 - Ammo a skill adds (BS Attack (AP), BS Attack (T2), CC Attack (Shock)) is not part of the name: the ammo line of the ledger shows it (Alex, 2026-12-18).
+- The saved roll, the share card and the ledger name the fire mode of every weapon with several, as its button does: "Missile L. (Blast)", "Kobra Pistol (BS)" (Alex, 2026-12-18).
 
 ## Saves
 - The target saves on d20 ≤ weapon PS + its ARM (BTS for some ammo). Each failed save is a wound.
