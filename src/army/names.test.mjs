@@ -137,17 +137,81 @@ test('Vulnerability (Viral) reads the loadout\'s Viral, not the name shown', () 
 });
 
 // Weapon names are put together only by weaponName / weaponNameMsg: no other
-// module reads a weapon's name to show it. The reads that are left, and why.
+// module reads a weapon's name to show it. This test is a tripwire, not a
+// proof. It reads src/ and worker/ line by line for a `.name` / `.en` /
+// `['name']` read, or a `{name}` / `{en}` destructuring, on an expression
+// that looks like a weapon (WEAPONISH: `weapons`, `row`, `rows`, `w`, `r`,
+// `wpn`, `entry`...), and fails on any line not pinned below, with why it
+// is left. A read it can't see (another variable name, over two lines)
+// still gets past it: a review looks for those.
+/** @type {Record<string, {why: string, lines: string[]}>} */
 const NAME_READS = {
-  'src/army/names.js': 'weaponNameParts: the one place that reads the chart name for display',
-  'src/army/localize.js': 'builds the rows: the Spanish name, the English one kept as `en`',
-  'src/rules/saves.js': 'Vulnerability matches the English chart name (and the loadout tag), never the name shown',
-  'src/army/fireteams.js': 'a loadout entry, not a weapon (FTO)',
-  'src/search/buildIndex.js': 'the picker\'s index: weapons by id, before any loadout picks one',
-  'src/search/search.js': 'the picker\'s hit: the index\'s weapon name',
-  'src/state/pickerView.js': 'the desktop picker\'s chart line for a weapon id',
+  'src/army/names.js': {why: 'weaponNameParts: the one place that reads the chart name for display',
+    lines: ['export const weaponNameParts = (w) => ({ammo: w.row.loadoutAmmo ?? null, weapon: w.row.name, mode: w.mode});']},
+  'src/army/localize.js': {why: 'builds the rows: the Spanish name, the English one kept as `en`', lines: [
+    'for (const [id, rows] of Object.entries(army.weapons)) names.weapons[id] ??= /** @type {string} */ (rows[0]?.name);',
+    'return name && name !== row.name ? {...row, name, en: row.name} : row;',
+  ]},
+  'src/rules/saves.js': {why: 'Vulnerability matches the English chart name (and the loadout tag), never the name shown',
+    lines: ['const name = [row?.loadoutAmmo, row?.en ?? row?.name].filter(Boolean).join(\' \').toLowerCase();']},
+  'src/army/fireteams.js': {why: 'a loadout entry, not a weapon (FTO)',
+    lines: ['const isFto = (entry) => /\\bFTO\\b/.test(entry.name) || /^\\s*FTO/.test(entry.comment ?? \'\');']},
+  'src/search/buildIndex.js': {why: 'the picker\'s index: weapons by id, before any loadout picks one',
+    lines: ['for (const w of option.weapons) weapons[w.id] ??= {name: w.name, words: weaponWords(w.name, army.weapons[w.id]?.[0]?.en)};']},
+  'src/search/search.js': {why: 'the picker\'s hit: the index\'s weapon name', lines: [
+    'const weapon = wid != null ? {id: wid, name: index.weapons[wid].name} : null;',
+    'weapon: weapon?.name ?? null,',
+    'weapons: row.weapons.map((id) => index.weapons[id].name),',
+  ]},
+  'src/state/pickerView.js': {why: 'the desktop picker\'s chart line and hit line, for a weapon id', lines: [
+    'name: row.name,',
+    'const main = /** @type {Army} */ (army).weapons[/** @type {number} */ (mainWeapon(army, hit.weaponIds))]?.[0]?.name ?? hit.weapons[0] ?? hit.loadout;',
+  ]},
 };
-const NAME_READ = /\b(?:row|weapon|w|incoming|entry|base)\??\.(?:name|en)\b|\.row\??\.(?:name|en)\b/;
+const WEAPONISH = /\b(?:weapons?|rows?|wpn|w|r|entry|entries|incoming|base)\b/;
+// `x.name`, `x?.name`, `x['name']`, `x?.['en']`; not a call (`x.name()`).
+const ACCESS = /\??\.(?:name|en)\b(?!\s*\()|\??\.?\[\s*(['"`])(?:name|en)\1\s*\]/g;
+// `{name} = x`, `{id, en} = x`, `{name: n} = x`.
+const DESTRUCTURE = /\{([^{}]*)\}\s*=\s*([^;]*)/g;
+
+// The expression a property is read on: `army.weapons[id]?.[0]` in
+// `army.weapons[id]?.[0]?.name`, brackets and calls included.
+/**
+ * @param {string} line
+ * @param {number} end
+ */
+function receiver(line, end) {
+  let i = end;
+  while (i > 0) {
+    const c = line[i - 1];
+    if (/[\w$.?]/.test(c)) i--;
+    else if (c === ')' || c === ']') {
+      const open = c === ')' ? '(' : '[';
+      let depth = 0;
+      for (i -= 1; i >= 0; i--) {
+        if (line[i] === c) depth++;
+        else if (line[i] === open && --depth === 0) break;
+      }
+      if (i < 0) return line.slice(0, end);
+    } else break;
+  }
+  return line.slice(i, end);
+}
+
+/** @param {string} line */
+const readsWeaponName = (line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && (
+  [...line.matchAll(ACCESS)].some((m) => WEAPONISH.test(receiver(line, m.index ?? 0)))
+  || [...line.matchAll(DESTRUCTURE)].some((m) => /(^|[\s,])(?:name|en)\b/.test(m[1]) && WEAPONISH.test(m[2])));
+
+test('the tripwire sees a weapon\'s name read however it is written', () => {
+  for (const l of ['const {name} = w.row;', 'const {id, en} = row;', 'f(row[\'name\']);', 'f(row?.["en"]);', 'f(rows[0].name);',
+    'rows.map((r) => r.name)', 'f(wpn.name)', 'f(army.weapons[id]?.[0]?.name)', 'f(x.row.en)', 'f(weapon?.name)', 'const {name: n} = entry;']) {
+    assert.ok(readsWeaponName(l), l);
+  }
+  for (const l of ['f(unit.name)', 'f(profile.name)', 'f(skill.name)', '// w.name in a comment', 'f(row.nameOf())', 'const {name} = unit;']) {
+    assert.ok(!readsWeaponName(l), l);
+  }
+});
 
 test('weapon names: only army/names.js reads a weapon\'s name to show it', () => {
   const root = new URL('../../', import.meta.url);
@@ -157,7 +221,9 @@ test('weapon names: only army/names.js reads a weapon\'s name to show it', () =>
     if (e.isDirectory()) return path === 'src/engine/wasm' ? [] : files(path);
     return /\.(js|jsx)$/.test(e.name) ? [path] : [];
   });
-  const found = [...files('src'), ...files('worker')].filter((f) => readFileSync(new URL(f, root), 'utf8').split('\n')
-    .some((l) => !/^\s*(\/\/|\*)/.test(l) && NAME_READ.test(l)));
-  assert.deepEqual(found.sort(), Object.keys(NAME_READS).sort());
+  const found = Object.fromEntries([...files('src'), ...files('worker')].sort()
+    .map((f) => [f, readFileSync(new URL(f, root), 'utf8').split('\n').filter(readsWeaponName).map((l) => l.trim())])
+    .filter(([, lines]) => lines.length > 0));
+  const pinned = Object.fromEntries(Object.keys(NAME_READS).sort().map((f) => [f, NAME_READS[f].lines]));
+  assert.deepEqual(found, pinned);
 });
