@@ -353,8 +353,9 @@ const firesAmmo = (row, ammo) => (ammo === 'Viral' ? isViral(row) : hasAmmo(row,
 
 // The loadout's ammo extra, or null when the weapon fires it already in
 // every mode (an AP Rifle with "AP"): one value for all the weapon's rows,
-// so its modes keep one name (a MULTI Rifle with "AP" is AP in its Shock
-// Mode too). A loadout weapon has one at most (army/weapons.test.mjs sweeps
+// so its modes keep one name (a MULTI Rifle with "AP" is "AP MULTI Rifle"
+// in its AP Mode too; proposed by Claude for Alex, 2026-12-18, awaiting
+// Alex). A loadout weapon has one at most (army/weapons.test.mjs sweeps
 // the army).
 /**
  * @param {WeaponRow[]} rows the weapon's rows, one per mode
