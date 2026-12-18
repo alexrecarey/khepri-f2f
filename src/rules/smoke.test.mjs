@@ -95,8 +95,8 @@ test('a Smoke win places the template: no wound, a step reached by the win, show
   // The shooter's wounds are its own.
   assert.deepEqual(result.expectedWounds.filter((x) => x.player === 'active').map((x) => x.wounds), [0, 1]);
   const thrown = /** @type {import('../types.js').ResolvedSide} */ (/** @type {unknown} */ (thrower()));
-  assert.deepEqual(winState(thrown, false), {state: 'Smoke', onWin: true});
-  const [placed, ...rest] = woundStates(profile(), null, winState(thrown, false));
+  assert.deepEqual(winState(thrown, false, null), {state: 'Smoke', onWin: true});
+  const [placed, ...rest] = woundStates(profile(), null, winState(thrown, false, null));
   assert.deepEqual(rest, []);
   assert.deepEqual([placed.key, render(tEn, placed.label), placed.outOfFight, placed.onWin], ['smoke', 'Smoke placed', false, true]);
   assert.equal(render(tEn, woundStates(profile(), null, {state: 'Eclipse', onWin: true})[0].label), 'Eclipse placed');
@@ -183,9 +183,9 @@ test('an evasion rolled on its own shows its success as a State that takes nobod
   const dodge = /** @type {import('../types.js').ResolvedSide} */ (/** @type {unknown} */ ({weapon: {kind: 'dodge'}}));
   const reset = /** @type {import('../types.js').ResolvedSide} */ (/** @type {unknown} */ ({weapon: {kind: 'reset'}}));
   const none = {state: null, onWin: false};
-  assert.deepEqual([winState(dodge, true), winState(reset, true), winState(dodge, false), winState(reset, false)],
+  assert.deepEqual([winState(dodge, true, null), winState(reset, true, null), winState(dodge, false, null), winState(reset, false, null)],
     [{state: 'Dodged', onWin: true}, {state: 'Reset', onWin: true}, none, none]);
-  const [step] = woundStates(profile(), null, winState(reset, true));
+  const [step] = woundStates(profile(), null, winState(reset, true, null));
   assert.deepEqual([render(tEn, step.label), step.outOfFight, step.onWin], ['Reset passed', false, true]);
 });
 

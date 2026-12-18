@@ -91,10 +91,11 @@ export const EVADED = {dodge: 'Dodged', reset: 'Reset'};
 /**
  * @param {ResolvedSide | null | undefined} x
  * @param {boolean} unopposed
- * @param {ResolvedSide | null} [y] x's target
+ * @param {ResolvedSide | null | undefined} y x's target: its Immunity can
+ *   ignore State: Dead, so every caller passes it
  * @returns {{state: string | null, onWin: boolean}}
  */
-export function winState(x, unopposed, y = null) {
+export function winState(x, unopposed, y) {
   const w = x?.weapon;
   if (isEvasion(w)) return unopposed ? {state: EVADED[w.kind], onWin: true} : {state: null, onWin: false};
   const row = w?.row;
