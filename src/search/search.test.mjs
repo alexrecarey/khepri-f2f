@@ -11,9 +11,11 @@ import {buildCorpus} from './eval/corpus.js';
 import {score} from './eval/score.js';
 import {splitNames, withNames} from '../army/localize.js';
 import {army} from '../army/testArmy.mjs';
+import {translator, tEn} from '../i18n/index.js';
+import esMessages from '../i18n/es.js';
 
 const hard = JSON.parse(readFileSync(new URL('./eval/hard-cases.json', import.meta.url), 'utf8'));
-const index = buildIndex(army);
+const index = buildIndex(army, tEn);
 const searcher = createSearch(index);
 const PANO = 101;
 const YUJING = 201;
@@ -119,7 +121,8 @@ test('scoreboard: generated typos and hard cases', () => {
 
 // Spanish: the same floors over the Spanish names, and its own hard cases.
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-const esIndex = buildIndex(withNames(splitNames(army).core, read('../army/names.es.json'), 'es'));
+const esArmy = withNames(splitNames(army).core, read('../army/names.es.json'), 'es');
+const esIndex = buildIndex(esArmy, translator(esMessages, 'es', esArmy.terms));
 const esSearcher = createSearch(esIndex);
 
 test('scoreboard in Spanish: generated typos and hard cases', () => {
@@ -292,4 +295,19 @@ test('a query spelling a whole short name beats a longer name holding it', () =>
     assert.equal(firstUnit(query), query.startsWith('indigo') ? 'Índigo Spec-Ops' : 'Kaizoku Spec-Ops', query);
   }
   assert.equal(firstUnit('kaizoku 1 spec ops'), 'Kaizoku-1 Spec-Ops');
+});
+
+// The picker names a loadout's weapons as every screen does (army/names.js
+// loadoutWeaponName): Acmon's Combi Rifle with AP is "AP Combi Rifle",
+// "Fusil Combi AP", and "ap" finds it (Acmon is unit 744).
+test('a loadout\'s ammo extra is in the picker\'s weapon name and found by it', () => {
+  for (const [s, query, name] of /** @type {const} */ ([[searcher, 'acmon ap', 'AP Combi Rifle'], [esSearcher, 'acmon ap', 'Fusil Combi AP']])) {
+    const hit = s.search({query, factionId: null}).profiles.find((h) => h.unitId === 744);
+    assert.ok(hit, query);
+    assert.equal(hit.weapon, name);
+    assert.ok(hit.weapons.includes(name));
+  }
+  // A Combi Rifle and an AP Combi Rifle are two of the index's weapons, the same id.
+  const combi = index.weapons.filter((w) => w.id === 33).map((w) => w.shown).sort();
+  assert.deepEqual(combi, ['AP Combi Rifle', 'Combi Rifle', 'T2 Combi Rifle', 'Viral Combi Rifle']);
 });

@@ -1,5 +1,6 @@
 // One side of the matchup: the picked trooper's card (weapon buttons and the
 // situation chips), or the empty slot that asks for one.
+import {render} from '../i18n/message.js';
 import {FIRETEAM_MIN, HACKED_RESET_MODS} from '../rules/modifiers.js';
 import {ROLE} from '../state/schema.js';
 import {dispatch} from '../state/store.js';
@@ -147,7 +148,7 @@ export default function SideCard({side, view, onOpenPicker, onUpgrade}) {
         </div>
       )}
       {/** @type {number} */ (resolved?.unsupportedUpgradeWeapons?.length) > 0 && (
-        <span className="note">{t('side.notRolled', {weapons: resolved.unsupportedUpgradeWeapons.join(', ')})}</span>
+        <span className="note">{t('side.notRolled', {weapons: resolved.unsupportedUpgradeWeapons.map((name) => render(t, name)).join(', ')})}</span>
       )}
     </section>
   );

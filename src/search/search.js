@@ -95,8 +95,8 @@ export function createSearch(index) {
     for (const row of rowsByEntry.get(keyOfUnit(unit)) ?? []) {
       for (const [w, field] of unit.words) post(w, row.id, field, -1);
       for (const w of row.loadoutWords) post(w, row.id, FIELD.LOADOUT, -1);
-      row.weapons.forEach((wid, i) => {
-        for (const [w, field] of index.weapons[wid].words) post(w, row.id, field, i);
+      row.weapons.forEach((at, i) => {
+        for (const [w, field] of index.weapons[at].words) post(w, row.id, field, i);
       });
       for (const sid of row.skills ?? []) for (const w of index.skills[sid].words) post(w, row.id, FIELD.SKILL, -1);
     }
@@ -208,8 +208,9 @@ export function createSearch(index) {
   function profileHit(m, factionId) {
     const {row} = m;
     const scope = factionId ?? Number(Object.keys(row.factions)[0]);
-    const wid = row.weapons[m.weapon >= 0 ? m.weapon : 0];
-    const weapon = wid != null ? {id: wid, name: index.weapons[wid].name} : null;
+    // `shown`: the weapon as the picker names it (army/names.js loadoutWeaponName).
+    const weapons = row.weapons.map((at) => index.weapons[at]);
+    const weapon = weapons[m.weapon >= 0 ? m.weapon : 0] ?? null;
     const key = rowKey(row);
     return {
       rowId: row.id,
@@ -224,10 +225,10 @@ export function createSearch(index) {
       optionId: row.optionId,
       unit: row.unit,
       loadout: row.loadout,
-      weapon: weapon?.name ?? null,
+      weapon: weapon?.shown ?? null,
       weaponId: m.weapon >= 0 ? weapon?.id ?? null : null,
-      weapons: row.weapons.map((id) => index.weapons[id].name),
-      weaponIds: row.weapons,
+      weapons: weapons.map((w) => w.shown),
+      weaponIds: weapons.map((w) => w.id),
       type: row.type,
       bs: row.bs,
       points: row.points,

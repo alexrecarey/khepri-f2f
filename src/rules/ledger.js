@@ -7,8 +7,9 @@
 // note and line into the player's language, and buildLedger lays the lines
 // out per side (types.js LedgerSide) and adds only display: the dice line,
 // the ammunition lines and note.
-import {ammoName, ammoTypes, bioweaponParts, hasContinuousDamage, isImpactTemplate, isPlasma, isPseudo, isSmoke, pseudoName, saveAttribute} from '../army/weapons.js';
+import {ammoName, ammoTypes, bioweaponParts, hasContinuousDamage, isImpactTemplate, isPlasma, isSmoke, saveAttribute} from '../army/weapons.js';
 import {AMMO} from '../engine/calculate.js';
+import {weaponName} from '../army/names.js';
 import {isCcAttack} from './closeCombat.js';
 import {zoneName} from './visibility.js';
 import {tEn} from '../i18n/index.js';
@@ -94,7 +95,7 @@ function sideLedger(x, y, s, l, inputs, t) {
     // A Dodge that can't evade a Comms Attack, a Reset that evades nothing
     // else, a program its target isn't a valid target for: nothing is rolled.
     // Rendered by renderDerived before this (buildLedger's caller).
-    if (l.reason) return {kind: 'none', dice: t('ledger.notRolled', {choice: isPseudo(w) ? render(t, pseudoName(w)) : w.row.name}), reason: /** @type {string} */ (l.reason)};
+    if (l.reason) return {kind: 'none', dice: t('ledger.notRolled', {choice: weaponName(w, t)}), reason: /** @type {string} */ (l.reason)};
     return {kind: 'none', dice: t('pseudo.none')};
   }
   // A roll's lines carry the sections its kind has (types.js SideLines).
@@ -103,7 +104,7 @@ function sideLedger(x, y, s, l, inputs, t) {
     // Zero Pain rolls two dice.
     const burst = /** @type {number} */ (inputs[`burst${s}`]) > 1 ? ` ${t('abbr.B')}${inputs[`burst${s}`]}` : '';
     // A Reset is a pseudo-weapon.
-    return {kind: 'reset', dice: `${render(t, pseudoName(/** @type {import('../types.js').PseudoEntry} */ (w)))}${burst} ${svText(sv.total, t)}`, sv};
+    return {kind: 'reset', dice: `${weaponName(w, t)}${burst} ${svText(sv.total, t)}`, sv};
   }
   // Smoke has no save section: it causes no Saving Roll (rules/smoke.js).
   const {burst, sd, save, ammo} = /** @type {Required<Pick<import('../types.js').SideLines, 'burst' | 'sd' | 'ammo'>> & Pick<import('../types.js').SideLines, 'save'>} */ (l);

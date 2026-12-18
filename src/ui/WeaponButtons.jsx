@@ -1,34 +1,17 @@
 // A side card's weapon buttons (CC weapons included): each weapon a button,
 // a weapon with several fire modes a group (name + one button per mode).
-import {shortWeaponName} from '../army/names.js';
+import {modeName, weaponName} from '../army/names.js';
 import {isPseudo} from '../army/weapons.js';
 import {pickWeapon} from '../state/actions.js';
 import {dispatch} from '../state/store.js';
-import {pseudoName} from '../army/weapons.js';
-import {render} from '../i18n/message.js';
 import {useT} from './i18n.jsx';
 
-// Weapon button text: the short name and fire mode, "Missile L. (Blast)". The
-// full stat line (B, PS, ammo) belongs to the results, not to a button. The
-// mode in t's language: the army's own translation, without the word for mode.
+// Button text: the short name and fire mode, "Missile L. (Blast)"; the title
+// the full name (army/names.js weaponName). A mode's button says the word
+// the name gives it (modeName): "DA", "Blast". The full stat line (B, PS, ammo)
+// belongs to the results, not to a button.
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
-/** @typedef {import('../types.js').Translator} Translator */
 
-/**
- * @param {WeaponEntry} w
- * @param {Translator} t
- */
-const modeText = (w, t) => (w.mode ? ` (${t.term('modes', w.mode, w.id).replace(/ Mode$|^Modo /i, '')})` : '');
-/**
- * @param {WeaponEntry} w
- * @param {Translator} t
- */
-export const weaponText = (w, t) => `${shortWeaponName(w.name, t.lang)}${modeText(w, t)}`;
-/**
- * @param {WeaponEntry} w
- * @param {Translator} t
- */
-const weaponTitle = (w, t) => `${w.name}${modeText(w, t)}`;
 /**
  * @param {import('../types.js').Side} side
  * @param {import('../types.js').Choice} w
@@ -54,7 +37,7 @@ const toggle = (side, x) => dispatch({type: 'patchSide', side, patch: {[x.key]: 
 /** @param {{side: import('../types.js').Side, w: import('../types.js').Choice, toggles: import('../types.js').DodgeToggle[], color: string}} props */
 function DodgeGroup({side, w, toggles, color}) {
   const t = useT();
-  const name = render(t, pseudoName(/** @type {import('../types.js').PseudoEntry} */ (w)));
+  const name = weaponName(w, t);
   return (
     <span className={`btn-group on ${color}`} role="group" aria-label={name}>
       <button type="button" className="g-name" aria-pressed onClick={() => pick(side, w, false)}>{name}</button>
@@ -78,16 +61,15 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
         // name picks the first; name and chosen mode are filled, the
         // other modes outlined.
         <span key={g.key} className={`btn-group ${color}${g.modes.some((w) => w.key === selected) ? ' on' : ''}`}
-          role="group" aria-label={shortWeaponName(g.name, t.lang)}>
-          {/* A group with modes has their labels, rendered (renderMatchup). */}
-          <button type="button" className="g-name" title={`${g.name}: ${/** @type {Map<string, string>} */ (g.labels).get(g.modes[0].key)}`}
+          role="group" aria-label={weaponName(g.modes[0], t, {short: true})}>
+          <button type="button" className="g-name" title={weaponName(g.modes[0], t, {mode: true})}
             aria-pressed={g.modes.some((w) => w.key === selected)} disabled={g.off} onClick={() => pick(side, /** @type {WeaponEntry[]} */ (g.modes)[0], sfOn)}>
-            {shortWeaponName(g.name, t.lang)}
+            {weaponName(g.modes[0], t, {short: true})}
           </button>
           {/** @type {WeaponEntry[]} */ (g.modes).map((w) => (
             <button type="button" key={w.key} className={`g-mode${selected === w.key ? ' on' : ''}`}
-              aria-pressed={selected === w.key} title={weaponTitle(w, t)} disabled={g.off} onClick={() => pick(side, w, sfOn)}>
-              {/** @type {Map<string, string>} */ (g.labels).get(w.key)}
+              aria-pressed={selected === w.key} title={weaponName(w, t, {mode: true})} disabled={g.off} onClick={() => pick(side, w, sfOn)}>
+              {modeName(w, t)}
               {sfOn && selected === w.key && <SfTag />}
             </button>
           ))}
@@ -98,9 +80,9 @@ export default function WeaponButtons({side, groups, selected, color, dodgeToggl
         <DodgeGroup key={g.key} side={side} w={g.w} toggles={dodgeToggles} color={color} />
       ) : (
         <button type="button" key={g.key} className={`btn${selected === g.w.key ? ` on ${color}` : ''}`}
-          aria-pressed={selected === g.w.key} title={isPseudo(g.w) ? undefined : weaponTitle(g.w, t)}
+          aria-pressed={selected === g.w.key} title={isPseudo(g.w) ? undefined : weaponName(g.w, t, {mode: true})}
           disabled={g.off} onClick={() => pick(side, g.w, sfOn)}>
-          {isPseudo(g.w) ? render(t, pseudoName(g.w)) : weaponText(g.w, t)}
+          {weaponName(g.w, t, {short: true, mode: true})}
           {sfOn && selected === g.w.key && <SfTag />}
         </button>
       )))}

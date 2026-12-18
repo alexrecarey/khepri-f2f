@@ -12,5 +12,8 @@
   {"query": "indigo", "expect": "indigo spec ops", "note": "accented capital Í"},
   {"query": "fusilers", "expect": "fusiliers"},
   {"query": "hexas", "expect": "hexas", "note": "short name before the comma"},
-  {"query": "kum", "expect": "kum motorized troops", "note": "three letters, prefix only"}
+  {"query": "kum", "expect": "kum motorized troops", "note": "three letters, prefix only"},
+  {"query": "acmon ap", "expect": "acmon", "note": "unit and its loadout's ammo extra: AP Combi Rifle"},
+  {"query": "t2 combi", "expect": "treitak spec ops", "note": "a loadout's ammo extra: T2 Combi Rifle"},
+  {"query": "ap", "expect": "apaches", "note": "a unit's prefix still leads now that AP is a weapon word too"}
 ]

@@ -4,13 +4,14 @@
 // test file: `node --test` skips it, as does the layering test (a test
 // fixture reads the translator like a test does). The fixtures every rules
 // test file shares (profile, option, derive) are testFixtures.mjs.
+import {weaponNameMsg} from '../army/names.js';
 import {effectiveTraits} from '../army/traits.js';
-import {bsWeapons} from '../army/weapons.js';
+import {ammoMsg, ammoTypes, bsWeapons, noSavingRoll, stateCaused, stateMsg, weaponPS} from '../army/weapons.js';
 import {defaultWeapon} from './defaultWeapon.js';
 import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {tEn} from '../i18n/index.js';
-import {render} from '../i18n/message.js';
+import {list, render} from '../i18n/message.js';
 import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -110,9 +111,20 @@ export const shotAt = (target, id, key, {extra, inCover = false} = {}) =>
  */
 export const withExtra = (extra, id = 1) => bsWeapons(option([{id, name: 'x', extra}]), W)[0];
 
-// An entry's label is a Message; the tests read it in English.
+// An entry as fired, in one line, in English: "AP Combi Rifle · B3 · PS7 ·
+// AP". The name (army/names.js weaponName, with the mode), the Burst with the
+// loadout's +B and +SD, the PS (PARA: the target's PH MOD; Smoke, Forward
+// Observer: none), the ammunition (or the State a no-save hit causes).
 /** @param {WeaponEntry} w */
-export const label = (w) => render(tEn, w.label);
+export function label(w) {
+  const {row, mods} = w;
+  const burst = (row.burst ?? 1) + mods.burst;
+  const sd = mods.sd > 0 ? `+${mods.sd}SD` : '';
+  const dmg = noSavingRoll(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
+  const ammo = ammoTypes(row, mods);
+  const effect = ammo.length ? list(ammo.map(ammoMsg), '+') : noSavingRoll(row) ? stateMsg(/** @type {string} */ (stateCaused(row))) : 'N';
+  return render(tEn, list([weaponNameMsg(w, {mode: true}), `B${burst}${sd}`, ...dmg, effect], ' · '));
+}
 
 /** @type {import('../types.js').Army} */
 /**

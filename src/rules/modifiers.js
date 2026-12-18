@@ -1,5 +1,6 @@
 // MODs and bonuses to the roll: cover, Nanoscreen, Mimetism, Albedo, Fireteams,
 // BS Attack, ARO burst and Dodge.
+import {weaponNameMsg} from '../army/names.js';
 import {LIMITS} from '../engine/params.js';
 import {clamp} from '../lib/clamp.js';
 import {EQUIP, SKILL} from '../army/ids.js';
@@ -112,7 +113,7 @@ export function programSvMods(x, y) {
   /** @type {(import('../types.js').Mod & {target: boolean})[]} */
   const out = [];
   // A program's row carries `hack` (army/hacking.js programRow).
-  if (/** @type {NonNullable<typeof row.hack>} */ (row.hack).attack) out.push({value: /** @type {NonNullable<typeof row.hack>} */ (row.hack).attack, label: row.name, target: false});
+  if (/** @type {NonNullable<typeof row.hack>} */ (row.hack).attack) out.push({value: /** @type {NonNullable<typeof row.hack>} */ (row.hack).attack, label: weaponNameMsg(x.weapon), target: false});
   const ecm = y ? ecmHackerMod(y.traits) : 0;
   if (ecm) out.push({value: ecm, label: msg('equip.ecmHacker', {mod: ecm}), target: true});
   return out;
@@ -439,7 +440,7 @@ export function opposingMods(x, y, xActive, xRangeCm) {
   } else if (x.weapon.kind === 'program') {
     // A program's (or its upgrade's) Opp. MOD, Trinity (-3). BS Attack (-X) is for shots.
     const opp = x.weapon.mods.opponent ?? 0;
-    if (opp) out.push({value: opp, label: msg('ledger.programMod', {program: x.weapon.row.name, mod: opp}), ignoredBy: sixth});
+    if (opp) out.push({value: opp, label: msg('ledger.programMod', {program: weaponNameMsg(x.weapon), mod: opp}), ignoredBy: sixth});
   } else {
     const bs = bsAttackMod(x.traits);
     if (bs) out.push({value: bs, label: msg('skill.bsAttackMod', {mod: bs}), ignoredBy: hasSkill(y.traits, SKILL.WARHORSE) ? msg('skill.warhorse') : sixth});

@@ -9,7 +9,7 @@
 // would carry, so weapons.js reads it as it reads any row (attackAttribute,
 // isNonLethal, stateCaused).
 import {SKILL, SKILL_NAME} from './ids.js';
-import {parseWeaponMods, weaponLabel} from './weapons.js';
+import {parseWeaponMods} from './weapons.js';
 
 const NAME = SKILL_NAME.FORWARD_OBSERVER;
 // Upper bounds in cm, as army.json writes range bands.
@@ -40,5 +40,5 @@ export function trooperForwardObserver(traits) {
   if (!skill) return [];
   const row = forwardObserverRow(skill.name);
   const mods = parseWeaponMods();
-  return [{key: FORWARD_OBSERVER_KEY, kind: 'bs', id: FORWARD_OBSERVER_KEY, name: row.name, mode: null, row, mods, label: weaponLabel(row, mods)}];
+  return [{key: FORWARD_OBSERVER_KEY, kind: 'bs', id: FORWARD_OBSERVER_KEY, mode: null, row, mods}];
 }

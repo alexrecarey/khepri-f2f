@@ -1,6 +1,7 @@
 // A Dodge or a Reset as calculator inputs: one roll that causes no Saving
 // Rolls, as the lines it adds up to (lines.js); and the empty inputs of a
 // side that rolls nothing. ctx: matchup.js deriveInputs.
+import {weaponNameMsg} from '../army/names.js';
 import {ZERO_PAIN} from '../army/hacking.js';
 import {isEvasion} from '../army/weapons.js';
 import {
@@ -118,7 +119,7 @@ export function evadeInputs(x, y, side, incoming, ctx) {
   const reset = x.weapon.kind === 'reset';
   if (!evades(x, incoming)) {
     // Only an attack (a weapon) can't be evaded.
-    const weapon = /** @type {import('../types.js').WeaponEntry} */ (incoming).row.name;
+    const weapon = weaponNameMsg(/** @type {import('../types.js').WeaponEntry} */ (incoming));
     return {
       inputs: noLofInputs(side),
       lines: {kind: 'none', reason: msg(reset ? 'ledger.resetOnlyComms' : 'ledger.dodgeNotComms')},

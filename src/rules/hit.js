@@ -4,6 +4,7 @@
 // (defenseInputs). The save section of the ledger is the two halves
 // together: the attacker's PS lines, then the target's (matchup.js). Every
 // builder returns its lines and notes; nothing is pushed into a shared list.
+import {weaponNameMsg} from '../army/names.js';
 import {
   ammoMsg, ammoTypes, bioweaponParts, causesWounds, hasContinuousDamage, isCommsAttack, isPlasma, isSmoke, stateCaused, stateMsg, weaponPS,
 } from '../army/weapons.js';
@@ -39,7 +40,7 @@ export function psLines(x, s) {
   const sr = list([msg('abbr.SR'), mods?.psMod], '');
   return compact([
     line(weaponPS(row, {...mods, psMod: 0}), msg('abbr.PS'), null),
-    mods?.psMod && line(mods.psMod, x.weapon.kind === 'program' ? msg('ledger.programMod', {program: row.name, mod: sr}) : msg('skill.bsAttackMod', {mod: sr}), s),
+    mods?.psMod && line(mods.psMod, x.weapon.kind === 'program' ? msg('ledger.programMod', {program: weaponNameMsg(x.weapon), mod: sr}) : msg('skill.bsAttackMod', {mod: sr}), s),
   ]);
 }
 
@@ -144,9 +145,9 @@ export function hitInputs(x, y, side) {
   const lost = vulnerable && immunityFor(/** @type {Trooper} */ (y).traits, row);
   const notes = compact([
     shock && note(side, 'note.shock'),
-    killsOutright(row, y) && note(side, 'note.stateDead', {weapon: row.name}),
+    killsOutright(row, y) && note(side, 'note.stateDead', {weapon: weaponNameMsg(x.weapon)}),
     // State-only weapons get a warning instead (no effect), or play as always (Stunned).
-    state && !noEffect && note(side, 'note.stateCaused', {weapon: row.name, state: stateMsg(state)}),
+    state && !noEffect && note(side, 'note.stateCaused', {weapon: weaponNameMsg(x.weapon), state: stateMsg(state)}),
     !immunity && contImmune && cont && note(side, 'note.contImmune'),
     immunityText && note(side, 'note.text', {text: immunityText}),
     lost && note(side, 'note.vulnerability', {vulnerable: term('extras', vulnerable), immunity: term('extras', lost)}),
@@ -175,17 +176,17 @@ export function defenseInputs(y, incoming, s, dodging) {
   const immune = Boolean(immunityAgainst(y.traits, row));
   const attr = save.attr === 'BTS' || save.attr === 'PH' ? save.attr : 'ARM';
   const base = attr === 'BTS' ? p.bts ?? 0 : attr === 'PH' ? p.ph ?? 0 : p.arm ?? 0;
-  // A save with a MOD or ARM=0 is a weapon's: `row` is there.
-  const weapon = /** @type {import('../types.js').WeaponRow} */ (row);
+  // A save with a MOD or ARM=0 is a weapon's: `incoming` is there.
+  const weapon = /** @type {import('../types.js').WeaponEntry} */ (incoming);
   // PARA: a PH roll at the weapon's MOD (PH-6), with PS 0 (weaponPS).
   const stat = attr === 'PH' ? line(base, statLabel(y, 'PH'), s)
-    : attr === 'ARM' && save.armZero && !immune ? line(base, statLabel(y, 'ARM'), s, msg('ledger.armZeroBy', {weapon: weapon.name}))
+    : attr === 'ARM' && save.armZero && !immune ? line(base, statLabel(y, 'ARM'), s, msg('ledger.armZeroBy', {weapon: weaponNameMsg(weapon)}))
       : line(base, statLabel(y, attr), s);
   // ARM = 0 wins over the Dodge's extra ARM (Alex, 2026-10-10).
   const extra = attr === 'ARM' && dodging ? dodgeExtras(y.traits).arm : 0;
   const attribute = compact([
     stat,
-    attr === 'PH' && save.mod && line(save.mod, weapon.name, o),
+    attr === 'PH' && save.mod && line(save.mod, weaponNameMsg(weapon), o),
     extra && line(extra, msg('ledger.dodgeArm', {extra}), s, save.armZero && !immune ? msg('ledger.armZero') : null),
   ]);
   // An Attribute below 0 (a Netrod's PH at PARA's -6) saves as 0.
@@ -242,7 +243,7 @@ export function noSaveHit(x, side) {
     [`cont${side}`]: false,
     [`shock${side}`]: false,
   });
-  const notes = smoke ? [] : [note(side, 'note.stateOnHit', {weapon: row.name, state: what})];
+  const notes = smoke ? [] : [note(side, 'note.stateOnHit', {weapon: weaponNameMsg(x.weapon), state: what})];
   return {inputs, ps: undefined, ammo: section([mark('', what, null)], what), notes};
 }
 

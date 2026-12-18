@@ -55,6 +55,7 @@ export default {
   'ammo.SMOKE': 'Humo',
   'ammo.ECLIPSE': 'Eclipse',
   'ammo.PLASMA': 'Plasma',
+  'ammo.VIRAL': 'Viral',
   'tag.cont': 'Cont',
   'tag.contUpper': 'CONT',
   'tag.blast': 'Expansiva',
@@ -100,6 +101,9 @@ export default {
   'equip.nanoscreen': 'Nanopantalla',
   'equip.msv': 'VMS{level}',
   'weapon.withMod': '{name} ({mod})',
+  // As the Spanish Army writes it: "Fusil Combi AP" (src/army/names.js weaponName).
+  'weapon.withAmmo': '{name} {ammo}',
+  'weapon.withMode': '{name} ({mode})',
   'cc.improvised': 'Improvisado',
   'cc.loadoutOrCcAttack': 'equipo / Ataque CC',
   'cc.alliesInContact_one': '{count} aliado en contacto',

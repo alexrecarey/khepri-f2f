@@ -9,7 +9,6 @@
 //   at, when the range is split.
 // When the State applies is rules/suppressiveFire.js; this file is what it
 // does to the roll, read by modifiers.js (so it imports no rules).
-import {weaponLabel} from '../army/weapons.js';
 
 /** @typedef {import('../types.js').Choice} Choice */
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -28,7 +27,7 @@ export const SUPPRESSIVE_FIRE_MOD = -3;
  */
 export function sfMode(w) {
   const row = {...w.row, burst: SUPPRESSIVE_FIRE_BURST, ranges: [...SUPPRESSIVE_FIRE_RANGES]};
-  return {...w, row, label: weaponLabel(row, w.mods), sf: true};
+  return {...w, row, sf: true};
 }
 
 // x rolls in SF Mode (rules/suppressiveFire.js withSuppressiveFire).

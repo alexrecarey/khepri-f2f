@@ -5,10 +5,12 @@ import {hasZeroPain, trooperPrograms} from '../army/hacking.js';
 import {SKILL} from '../army/ids.js';
 import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadouts.js';
 import {unitById} from '../army/lookup.js';
+import {weaponNameMsg} from '../army/names.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
-import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
+import {ammoTypes, bsWeapons, ccWeapons, firstMode, hasAmmo, hasShockAmmo, isBsAttackWeapon} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
 import {smokeBand} from './smoke.js';
+import {withModeLabels} from './weaponModes.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -74,7 +76,7 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
   return list.map((w) => {
     const mods = {...w.mods, ...(ap && {forceAP: true}), ...(cont && {cont: true}), ...(sr && {psMod: w.mods.psMod - sr})};
     const row = ammo && !hasAmmo(w.row) ? {...w.row, ammo: [...ammoTypes(w.row), ammo]} : w.row;
-    return {...w, row, mods, label: weaponLabel(row, mods)};
+    return {...w, row, mods};
   });
 }
 
@@ -177,11 +179,15 @@ export function resolveSelection(army, sel, side = 'B') {
   const upgrades = teamOps ? pickedUpgrades(unit, sel) : [];
   // Upgrades come with a profile (teamOps).
   if (upgrades.length > 0) ({profile, option} = applyUpgrades(/** @type {import('../types.js').ProfileRow} */ (profile), baseOption, upgrades));
-  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning.
+  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning,
+  // named as every weapon is (weaponNameMsg): "Shock Mine", "Mina Shock".
   const unsupportedUpgradeWeapons = upgrades
-    .flatMap((u) => u.attrs.filter((x) => x.type === 'weapon'))
-    .filter((w) => !(army.weapons[/** @type {number} */ (w.id)] ?? []).some(isBsAttackWeapon))
-    .map((w) => /** @type {string} */ (w.name));
+    .flatMap((u) => u.attrs.flatMap((x) => (x.type === 'weapon' ? [{id: x.id, name: x.name, ...(x.extra && {extra: x.extra})}] : [])))
+    .filter((ref) => !(army.weapons[ref.id] ?? []).some(isBsAttackWeapon))
+    .flatMap((ref) => {
+      const entry = firstMode(ref, army.weapons);
+      return entry ? [weaponNameMsg(entry)] : [];
+    });
   const baseTraits = profile ? effectiveTraits(profile, option) : null;
   // Sapper: the trooper may sit in a Foxhole (player's chip), which gives it
   // Partial Cover and Mimetism (-3) (wiki, Foxhole State). Cover doesn't
@@ -199,8 +205,9 @@ export function resolveSelection(army, sel, side = 'B') {
   // What the trooper can roll with, built once: the side card shows these
   // lists and the weapon key is looked up in them. BS and CC weapons and
   // programs need a loadout; Dodge and Reset only a profile.
-  const weapons = option ? trooperWeapons(option, army.weapons, traits) : [];
-  const ccWeapons = option ? trooperCcWeapons(option, army.weapons, traits) : [];
+  const [weapons, ccWeapons] = option
+    ? withModeLabels([trooperWeapons(option, army.weapons, traits), trooperCcWeapons(option, army.weapons, traits)])
+    : [[], []];
   const programs = option ? trooperPrograms(traits, army.lang) : [];
   // No ARO is looked up whichever the side (a share link may carry it), but
   // only the reactive side is offered it.

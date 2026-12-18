@@ -27,6 +27,13 @@ the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
 - Ammo precedence: Plasma > EXP > DA > Viral > T2 > AP > Shock > N > E/M > Stun. Combined ammo ranks as its best part.
 - Fire modes: Burst matters more than ammo; an Impact Template ("Blast") mode comes before Hit; DA over AP, AP over Shock; Boarding Pistol starts on its Direct Template.
 
+## Weapon names
+One formatter names a weapon on every screen (`src/army/names.js` `weaponName`; Alex, 2026-12-18).
+- A loadout's ammo extra (AP, T2, Shock, Viral) is part of the weapon's name, where the language's Army writes it: "AP Combi Rifle", "Fusil Combi AP" (Alex, 2026-12-18).
+- The ammo tag is per weapon, not per mode: none only when every mode already fires that ammo (an AP Rifle with AP); a MULTI weapon with AP is "AP MULTI Rifle" in all its modes, its AP Mode too. No loadout has one today (Alex, 2026-12-18).
+- Ammo a skill adds (BS Attack (AP), BS Attack (T2), CC Attack (Shock)) is not part of the name: the ammo line of the ledger shows it (Alex, 2026-12-18).
+- The saved roll, the share card and the ledger name the fire mode of every weapon with several, by the word its mode button says, in every language: its ammo ("MULTI HMG (EXP)", "MULTI Rifle (DA)", never the Army's "Anti-materiel"), or the mode's name where the ammo doesn't tell the modes apart ("Missile L. (Blast)", "Kobra Pistol (BS)") (Alex, 2026-12-18).
+
 ## Saves
 - The target saves on d20 ≤ weapon PS + its ARM (BTS for some ammo). Each failed save is a wound.
 - Plasma: one save with ARM and one with BTS.
@@ -34,7 +41,7 @@ the flag with `(Alex, <date>)` when he confirms (AGENTS.md, "Rulings").
 - Nanoscreen = cover's MOD (doesn't stack with it). Limited Cover keeps only the +3 save. No Cover gets nothing.
 - Marksmanship ignores the −3 from cover/Nanoscreen, not the +3 save.
 - Immunity (ARM) / (BTS): on a save with that Attribute the hit is Normal Ammunition (one save, one wound, no halving, no ARM=0, State: Dead or Continuous Damage). Immunity (Enhanced) = both, so not a PH save (PARA). A hit it fully negates is still rolled and opposed, it just causes no saves; State: Stunned still applies.
-- Vulnerability (X): no Immunity against that weapon.
+- Vulnerability (X): no Immunity against that weapon: X in its English chart name (Viral Combi Rifle) or the loadout's X ammo (a Combi Rifle with Viral), never the name as shown.
 
 ## Skills and MODs
 - Mimetism −3 / −6: MSV1 cancels 3, MSV2 and MSV3 cancel all.

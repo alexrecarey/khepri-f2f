@@ -4,7 +4,7 @@
 // of the whole army; tests call it directly on army.json.
 import {SKILL} from '../army/ids.js';
 import {rootFaction} from '../army/factions.js';
-import {shortIsc, titleCase} from '../army/names.js';
+import {loadoutWeaponName, shortIsc, titleCase} from '../army/names.js';
 import {isLieutenant, isTeamOpsUnit} from '../army/traits.js';
 import {KIND_ALIASES, SEARCHABLE_SKILLS, UNIT_ALIASES, WEAPON_ALIASES} from './aliases.js';
 import {indexWords, initials} from './text.js';
@@ -18,9 +18,10 @@ export const FIELD = {SHORT: 0, NAME: 1, LOADOUT: 2, WEAPON: 3, ALIAS: 4, SKILL:
 
 /**
  * @param {import('../types.js').Army} army
+ * @param {import('../types.js').Translator} t the army's language, to name its weapons (army/names.js weaponName)
  * @returns {import('../types.js').SearchIndex}
  */
-export function buildIndex(army) {
+export function buildIndex(army, t) {
   const factions = army.factions;
   // The calculator only deals in vanilla factions: a sectorial is folded into its parent.
   /** @param {string | number} id */
@@ -33,9 +34,20 @@ export function buildIndex(army) {
   const rows = [];
   /** @type {import('../types.js').IndexUnit[]} */
   const units = [];
-  // Weapon id -> {name, words}: stored once, rows refer to weapons by id.
+  // Weapons as the picker names them, [{id, shown, words}], stored once; rows
+  // refer to them by position. One per weapon and name: a Combi Rifle and
+  // an AP Combi Rifle (a loadout's ammo extra) are two.
   /** @type {import('../types.js').SearchIndex['weapons']} */
-  const weapons = {};
+  const weapons = [];
+  /** @type {Map<string, number>} */
+  const weaponAt = new Map();
+  /** @param {TraitRef} ref */
+  const weaponOf = (ref) => {
+    const shown = loadoutWeaponName(ref, army.weapons, t);
+    const key = `${ref.id}|${shown}`;
+    if (!weaponAt.has(key)) weaponAt.set(key, weapons.push({id: ref.id, shown, words: weaponWords(shown, army.weapons[ref.id]?.[0])}) - 1);
+    return /** @type {number} */ (weaponAt.get(key));
+  };
   // Skills the same way: [{id, name, words}], rows refer to them by position.
   /** @type {import('../types.js').SearchIndex['skills']} */
   const skills = [];
@@ -79,7 +91,7 @@ export function buildIndex(army) {
             option.weapons.map((w) => w.id).join('.')].join('|');
           let row = byKey.get(key);
           if (!row) {
-            row = makeRow(rows.length, army, unit, e.unit.short, group, profile, option, e.words, weapons, ({id, name}) => {
+            row = makeRow(rows.length, unit, e.unit.short, group, profile, option, e.words, weaponOf, ({id, name}) => {
               if (!skillIds.has(id)) skillIds.set(id, skills.push({id, name, words: indexWords(name)}) - 1);
               return /** @type {number} */ (skillIds.get(id));
             });
@@ -92,7 +104,7 @@ export function buildIndex(army) {
     }
     for (const e of entries.values()) units.push(e.unit);
   }
-  return {version: 1, factions: vanillas, units, weapons, skills, rows};
+  return {version: 2, factions: vanillas, units, weapons, skills, rows};
 }
 
 /** An index unit, and its words as a map for telling loadout words apart.
@@ -160,39 +172,40 @@ export function lieutenantTwins(options) {
   return new Set(options.filter((o) => (o.skills ?? []).some(isLieutenant) && plain.has(kit(o))).map((o) => o.id));
 }
 
-// enName: the weapon's English name when the index is in another language;
-// the aliases are players' shorthand for the English names ("hmg"), which
-// they use in any language.
+// A weapon is found by the words of its name as the picker shows it, the
+// loadout's ammo extra included ("ap combi"). Its initials and aliases are
+// the chart's: "cr" finds an AP Combi Rifle too, and the aliases are
+// players' shorthand for the English chart names ("hmg"), which they use in
+// any language (`row.en` in another language).
 /**
- * @param {string} name
- * @param {string} [enName]
+ * @param {string} shown the name as the picker shows it (army/names.js loadoutWeaponName)
+ * @param {import('../types.js').WeaponRow} [row] the chart's first row; none for an item without one
  * @returns {[string, number][]}
  */
-function weaponWords(name, enName = name) {
+function weaponWords(shown, row) {
   /** @type {Map<string, number>} */
   const out = new Map();
-  for (const w of indexWords(name)) out.set(w, FIELD.WEAPON);
-  const init = initials(name);
+  for (const w of indexWords(shown)) out.set(w, FIELD.WEAPON);
+  const chart = row?.name ?? shown;
+  const init = initials(chart);
   if (init && !out.has(init)) out.set(init, FIELD.ALIAS);
-  for (const a of WEAPON_ALIASES[enName] ?? []) if (!out.has(a)) out.set(a, FIELD.ALIAS);
+  for (const a of WEAPON_ALIASES[row?.en ?? chart] ?? []) if (!out.has(a)) out.set(a, FIELD.ALIAS);
   return [...out];
 }
 
 /**
  * @param {number} id
- * @param {import('../types.js').Army} army
  * @param {import('../types.js').UnitRow} unit
  * @param {string} short
  * @param {import('../types.js').GroupRow} group
  * @param {import('../types.js').ProfileRow | undefined} profile
  * @param {import('../types.js').OptionRow} option
  * @param {Map<string, number>} unitWords
- * @param {import('../types.js').SearchIndex['weapons']} weapons
+ * @param {(weapon: TraitRef) => number} weaponOf its position in the index's weapons
  * @param {(skill: TraitRef) => number} skillId
  * @returns {IndexRow}
  */
-function makeRow(id, army, unit, short, group, profile, option, unitWords, weapons, skillId) {
-  for (const w of option.weapons) weapons[w.id] ??= {name: w.name, words: weaponWords(w.name, army.weapons[w.id]?.[0]?.en)};
+function makeRow(id, unit, short, group, profile, option, unitWords, weaponOf, skillId) {
   // Loadout names are mostly the unit's name in capitals; keep only the words
   // they add ("BIPANDRA", "Hacker").
   const loadoutWords = indexWords(option.name).filter((w) => !unitWords.has(w));
@@ -225,7 +238,7 @@ function makeRow(id, army, unit, short, group, profile, option, unitWords, weapo
     factions: {},
     unit: short,
     loadout: option.name,
-    weapons: option.weapons.map((w) => w.id),
+    weapons: option.weapons.map(weaponOf),
     type: profile?.type ?? null,
     bs: profile?.bs ?? null,
     points: option.points,

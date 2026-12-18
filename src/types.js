@@ -222,8 +222,9 @@
  * (army/normalize.js); a Hacking Program's is built by army/hacking.js
  * programRow. Read only through army/weapons.js' helpers.
  * @typedef {object} WeaponRow
- * @property {string} name the army's own name (in its language)
+ * @property {string} name the army's own name (in its language): the chart's, never renamed; army/names.js weaponName names a weapon
  * @property {string} [en] the English name, when `name` isn't
+ * @property {'AP' | 'T2' | 'Shock' | 'Viral'} [loadoutAmmo] the loadout's ammo extra, unless the weapon fires it in every mode already (army/weapons.js withAmmoExtra); part of the weapon's name (army/names.js weaponName)
  * @property {string | null} mode the firing mode, null for a single-mode weapon
  * @property {number} [burst]
  * @property {number | null} [dmg] the chart's PS (PARA has none)
@@ -260,11 +261,11 @@
  * @property {string} key `${id}:${mode}`; a program's is `hack:${id}`, Forward Observer's `fo`
  * @property {'bs' | 'smoke' | 'template' | 'cc' | 'program'} kind
  * @property {number | string} id the Army's weapon id, a number (a program's or Forward Observer's: its key)
- * @property {string} name the weapon's name, as `row.name`
  * @property {string | null} mode the firing mode
+ * @property {Message} [modeLabel] on a mode of a weapon with several, its button's word ("DA", "Blast", "CC"):
+ *   set with the side's lists (rules/weaponModes.js withModeLabels); army/names.js weaponName names the mode by it
  * @property {WeaponRow} row as fired: the loadout's ammo extra applied
  * @property {WeaponMods} mods
- * @property {Message} label "Combi Rifle · B3 · PS13 · N" once rendered (army/weapons.js weaponLabel); read by tests
  * @property {true} [zoc] reaches the Zone of Control instead of range bands
  * @property {true} [suppressive] a BS Attack with the Suppressive Fire Trait: it can be fired in SF Mode (rules/suppressiveFire.js)
  * @property {true} [sf] fired in SF Mode: the row's Burst and Range are SF Mode's (rules/suppressiveFireMode.js)
@@ -281,7 +282,7 @@
  * @typedef {{kind: 'dodge', key: 'dodge', zeroPain?: undefined}
  *   | {kind: 'reset', key: 'reset' | 'zeroPain', zeroPain?: true}
  *   | {kind: 'none', key: 'none', zeroPain?: undefined}} PseudoKind
- * @typedef {PseudoKind & {row?: undefined, mods?: undefined, name?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, smokeBand?: undefined, suppressive?: undefined, sf?: undefined}} PseudoEntry
+ * @typedef {PseudoKind & {row?: undefined, mods?: undefined, id?: undefined, mode?: undefined, zoc?: undefined, smokeBand?: undefined, suppressive?: undefined, sf?: undefined}} PseudoEntry
  */
 
 /** Anything a side can pick: a weapon or a pseudo-weapon (army/weapons.js isPseudo tells them apart).
@@ -306,7 +307,7 @@
  * @property {PseudoEntry[]} pseudo Dodge, Reset..., for the side's role (No ARO on the reactive side only)
  * @property {boolean} teamOps a Team-Ops trooper with upgrades to pick from
  * @property {UpgradeItem[]} upgrades the picked Team-Ops upgrades
- * @property {string[]} unsupportedUpgradeWeapons upgrade weapons the calculator can't roll, for a warning
+ * @property {Message[]} unsupportedUpgradeWeapons the names of the upgrade weapons the calculator can't roll, for a warning
  * @property {boolean} inCover Partial Cover (a Foxhole counts)
  * @property {boolean} targeted the Targeted chip
  * @property {number} hackedReset the Hacked chip's MOD to a Reset (0 for none)
@@ -640,7 +641,7 @@
  * @property {Record<string, number>} factions vanilla faction id -> the real faction to load it from
  * @property {string} unit the short unit name
  * @property {string} loadout the loadout's name
- * @property {number[]} weapons weapon ids (index.weapons)
+ * @property {number[]} weapons positions in index.weapons
  * @property {string | null} type Troop Type
  * @property {number | null} bs
  * @property {number} points
@@ -660,7 +661,8 @@
  * @property {number} version
  * @property {{id: number, name: string}[]} factions the vanilla factions
  * @property {IndexUnit[]} units
- * @property {Record<string, {name: string, words: [string, number][]}>} weapons by id
+ * @property {{id: number, shown: string, words: [string, number][]}[]} weapons each weapon id with the name the picker
+ *   shows it by (`shown`, army/names.js loadoutWeaponName: "AP Combi Rifle"), once per id and name
  * @property {{id: number, name: string, words: string[]}[]} skills
  * @property {IndexRow[]} rows
  */
@@ -853,10 +855,8 @@
  * @typedef {object} WeaponGroup
  * @property {string} key
  * @property {number | string} [id] a pseudo-weapon has none
- * @property {string} [name] a pseudo-weapon has none
  * @property {Choice} w the first (or only) mode
  * @property {WeaponEntry[]} [modes] a weapon with several fire modes, in the role's order
- * @property {Map<string, Message>} [labels] the mode labels (rules/weaponModes.js modeLabels), by key
  * @property {true} [off] can't be picked: No LoF leaves the reactive only No ARO or a Dodge (rules/noLof.js)
  */
 
@@ -931,14 +931,14 @@
  * @property {{A: string, B: string}} names short unit names
  * @property {{A: string, B: string}} tags unit tags (army/names.js unitTag)
  * @property {{A: string, B: string}} labels as the side cards name them: "Squalos Mk-II · CRABBOT"
- * @property {{A: string | undefined, B: string | undefined}} weapons the picked weapons' names
  */
 
 /**
  * The core in the player's language (state/matchupView.js renderMatchup):
  * every Message rendered, and the ledger built with its notes. `derived` is
  * the core's own (descriptors): nothing on screen reads it directly.
- * @typedef {Omit<MatchupCore, 'ledger'> & {ledger: (LedgerHeader & {ledger: Ledger, notes: string[]}) | null}} MatchupView
+ * `ledger.weapons`: the picked weapons, named as their buttons are (army/names.js weaponName), none for a Dodge.
+ * @typedef {Omit<MatchupCore, 'ledger'> & {ledger: (LedgerHeader & {ledger: Ledger, notes: string[], weapons: {A: string | undefined, B: string | undefined}}) | null}} MatchupView
  */
 
 // ---- The screens (src/ui) ----

@@ -1,7 +1,7 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
-// action, the army-reading action creators and the matchup derivation run on
-// deep-frozen inputs, where a write throws.
+// action, the army-reading action creators, the matchup derivation and the
+// weapon names run on deep-frozen inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -13,6 +13,8 @@ import {EMPTY_SIDE, initialState} from './schema.js';
 import {MODES} from './modes.js';
 import {DEFAULT_PARAMS} from '../engine/params.js';
 import {army as loaded} from '../army/testArmy.mjs';
+import {weaponName, weaponNameMsg} from '../army/names.js';
+import {tEn} from '../i18n/index.js';
 
 const army = deepFreeze(loaded);
 const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1', ftSize: 3};
@@ -102,7 +104,12 @@ test('matchupView and the action creators never write to the army or the matchup
     // against B in Suppressive Fire State where it can be.
     const view = matchupView(army, base);
     for (const g of view.A.groups) {
-      for (const w of g.modes ?? [g.w]) matchupView(army, deepFreeze({...base, A: {...base.A, weaponKey: w.key}}));
+      for (const w of g.modes ?? [g.w]) {
+        matchupView(army, deepFreeze({...base, A: {...base.A, weaponKey: w.key}}));
+        // The one weapon name (army/names.js), on a frozen entry.
+        weaponName(deepFreeze(w), tEn, {short: true, mode: true});
+        weaponNameMsg(deepFreeze(w), {mode: true});
+      }
     }
     const hit = /** @type {import('../types.js').ProfileHit} */ ({unitId: a.unitId, armyFactionId: a.factionId, factionId: a.factionId, groupId: a.groupId, profileId: a.profileId, optionId: a.optionId});
     pickTrooper(army, 'A', hit, {next: true, state});

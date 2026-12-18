@@ -50,6 +50,7 @@ Constants carry their unit or kind: `ZOC_CM`, `NO_LOF_DODGE_MOD`,
 | You need | It's in |
 |---|---|
 | A weapon's kind, ammo, State caused, Dodge/Reset/none | `army/weapons.js` (`isEvasion`, `isPseudo`, `rolls`, `stateCaused`, `saveAttribute`) |
+| A weapon's name, on any screen or in a note | `army/names.js` (`weaponName`, `weaponNameMsg` for the rules), never `row.name` |
 | A skill or equipment, its bracketed values | `army/traits.js` (`hasSkill`, `hasEquip`, `extraNumbers`, `skillExtras`), ids and names in `army/ids.js` (`SKILL`, `SKILL_NAME`) |
 | Fireteam sizes | `army/fireteams.js` (`TEAM_SIZE`), `rules/modifiers.js` (`FIRETEAM_MAX`, `fireteamBonuses`) |
 | Ranges, ZoC | `rules/ranges.js` (`rangeOf`, `ZOC_CM`), `rules/noLof.js attackerInZoc` |

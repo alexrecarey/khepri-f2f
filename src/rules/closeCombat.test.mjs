@@ -13,6 +13,7 @@ import {deriveInputs as deriveRaw} from './matchup.js';
 import {winState} from './smoke.js';
 import {woundStates} from './woundStates.js';
 import {derive as checked, deriveInputs, profile as baseProfile} from './testFixtures.mjs';
+import {label} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').WeaponRow} WeaponRow */
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -306,7 +307,7 @@ test('AP, DA, EXP and AP + EXP CC Weapons: labels and what their hits do', () =>
   ];
   for (const [id, name, ammo, tag, engine, arm] of cases) {
     const x = trooper('cc', {weapons: [{id, name, extra: ['PS=5']}]});
-    assert.equal(render(tEn, /** @type {WeaponEntry} */ (x.weapon).label), `${name} · B1 · PS5 · ${ammo}`);
+    assert.equal(label(/** @type {WeaponEntry} */ (x.weapon)), `${name} · B1 · PS5 · ${ammo}`);
     const {inputs, ledger} = derive({active: x, reactive: trooper('cc', {arm: 5})});
     assert.equal(/** @type {LedgerSide} */ (ledger.A).dice, `CC B1 SV15 PS${5 + arm}${tag}`, name);
     assert.equal(inputs.ammoA, engine, name);
