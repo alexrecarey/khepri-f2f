@@ -7,7 +7,7 @@ import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadout
 import {unitById} from '../army/lookup.js';
 import {loadoutWeaponNameMsg} from '../army/names.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
-import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon} from '../army/weapons.js';
+import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isRolledWeapon} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
 import {smokeBand} from './smoke.js';
 import {withModeLabels} from './weaponModes.js';
@@ -193,12 +193,13 @@ export function resolveSelection(army, sel, side = 'B') {
   const upgrades = teamOps ? pickedUpgrades(unit, sel) : [];
   // Upgrades come with a profile (teamOps).
   if (upgrades.length > 0) ({profile, option} = applyUpgrades(/** @type {import('../types.js').ProfileRow} */ (profile), baseOption, upgrades));
-  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning,
+  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning:
+  // the ones with no BS or CC weapon button (isRolledWeapon),
   // named as the picker names a loadout's weapon (loadoutWeaponNameMsg):
   // "Shock Mine", "Mina Shock".
   const unsupportedUpgradeWeapons = upgrades
     .flatMap((u) => u.attrs.flatMap((x) => (x.type === 'weapon' ? [{id: x.id, name: x.name, ...(x.extra && {extra: x.extra})}] : [])))
-    .filter((ref) => !(army.weapons[ref.id] ?? []).some(isBsAttackWeapon))
+    .filter((ref) => !(army.weapons[ref.id] ?? []).some(isRolledWeapon))
     .map((ref) => loadoutWeaponNameMsg(ref, army.weapons));
   const baseTraits = profile ? effectiveTraits(profile, option) : null;
   // Sapper: the trooper may sit in a Foxhole (player's chip), which gives it
