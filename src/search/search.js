@@ -361,10 +361,26 @@ export function createSearch(index) {
 
   // A saved pick -> its row id today. Row ids are positions in the index and
   // change whenever the army data is rebuilt, so recents store the real ids.
+  // A row names one real faction per vanilla (buildIndex.js), so the faction
+  // a pick was saved from can drop out of it: when a sectorial's unit joins
+  // its vanilla army, the row names the vanilla instead (Al Fasid: 404 ->
+  // 401 in army data 7.26351.308). The pick then falls back to the same
+  // loadout in that faction's vanilla, or else in any army that has it.
+  /** @type {Map<number, number>} real faction -> its vanilla */
+  const vanillaOfFaction = new Map(index.factions.flatMap((f) => [f.id, ...f.sectorials].map((id) => [id, f.id])));
+  /** @type {Map<string, IndexRow[]>} "unitId:groupId:optionId" -> its rows */
+  const rowsByPick = new Map();
+  for (const row of rows) {
+    const key = `${row.unitId}:${row.groupId}:${row.optionId}`;
+    /** @type {IndexRow[]} */ (rowsByPick.get(key) ?? rowsByPick.set(key, []).get(key)).push(row);
+  }
   /** @param {{unitId: number, groupId: number, optionId: number, armyFactionId: number}} pick */
   function findRow({unitId, groupId, optionId, armyFactionId}) {
-    return rows.find((r) => r.unitId === unitId && r.groupId === groupId && r.optionId === optionId
-      && Object.values(r.factions).includes(armyFactionId))?.id ?? null;
+    const found = rowsByPick.get(`${unitId}:${groupId}:${optionId}`) ?? [];
+    const vanilla = vanillaOfFaction.get(armyFactionId);
+    return (found.find((r) => Object.values(r.factions).includes(armyFactionId))
+      ?? found.find((r) => vanilla != null && vanilla in r.factions)
+      ?? found[0])?.id ?? null;
   }
 
   // Units per vanilla faction, for the faction list.
