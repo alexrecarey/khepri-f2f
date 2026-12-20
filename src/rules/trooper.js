@@ -48,7 +48,7 @@ export function bsAttackWeaponMods(traits) {
 // mode word or the name (Alex, 2026-12-20), so a MULTI Rifle with BS Attack
 // (T2) reads "AP | Shock | DA" and the T2 shows on the ledger's ammo line.
 // Labelled over both lists, as a CC Mode joins its weapon's BS Mode (Kobra
-// Pistol: "BS" / "CC").
+// Pistol: "BS" / "CC"); resolveSelection builds them once for both.
 /**
  * @param {import('../types.js').OptionRow} option
  * @param {Record<string, import('../types.js').WeaponRow[]>} weapons
@@ -65,11 +65,19 @@ const loadoutModes = (option, weapons) => withModeLabels([bsWeapons(option, weap
  * @param {MaybeTraits} traits
  * @returns {WeaponEntry[]}
  */
-export function trooperWeapons(option, weapons, traits) {
+export const trooperWeapons = (option, weapons, traits) => withBsAttack(loadoutModes(option, weapons)[0], traits);
+
+// trooperWeapons from the loadout's labelled BS weapons.
+/**
+ * @param {WeaponEntry[]} modes
+ * @param {MaybeTraits} traits
+ * @returns {WeaponEntry[]}
+ */
+function withBsAttack(modes, traits) {
   const bs = bsAttackWeaponMods(traits);
   // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
   // pick to move its side's range there.
-  const list = withSkill(loadoutModes(option, weapons)[0], {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
+  const list = withSkill(modes, {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
   const shots = list.map((w) => {
     const band = smokeBand(w);
     return band === null ? w : {...w, smokeBand: band};
@@ -102,9 +110,17 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
  * @param {MaybeTraits} traits
  * @returns {WeaponEntry[]}
  */
-export function trooperCcWeapons(option, weapons, traits) {
+export const trooperCcWeapons = (option, weapons, traits) => withCcAttack(loadoutModes(option, weapons)[1], traits);
+
+// trooperCcWeapons from the loadout's labelled CC weapons.
+/**
+ * @param {WeaponEntry[]} modes
+ * @param {MaybeTraits} traits
+ * @returns {WeaponEntry[]}
+ */
+function withCcAttack(modes, traits) {
   const cc = ccAttackSkill(traits);
-  return withSkill(loadoutModes(option, weapons)[1], {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
+  return withSkill(modes, {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
 }
 
 // Choices that are not weapons.
@@ -217,9 +233,11 @@ export function resolveSelection(army, sel, side = 'B') {
   const traits = supportware === 'assistedFire' ? assistedFireTraits(/** @type {import('../types.js').Traits} */ (ownTraits)) : ownTraits;
   // What the trooper can roll with, built once: the side card shows these
   // lists and the weapon key is looked up in them. BS and CC weapons and
-  // programs need a loadout; Dodge and Reset only a profile.
-  const weapons = option ? trooperWeapons(option, army.weapons, traits) : [];
-  const ccWeapons = option ? trooperCcWeapons(option, army.weapons, traits) : [];
+  // programs need a loadout; Dodge and Reset only a profile. The loadout's
+  // modes are labelled once, for both lists (loadoutModes).
+  const modes = option ? loadoutModes(option, army.weapons) : null;
+  const weapons = modes ? withBsAttack(modes[0], traits) : [];
+  const ccWeapons = modes ? withCcAttack(modes[1], traits) : [];
   const programs = option ? trooperPrograms(traits, army.lang) : [];
   // No ARO is looked up whichever the side (a share link may carry it), but
   // only the reactive side is offered it.
