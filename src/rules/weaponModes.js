@@ -9,7 +9,7 @@
 //   - Boarding Pistol always defaults to its Direct Template.
 // A weapon not listed falls back to the default-weapon keys (defaultWeapon.js).
 import {ammoMsg, isImpactTemplate} from '../army/weapons.js';
-import {list, term} from '../i18n/message.js';
+import {list, msg, term} from '../i18n/message.js';
 
 // 'Anti-materiel Mode', 'Anti-Material Mode', 'Antimaterial Mode' -> 'am';
 // otherwise the mode's first word: 'ap', 'shock', 'blast', 'hit', 'burst'...
@@ -70,13 +70,18 @@ export function orderModes(modes, role, fallback) {
 const ammoKey = (w) => (w.row.ammo ?? ['N']).map((a) => a.toUpperCase()).join('+');
 /** @param {WeaponEntry} w */
 const ammoLabel = (w) => list((w.row.ammo ?? ['N']).map(ammoMsg), '+');
+
 // "Hit Mode" -> "Hit", "Modo Impacto" -> "Impacto": the mode in the player's
-// language (the army's own translation), without the word for mode.
+// language, without the word for mode.
+const MODE_WORD = / Mode$|^Modo /i;
+// A CC Mode is "CC" in every language (Alex, 2026-12-20), as its kind says,
+// whatever the Army calls it: Spanish D-Charges' "Arma CC" reads "CC", like
+// "Modo CC" on the Kobra Pistol.
 /**
  * @param {WeaponEntry} w
- * @returns {import('../types.js').MessageTerm}
+ * @returns {import('../types.js').Message}
  */
-const modeWord = (w) => ({...term('modes', w.mode ?? '', w.id), strip: / Mode$|^Modo /i});
+const modeMsg = (w) => (w.kind === 'cc' ? msg('abbr.CC') : {...term('modes', w.mode ?? '', w.id), strip: MODE_WORD});
 
 // What each mode's button says: its ammo (DA, EXP, AP, Shock, AP+DA), so a
 // MULTI weapon reads [MULTI Rifle | AP | Shock | DA]. Where a mode is a
@@ -93,5 +98,28 @@ export function modeLabels(modes) {
   const template = modes.some((w) => w.kind === 'template' || isImpactTemplate(w.row) || w.kind === 'cc');
   const keys = modes.map(ammoKey);
   const clash = new Set(keys).size < keys.length;
-  return new Map(modes.map((w) => [w.key, template || clash ? modeWord(w) : ammoLabel(w)]));
+  return new Map(modes.map((w) => [w.key, template || clash ? modeMsg(w) : ammoLabel(w)]));
+}
+
+// The loadout's BS and CC lists, each mode of a weapon with several carrying
+// its button's label (`modeLabel`, modeLabels above): the one word for a
+// mode, which its button and every name with the mode (army/names.js
+// weaponName) say. Labelled over both lists, as a CC Mode joins its
+// weapon's BS Mode (Kobra Pistol: "BS" / "CC"), and before the trooper's
+// skills (rules/trooper.js loadoutModes): a skill's ammo is not part of the
+// word (Alex, 2026-12-20).
+/**
+ * @template {WeaponEntry[][]} L
+ * @param {L} lists
+ * @returns {L}
+ */
+export function withModeLabels(lists) {
+  /** @type {Map<WeaponEntry['id'], WeaponEntry[]>} */
+  const byId = new Map();
+  for (const w of lists.flat()) if (w.mode) byId.set(w.id, [...(byId.get(w.id) ?? []), w]);
+  const labels = new Map([...byId.values()].flatMap((modes) => [...modeLabels(modes)]));
+  return /** @type {L} */ (lists.map((l) => l.map((w) => {
+    const modeLabel = labels.get(w.key);
+    return modeLabel ? {...w, modeLabel} : w;
+  })));
 }

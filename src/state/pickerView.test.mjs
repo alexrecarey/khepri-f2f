@@ -43,13 +43,14 @@ test('a loadout is tagged with the skills it adds', () => {
 });
 
 test('weapon charts: bands per range column, main gun first', () => {
-  const ml = weaponChart(army, idOf('Missile Launcher'));
+  const ml = weaponChart(army, idOf('Missile Launcher'), 'Missile Launcher');
   assert.ok(ml);
   assert.equal(ml.bands.length, 7);
   assert.equal(ml.bands[3], 3);                        // 24-32" is +3
-  assert.equal(weaponChart(army, idOf('Chain Rifle'))?.bands.every((b) => b === null), true);
-  const charts = loadoutCharts(army, [idOf('Flash Pulse'), idOf('Combi Rifle'), idOf('Pistol')]);
-  assert.equal(charts[0].name, 'Combi Rifle');
+  assert.equal(weaponChart(army, idOf('Chain Rifle'), 'Chain Rifle')?.bands.every((b) => b === null), true);
+  // Named as the hit names them (the index's, army/names.js loadoutWeaponName).
+  const charts = loadoutCharts(army, {weaponIds: [idOf('Flash Pulse'), idOf('Combi Rifle'), idOf('Pistol')], weapons: ['Flash Pulse', 'AP Combi Rifle', 'Pistol']});
+  assert.equal(charts[0].name, 'AP Combi Rifle');
   const d = unitDetail(army, 1803, 101);
   assert.ok(d);
   assert.equal(d.profiles[0].stats[0][0], 'MOV');
@@ -77,7 +78,7 @@ test('Swiss Guard: SWC loadouts first (longer reach first), main gun is the fart
   // Every Swiss Guard loadout has a main weapon.
   const mains = hits.map((h) => army.weapons[/** @type {number} */ (mainWeapon(army, h.weaponIds))][0].name);
   assert.deepEqual(mains.slice(0, 4), ['Missile Launcher', 'Missile Launcher', 'Heavy Machine Gun', 'MULTI Rifle']);
-  assert.equal(loadoutCharts(army, hits[0].weaponIds)[0].name, 'Missile Launcher');
+  assert.equal(loadoutCharts(army, hits[0])[0].name, 'Missile Launcher');
 });
 
 test('Lieutenant: twins of a plain loadout are dropped, the skill is never a tag', () => {

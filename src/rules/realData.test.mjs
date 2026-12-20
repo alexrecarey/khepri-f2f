@@ -33,7 +33,7 @@ test('Hatamoto plasma vs Sierra Dronbot HMG at 8-16"', () => {
   const sierra = byIsc('Sierra Dronbot');
   const active = /** @type {Trooper} */ (resolveSelection(army, {unitId: hatamoto.id, factionId: 1102, optionId: 1, weaponKey: '111:Hit Mode'}));
   const sierraGroup = sierra.byFaction['107'].groups[0];
-  const hmg = /** @type {WeaponEntry} */ (bsWeapons(sierraGroup.options[0], army.weapons).find((w) => /Machine Gun/.test(w.name)));
+  const hmg = /** @type {WeaponEntry} */ (bsWeapons(sierraGroup.options[0], army.weapons).find((w) => /Machine Gun/.test(w.row.name)));
   const reactive = /** @type {Trooper} */ (resolveSelection(army, {unitId: sierra.id, factionId: 107, optionId: sierraGroup.options[0].id, weaponKey: hmg.key, inCover: true}));
   assert.equal(active.factionId, 1102);
   const r = derive({active, reactive, rangeCm: 40});
@@ -115,7 +115,7 @@ test('army ammo extras: Corax Combi Rifle (Viral), Treitak Combi Rifle (T2), Igu
 
   const treitak = byIsc('Treitak Spec-Ops');
   const t2 = /** @type {Trooper & {weapon: WeaponEntry, option: OptionRow}} */ (resolveSelection(army, {unitId: treitak.id, factionId: 601, groupId: 1, profileId: 1, optionId: 4, weaponKey: '33:'}));
-  assert.equal(label(t2.weapon), 'Combi Rifle · B3 · PS7 · T2');
+  assert.equal(label(t2.weapon), 'T2 Combi Rifle · B3 · PS7 · T2');
   assert.equal(derive({active: t2, reactive: null, rangeCm: 40}).inputs.ammoA, 'T2');
   assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(bsWeapons(t2.option, army.weapons), 'active')).key, '33:');
 
@@ -124,17 +124,17 @@ test('army ammo extras: Corax Combi Rifle (Viral), Treitak Combi Rifle (T2), Igu
   const bow = /** @type {Trooper} */ (resolveSelection(army, {unitId: robin.id, factionId: 503, groupId: 1, profileId: 1, optionId: 1, weaponKey: '193:'}));
   assert.equal(derive({active: bow, reactive: null, rangeCm: 20}).inputs.successValueA, 11 + 3 + 3);
 
-  // The Mine Dispenser is not a BS Attack, whatever mines it lays.
+  // The Mine Dispenser (176) is not a BS Attack, whatever mines it lays.
   const iguana = byIsc("'Iguana' Squadron").byFaction['403'].groups[0].options[0];
-  assert.ok(iguana.weapons.some((w) => w.name === 'Mine Dispenser' && w.extra?.includes('Shock')));
-  assert.ok(bsWeapons(iguana, army.weapons).every((w) => w.name !== 'Mine Dispenser'));
+  assert.ok(iguana.weapons.some((w) => w.id === 176 && w.extra?.includes('Shock')));
+  assert.ok(bsWeapons(iguana, army.weapons).every((w) => w.id !== 176));
 });
 
 test('Moonraker: the Adhesive Launcher Rifle is one of its BS weapons', () => {
   const moonraker = byIsc('Moonrakers, Forward Remote Devices');
   for (const f of moonraker.inFactions) {
     for (const o of moonraker.byFaction[f].groups[0].options) {
-      assert.ok(bsWeapons(o, army.weapons).some((w) => w.name === 'Adhesive Launcher Rifle'), `${f} ${o.id}`);
+      assert.ok(bsWeapons(o, army.weapons).some((w) => w.row.name === 'Adhesive Launcher Rifle'), `${f} ${o.id}`);
     }
   }
 });
@@ -193,7 +193,7 @@ test('army.json: every resolved trooper\'s largest ARM input is within LIMITS.ar
                   if (!save) continue;
                   const arm = /** @type {number} */ (save.total) - /** @type {number} */ (r.inputs.damageA);
                   most = Math.max(most, arm);
-                  assert.ok(arm <= LIMITS.arm[1], `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade}, ball ${ball}) against ${active.weapon?.name}: ${arm} > ${LIMITS.arm[1]}`);
+                  assert.ok(arm <= LIMITS.arm[1], `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade}, ball ${ball}) against ${active.weapon?.key}: ${arm} > ${LIMITS.arm[1]}`);
                 }
               }
             }

@@ -106,7 +106,7 @@ test('layering: rules/ (but the ledger) never import the translator', () => {
   assert.deepEqual(offenders, []);
 });
 
-// The army data's helpers word what they say the same way (weaponLabel,
+// The army data's helpers word what they say the same way (weaponNameMsg,
 // ammoMsg): army/ reaches i18n/ only for the descriptors, never the
 // translator.
 test('layering: army/ imports only i18n/message.js from i18n/', () => {

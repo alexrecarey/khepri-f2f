@@ -5,6 +5,7 @@
 // Attack's own MODs are in closeCombat.js. ctx: matchup.js deriveInputs.
 // Every builder here returns its lines (and the notes it makes); nothing is
 // pushed into a shared list.
+import {weaponNameMsg} from '../army/names.js';
 import {SKILL} from '../army/ids.js';
 import {hasSkill, msvName} from '../army/traits.js';
 import {attackAttribute, isCommsAttack, needsLof, noSavingRoll} from '../army/weapons.js';
@@ -160,7 +161,6 @@ function attackSv(x, y, rangeCm, s, ctx) {
  * @returns {{lines: Line[], notes: Message[]}}
  */
 function burstLines(x, s) {
-  const {row} = x.weapon;
   // Neurocinetics is for BS Attacks: a program keeps its Burst.
   const neuro = x.weapon.kind !== 'program';
   // Neurocinetics: B 1 in the Active Turn, Burst MODs included (wiki).
@@ -169,7 +169,7 @@ function burstLines(x, s) {
   }
   const b = shotBurst(x, s);
   const sf = usesSuppressiveFire(x);
-  const name = x.weapon.name ?? row.name;
+  const name = weaponNameMsg(x.weapon);
   const base = compact([
     line(b.weapon, sf ? list([name, msg('ledger.suppressiveFireMode')]) : name, null),
     b.bonus && line(b.bonus, msg('ledger.loadoutOrBsAttack'), s),

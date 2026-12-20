@@ -5,10 +5,12 @@ import {hasZeroPain, trooperPrograms} from '../army/hacking.js';
 import {SKILL} from '../army/ids.js';
 import {applyStatOverrides, applyUpgrades, pickedUpgrades} from '../army/loadouts.js';
 import {unitById} from '../army/lookup.js';
+import {loadoutWeaponNameMsg} from '../army/names.js';
 import {effectiveTraits, extraNumbers, hasSkill, skillExtras} from '../army/traits.js';
-import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon, weaponLabel} from '../army/weapons.js';
+import {ammoTypes, bsWeapons, ccWeapons, hasAmmo, hasShockAmmo, isBsAttackWeapon} from '../army/weapons.js';
 import {ccAttackSkill} from './closeCombat.js';
 import {smokeBand} from './smoke.js';
+import {withModeLabels} from './weaponModes.js';
 import {fireteamMax, fireteamSize, firewallMod} from './modifiers.js';
 import {assistedFireTraits, supportwareTarget} from './supportware.js';
 
@@ -39,7 +41,21 @@ export function bsAttackWeaponMods(traits) {
   };
 }
 
-// The weapons a trooper can make a BS Attack with (army/weapons.js bsWeapons),
+// The loadout's BS and CC weapons (army/weapons.js bsWeapons, ccWeapons),
+// each mode of a weapon with several carrying its button's word
+// (`modeLabel`, rules/weaponModes.js withModeLabels). Labelled from the
+// loadout's rows, before any skill: ammo a skill adds is not part of the
+// mode word or the name (Alex, 2026-12-20), so a MULTI Rifle with BS Attack
+// (T2) reads "AP | Shock | DA" and the T2 shows on the ledger's ammo line.
+// Labelled over both lists, as a CC Mode joins its weapon's BS Mode (Kobra
+// Pistol: "BS" / "CC").
+/**
+ * @param {import('../types.js').OptionRow} option
+ * @param {Record<string, import('../types.js').WeaponRow[]>} weapons
+ */
+const loadoutModes = (option, weapons) => withModeLabels([bsWeapons(option, weapons), ccWeapons(option, weapons)]);
+
+// The weapons a trooper can make a BS Attack with (loadoutModes above),
 // with its BS Attack skill applied, then its Forward Observer skill
 // (army/forwardObserver.js): no ammunition or PS for the skill to change.
 // `traits` are effectiveTraits().
@@ -53,7 +69,7 @@ export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
   // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
   // pick to move its side's range there.
-  const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
+  const list = withSkill(loadoutModes(option, weapons)[0], {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
   const shots = list.map((w) => {
     const band = smokeBand(w);
     return band === null ? w : {...w, smokeBand: band};
@@ -74,11 +90,11 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
   return list.map((w) => {
     const mods = {...w.mods, ...(ap && {forceAP: true}), ...(cont && {cont: true}), ...(sr && {psMod: w.mods.psMod - sr})};
     const row = ammo && !hasAmmo(w.row) ? {...w.row, ammo: [...ammoTypes(w.row), ammo]} : w.row;
-    return {...w, row, mods, label: weaponLabel(row, mods)};
+    return {...w, row, mods};
   });
 }
 
-// The trooper's CC weapons (army/weapons.js ccWeapons), with its CC Attack
+// The trooper's CC weapons (loadoutModes above), with its CC Attack
 // skill applied: AP, Shock and Continuous Damage go on every one of them.
 /**
  * @param {import('../types.js').OptionRow} option
@@ -88,7 +104,7 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
  */
 export function trooperCcWeapons(option, weapons, traits) {
   const cc = ccAttackSkill(traits);
-  return withSkill(ccWeapons(option, weapons), {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
+  return withSkill(loadoutModes(option, weapons)[1], {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
 }
 
 // Choices that are not weapons.
@@ -177,11 +193,13 @@ export function resolveSelection(army, sel, side = 'B') {
   const upgrades = teamOps ? pickedUpgrades(unit, sel) : [];
   // Upgrades come with a profile (teamOps).
   if (upgrades.length > 0) ({profile, option} = applyUpgrades(/** @type {import('../types.js').ProfileRow} */ (profile), baseOption, upgrades));
-  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning.
+  // Upgrade weapons the calculator can't roll (e.g. mines), for a warning,
+  // named as the picker names a loadout's weapon (loadoutWeaponNameMsg):
+  // "Shock Mine", "Mina Shock".
   const unsupportedUpgradeWeapons = upgrades
-    .flatMap((u) => u.attrs.filter((x) => x.type === 'weapon'))
-    .filter((w) => !(army.weapons[/** @type {number} */ (w.id)] ?? []).some(isBsAttackWeapon))
-    .map((w) => /** @type {string} */ (w.name));
+    .flatMap((u) => u.attrs.flatMap((x) => (x.type === 'weapon' ? [{id: x.id, name: x.name, ...(x.extra && {extra: x.extra})}] : [])))
+    .filter((ref) => !(army.weapons[ref.id] ?? []).some(isBsAttackWeapon))
+    .map((ref) => loadoutWeaponNameMsg(ref, army.weapons));
   const baseTraits = profile ? effectiveTraits(profile, option) : null;
   // Sapper: the trooper may sit in a Foxhole (player's chip), which gives it
   // Partial Cover and Mimetism (-3) (wiki, Foxhole State). Cover doesn't

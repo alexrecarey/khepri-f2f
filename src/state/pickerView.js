@@ -120,24 +120,26 @@ export function loadoutTag(army, hit) {
   return skills.length ? skills.slice(0, 2).join(', ') : null;
 }
 
-// A weapon's chart line for the desktop picker: its first fire mode, the
-// Range MOD per band (null out of range; none at all for a Direct Template)
-// and B / PS / ammo.
+// A weapon's chart line for the desktop picker: its name as the picker
+// shows it (the hit's, army/names.js loadoutWeaponName), then its first fire
+// mode's Range MOD per band (null out of range; none at all for a Direct
+// Template) and B / PS / ammo.
 /** A weapon's chart line for the desktop picker.
  * @typedef {{id: number, name: string, support: boolean, bands: (number | null)[], burst: number | null, ps: number | null, ammo: string}} WeaponChart */
 
 /**
  * @param {Army | null | undefined} army
  * @param {number} weaponId
+ * @param {string} name as the picker shows it (ProfileHit.weapons)
  * @returns {WeaponChart | null}
  */
-export function weaponChart(army, weaponId) {
+export function weaponChart(army, weaponId, name) {
   const row = army?.weapons?.[weaponId]?.[0];
   if (!row) return null;
   const template = !row.ranges;
   return {
     id: weaponId,
-    name: row.name,
+    name,
     support: isSupport(row),
     bands: RANGE_BANDS.map((b) => (template ? null : /** @type {NonNullable<WeaponRow['ranges']>} */ (row.ranges).find((r) => b.to <= r.to)?.mod ?? null)),
     burst: row.burst ?? null,
@@ -175,11 +177,11 @@ export function mainWeapon(army, weaponIds) {
 // The loadout's weapons as chart lines, its main gun first.
 /**
  * @param {Army | null | undefined} army
- * @param {number[] | null | undefined} weaponIds
+ * @param {Pick<ProfileHit, 'weaponIds' | 'weapons'>} hit
  * @returns {WeaponChart[]}
  */
-export function loadoutCharts(army, weaponIds) {
-  const charts = /** @type {WeaponChart[]} */ ((weaponIds ?? []).map((id) => weaponChart(army, id)).filter(Boolean));
+export function loadoutCharts(army, {weaponIds, weapons}) {
+  const charts = /** @type {WeaponChart[]} */ (weaponIds.map((id, i) => weaponChart(army, id, weapons[i])).filter(Boolean));
   const main = charts.findIndex((c) => c.id === mainWeapon(army, weaponIds));
   if (main <= 0) return charts;
   return [charts[main], ...charts.slice(0, main), ...charts.slice(main + 1)];
@@ -308,8 +310,9 @@ export function profileGroups(army, hits) {
       shared,
       items: items.map((hit) => {
         const own = hit.weapons.filter((w) => !shared.includes(w));
-        // A peripheral with no weapon (Cutters' Crabbot) is named by its loadout.
-        const main = /** @type {Army} */ (army).weapons[/** @type {number} */ (mainWeapon(army, hit.weaponIds))]?.[0]?.name ?? hit.weapons[0] ?? hit.loadout;
+        // Its main gun as the picker names it; a peripheral with no weapon
+        // (Cutters' Crabbot) is named by its loadout.
+        const main = hit.weapons[hit.weaponIds.indexOf(/** @type {number} */ (mainWeapon(army, hit.weaponIds)))] ?? hit.weapons[0] ?? hit.loadout;
         return {hit, own: own.length ? own : [main].filter(Boolean)};
       }),
     };

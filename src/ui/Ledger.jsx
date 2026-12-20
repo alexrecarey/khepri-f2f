@@ -3,7 +3,6 @@
 // the target makes / Burst, each a short sum: value, what it is, and who or
 // what it comes from. Lines are coloured by the side that caused them;
 // cancelled lines are struck through and say what cancelled them.
-import {shortWeaponName} from '../army/names.js';
 import {isEvasion} from '../army/weapons.js';
 import {useT} from './i18n.jsx';
 
@@ -69,7 +68,8 @@ function SideMods({side, l, tags, weapon}) {
   const color = side === 'A' ? 'active' : 'reactive';
   /** @param {string} text */
   const upper = (text) => text.toLocaleUpperCase(t.lang);
-  const weaponName = shortWeaponName(weapon ?? t('ledger.weapon'), t.lang);
+  // The weapon as its button names it (state/matchupView.js renderMatchup).
+  const weaponBase = weapon ?? t('ledger.weapon');
   const sd = l.sd?.lines.length ? l.sd.lines.map((x) => ({...x, label: `${x.label} (${t('abbr.SD')})`})) : [];
   const svTitle = upper(isEvasion(l) ? t(`pseudo.${l.kind}`) : t('ledger.successValue'));
   return (
@@ -83,13 +83,13 @@ function SideMods({side, l, tags, weapon}) {
       {l.kind === 'template' && (
         <div className="mods-sec"><span className="mods-h">{upper(t('ledger.successValue'))}</span><span className="note">{t('ledger.templateHits')}</span></div>
       )}
-      {l.save && <Section title={upper(t('ledger.saveTitle'))} lines={l.save.lines} total={/** @type {number} */ (l.save.total)} abbr={t('abbr.PS')} base={weaponName} tags={tags} />}
+      {l.save && <Section title={upper(t('ledger.saveTitle'))} lines={l.save.lines} total={/** @type {number} */ (l.save.total)} abbr={t('abbr.PS')} base={weaponBase} tags={tags} />}
       {l.burst && (
         <Section title={upper(t('ledger.burstTitle'))} lines={[...l.burst.lines, ...sd]} abbr={t('abbr.B')} base={t('ledger.weapon')} tags={tags}
           total={`${l.burst.total}${l.sd?.total ? `+${/** @type {number} */ (l.sd.total)}` : ''}`} />
       )}
       {/* Ammo names don't fit the value column: the total goes in the label's. */}
-      {l.ammo && <Section title={upper(t('ledger.ammoTitle'))} lines={l.ammo.lines} total="" abbr={/** @type {string} */ (l.ammo.total)} base={weaponName} tags={tags} />}
+      {l.ammo && <Section title={upper(t('ledger.ammoTitle'))} lines={l.ammo.lines} total="" abbr={/** @type {string} */ (l.ammo.total)} base={weaponBase} tags={tags} />}
       {l.save && l.note && <span className="note">{l.note}</span>}
       {l.sv?.note && <span className="note">{/** @type {string} */ (l.sv.note)}</span>}
       {/* The dice it all adds up to (B4 SV15 PS7) come last, read after the sums. */}

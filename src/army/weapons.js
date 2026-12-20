@@ -3,7 +3,7 @@
 // Rows are in army.json form (src/army/normalize.js): `ammo` is a list or
 // null, `save` / `saveRolls` describe the Saving Roll. Weapon properties are
 // the Army's strings, read only through the helpers below.
-import {list, msg, render} from '../i18n/message.js';
+import {msg, render} from '../i18n/message.js';
 import {extraNumbers} from './traits.js';
 
 /** @typedef {import('../types.js').WeaponRow} WeaponRow */
@@ -339,28 +339,56 @@ export function ammoTypes(row, mods) {
   return ammo;
 }
 
-// The weapon row as fired with the loadout's ammo extra, so the ammo, Shock
-// and default-weapon rules read it like any other row. "T2" and "Shock"
-// replace N ammo (Combi Rifle (T2), Mk12 (T2)). "Viral" makes the chart's
-// Viral Combi Rifle: N ammo, BTS save, Bioweapon (DA+SHOCK), and "Viral" in
-// the name for Vulnerability (Viral).
+// Viral Ammunition as the chart writes it (Viral Combi Rifle): N ammo on a
+// BTS save, with Bioweapon (DA+SHOCK).
+const VIRAL_PROP = 'Bioweapon (DA+SHOCK)';
+/** @param {WeaponRow} row */
+const isViral = (row) => saveAttribute(row) === 'BTS' && bioweaponProp(row) === VIRAL_PROP;
+
 /**
  * @param {WeaponRow} row
- * @param {WeaponMods | null | undefined} mods
- * @returns {WeaponRow}
+ * @param {NonNullable<WeaponRow['loadoutAmmo']>} ammo
  */
-function withAmmoExtra(row, mods) {
-  if (!mods?.ammo) return row;
-  if (mods.ammo === 'Viral') {
-    const props = (row.props ?? []).filter((p) => !p.startsWith('Bioweapon ('));
-    return {...row, name: `Viral ${row.name}`, ...(row.en ? {en: `Viral ${row.en}`} : {}), save: {attr: 'BTS'},
-      props: ['Bioweapon (DA+SHOCK)', ...props]};
-  }
-  return {...row, ammo: [...ammoTypes(row), mods.ammo]};
+const firesAmmo = (row, ammo) => (ammo === 'Viral' ? isViral(row) : hasAmmo(row, ammo));
+
+// The loadout's ammo extra, or null when the weapon fires it already in
+// every mode (an AP Rifle with "AP"): one value for all the weapon's rows,
+// so its modes keep one name (a MULTI Rifle with "AP" is "AP MULTI Rifle"
+// in its AP Mode too; Alex, 2026-12-18). A loadout weapon has one at most
+// (army/weapons.test.mjs sweeps the army).
+/**
+ * @param {WeaponRow[]} rows the weapon's rows, one per mode
+ * @param {WeaponMods} mods
+ * @returns {WeaponRow['loadoutAmmo'] | null}
+ */
+function loadoutAmmo(rows, mods) {
+  const extra = /** @type {WeaponRow['loadoutAmmo'] | null} */ (mods.ammo ?? (mods.forceAP ? 'AP' : null));
+  return extra && !rows.every((row) => firesAmmo(row, extra)) ? extra : null;
 }
 
-/** @param {string | null} mode */
-const modeSuffix = (mode) => (mode ? ` (${mode.replace(/ Mode$/i, '')})` : '');
+// The weapon row as fired with the loadout's ammo extra, so the ammo, Shock,
+// Vulnerability and default-weapon rules read it like any other row. Its
+// name stays the chart's: `loadoutAmmo` says which extra it fires, and
+// army/names.js weaponName puts it in the name ("AP Combi Rifle").
+// "AP" (forceAP) is fired through ammoTypes. "T2" and "Shock" replace N ammo
+// (Combi Rifle (T2), Mk12 (T2)). "Viral" makes the chart's Viral Combi
+// Rifle: N ammo, BTS save, Bioweapon (DA+SHOCK). A mode that fires the ammo
+// already is only tagged.
+/**
+ * @param {WeaponRow} row
+ * @param {WeaponRow['loadoutAmmo'] | null} ammo loadoutAmmo's
+ * @returns {WeaponRow}
+ */
+function withAmmoExtra(row, ammo) {
+  if (!ammo) return row;
+  const tagged = {...row, loadoutAmmo: ammo};
+  if (ammo === 'AP' || firesAmmo(row, ammo)) return tagged;
+  if (ammo === 'Viral') {
+    const props = (row.props ?? []).filter((p) => !p.startsWith('Bioweapon ('));
+    return {...tagged, save: {attr: 'BTS'}, props: [VIRAL_PROP, ...props]};
+  }
+  return {...tagged, ammo: [...ammoTypes(row), ammo]};
+}
 
 // The PS the target saves against: the loadout's "PS=6" or the chart's, with
 // any Saving Roll MOD (BS Attack (SR-1)).
@@ -370,28 +398,6 @@ const modeSuffix = (mode) => (mode ? ` (${mode.replace(/ Mode$/i, '')})` : '');
  * @param {Pick<WeaponMods, 'ps' | 'psMod'> | null | undefined} mods
  */
 export const weaponPS = (row, mods) => (mods?.ps ?? row.dmg ?? 0) + (mods?.psMod ?? 0);
-
-/**
- * The entry's one-line summary, "Combi Rifle · B3 · PS13 · N": a Message
- * (i18n/message.js), rendered where it is read (tests, the ledger snapshot).
- * @param {WeaponRow} row
- * @param {WeaponMods} mods
- * @returns {import('../types.js').Message}
- */
-export function weaponLabel(row, mods) {
-  // Templates show their burst too (e.g. a Dog-Warrior's B2 Chain Rifle); the
-  // weapon menu marks them "template" in place of the range MOD.
-  const burst = (row.burst ?? 1) + mods.burst;
-  const sd = mods.sd > 0 ? `+${mods.sd}SD` : '';
-  // PARA: no PS, the target rolls PH-6. Smoke, Forward Observer: no PS at all,
-  // nothing to save.
-  const dmg = noSavingRoll(row) ? [] : [row.save?.attr === 'PH' ? `PH${row.save.mod ?? ''}` : `PS${weaponPS(row, mods)}`];
-  // As players write it: "AP+EXP", not the data's "AP+Exp" (ammoMsg).
-  const ammo = ammoTypes(row, mods);
-  // No ammunition and no save (Forward Observer): the State it causes.
-  const effect = ammo.length ? list(ammo.map(ammoMsg), '+') : noSavingRoll(row) ? stateMsg(/** @type {string} */ (stateCaused(row))) : 'N';
-  return list([`${row.name}${modeSuffix(row.mode)}`, `B${burst}${sd}`, ...dmg, effect], ' · ');
-}
 
 // Weapon menu order: single-mode first, then "Hit Mode", then other modes.
 /** @param {WeaponRow} row */
@@ -423,14 +429,15 @@ function loadoutWeapons(option, weapons, keep, cc) {
     const parsed = parseWeaponMods(w.extra);
     const mods = cc ? ccMods(parsed) : parsed;
     const rows = [...(weapons?.[w.id] ?? [])].sort((a, b) => modeRank(a) - modeRank(b));
+    const ammo = loadoutAmmo(rows, mods);
     for (const base of rows) {
       if (!keep(base)) continue;
-      const row = withAmmoExtra(base, mods);
+      const row = withAmmoExtra(base, ammo);
       const key = `${w.id}:${row.mode ?? ''}`;
       if (out.some((x) => x.key === key)) continue;
       /** @type {WeaponEntry['kind']} */
       const kind = cc ? 'cc' : isTemplate(row) ? 'template' : isSmoke(row) ? 'smoke' : 'bs';
-      out.push({key, kind, id: w.id, name: row.name, mode: row.mode, row, mods, label: weaponLabel(row, mods),
+      out.push({key, kind, id: w.id, mode: row.mode, row, mods,
         ...(inZoneOfControl(row) && {zoc: true}), ...(kind === 'bs' && hasSuppressiveFire(row) && {suppressive: true})});
     }
   }
@@ -444,6 +451,17 @@ function loadoutWeapons(option, weapons, keep, cc) {
  * @returns {WeaponEntry[]}
  */
 export const bsWeapons = (option, weapons) => loadoutWeapons(option, weapons, isBsAttackWeapon, false);
+
+// A loadout weapon in its first mode, whether the calculator rolls it or
+// not: to name one it can't roll (a Team-Ops upgrade's mine) the way every
+// weapon is named (army/names.js weaponName), its ammo extra included.
+/**
+ * @param {import('../types.js').TraitRef} ref the loadout's weapon
+ * @param {Record<string, WeaponRow[]> | null | undefined} weapons
+ * @returns {WeaponEntry | null}
+ */
+export const firstMode = (ref, weapons) =>
+  loadoutWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [ref]}), weapons, () => true, false)[0] ?? null;
 
 /**
  * CC weapons of a loadout (CC Mode of a weapon with several), kind 'cc'.

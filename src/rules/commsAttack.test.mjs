@@ -24,8 +24,8 @@ test('Jammer: a WIP roll within Zone of Control (8"), out of range beyond', () =
   assert.equal(rangeModFor(x.weapon.row, 20), 0);
   assert.equal(rangeModFor(x.weapon.row, 21), null);
   // Not the default: it isolates, it doesn't wound.
-  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'active')).name, 'Combi Rifle');
-  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'reactive')).name, 'Combi Rifle');
+  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'active')).row.name, 'Combi Rifle');
+  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'reactive')).row.name, 'Combi Rifle');
 });
 
 test('Comms Attack vs Reset: Face to Face, WIP against WIP, no saves for the Reset', () => {

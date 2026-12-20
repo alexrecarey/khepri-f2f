@@ -113,7 +113,7 @@ test('dice line reads like the results: B, SV and the save value', () => {
     const option = /** @type {OptionRow} */ (group.options.find((o) => o.weapons.some((w) => w.name === weaponName)));
     const sel = {unitId: unit.id, factionId, groupId: group.id, profileId: group.profiles[0].id, optionId: option.id, ftSize: 1, ...extra};
     const r = /** @type {ResolvedSide & {option: OptionRow}} */ (resolveSelection(army, sel));
-    const w = /** @type {WeaponEntry} */ (trooperWeapons(r.option, army.weapons, r.traits).find((x) => x.name === weaponName));
+    const w = /** @type {WeaponEntry} */ (trooperWeapons(r.option, army.weapons, r.traits).find((x) => x.row.name === weaponName));
     return /** @type {ResolvedSide} */ (resolveSelection(army, {...sel, weaponKey: w.key}));
   };
   const active = side('Fusiliers', 'Combi Rifle');

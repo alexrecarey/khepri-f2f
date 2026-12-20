@@ -6,6 +6,7 @@
 import {readFileSync} from 'node:fs';
 import {splitNames, withNames} from '../src/army/localize.js';
 import {buildIndex} from '../src/search/buildIndex.js';
+import {translator} from '../src/i18n/index.js';
 import {createSearch} from '../src/search/search.js';
 import {buildCorpus} from '../src/search/eval/corpus.js';
 import {score} from '../src/search/eval/score.js';
@@ -15,7 +16,8 @@ const lang = process.argv.includes('--lang') ? process.argv[process.argv.indexOf
 const english = read('../src/army/army.json');
 const army = lang === 'en' ? english : withNames(splitNames(english).core, read(`../src/army/names.${lang}.json`), lang);
 const hard = read(`../src/search/eval/hard-cases${lang === 'en' ? '' : `.${lang}`}.json`);
-const index = buildIndex(army);
+const messages = (await import(`../src/i18n/${lang}.js`)).default;
+const index = buildIndex(army, translator(messages, lang, army.terms));
 const searcher = createSearch(index);
 
 const pct = (a, n) => `${((100 * a) / n).toFixed(1)}%`.padStart(6);

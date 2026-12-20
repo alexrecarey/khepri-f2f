@@ -80,10 +80,28 @@ ledger say "cm". Army extras written in inches (Dodge (+2"), Team-Ops
 "MOV 6-4"") are shown in cm (+5 cm, MOV 15-10 cm), and so is MOV in the
 desktop picker.
 
+## Weapon names with the loadout's ammo
+
+A loadout's ammo extra (AP, T2, Shock, Viral) goes where each Army writes it
+(`weapon.withAmmo`, used by `src/army/names.js` `weaponName`): English
+"AP Combi Rifle", Spanish "Fusil Combi AP", "Fusil Combi Viral", as the
+Spanish chart writes its own ("Fusil Combi Viral", "Thunderbolt AP"). The
+weapon row keeps the chart's name; the ammo is a separate tag on it. The
+picker lists a loadout's weapons by the same name.
+
+A name with the fire mode gives it the word its mode button says: the
+mode's ammo ("Fusil MULTI (DA)", "Ametralladora MULTI (EXP)", never the
+Army's "Antimaterial"), or the mode's own name where the ammo doesn't tell
+the modes apart ("Lanzamisiles (Expansivo)", "Pistola Kobra (CD)").
+A CC Mode is "CC" (`abbr.CC`), whatever the Army calls it: its Spanish
+names are "Modo CC", but "Arma CC" on the D-Charges, which read
+"Cargas-D (CC)" (Alex, 2026-12-20).
+
 ## Short weapon names
 
 Buttons shorten the Spanish names the way the Army does in its own extras
-(`src/army/names.js`, `SHORT_WEAPON.es`): **check** each.
+(`src/army/names.js`, `SHORT_WEAPON.es`): **check** each. They shorten the
+chart's name before the ammo is added ("F. Precisión AP").
 
 | Spanish name | Button |
 |---|---|
@@ -102,9 +120,6 @@ the index marks Special Dice as "sd" in every language.
 
 ## Known gaps and open questions
 
-- A loadout's Viral ammo builds the weapon name as "Viral <name>"
-  (`withAmmoExtra`), so Spanish reads "Viral Fusil Combi"; the Army writes
-  "Fusil Combi Viral".
 - Weapon properties have no Spanish table yet, so a Spanish Immunity note
   can say "Bioweapon (DA+SHOCK)". `scripts/army-names.mjs` already pairs the
   weapon rows; adding a `props` map there would fix it.

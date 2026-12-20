@@ -6,7 +6,7 @@
 // descriptors, i18n/message.js); renderMatchup(core, t) puts it in the
 // player's language. matchupView composes them; useMatchupView.js memoises
 // each pass for React.
-import {extraLoadoutName, shortIsc, unitTag} from '../army/names.js';
+import {extraLoadoutName, shortIsc, unitTag, weaponName} from '../army/names.js';
 import {isCommsAttack, isPseudo, rolledBsAttack} from '../army/weapons.js';
 import {fullParams} from '../engine/params.js';
 import {defaultWeapon, sortWeapons} from '../rules/defaultWeapon.js';
@@ -23,7 +23,7 @@ import {visibility} from '../rules/visibility.js';
 import {berserkHelps, berserkMod, ccAllies, ccAlliesMax, isCcAttack} from '../rules/closeCombat.js';
 import {supportwareChips, supportwareInUse} from '../rules/supportware.js';
 import {resolveSelection, withWeapon} from '../rules/trooper.js';
-import {modeLabels, orderModes} from '../rules/weaponModes.js';
+import {orderModes} from '../rules/weaponModes.js';
 import {woundStates} from '../rules/woundStates.js';
 import {winState} from '../rules/smoke.js';
 import {ROLE} from './schema.js';
@@ -85,10 +85,10 @@ const dodgeToggles = (resolved) => [
 ].filter((x) => x !== false);
 
 // Weapon buttons in list order, a weapon's fire modes gathered into one group
-// (a CC Mode joins its weapon's BS Mode: Vorpal, Kobra Pistol) and put in
-// their order for the side's role:
-//   [{key, id, name, w, modes?, labels?}]  modes / labels only for a weapon
-//   with several fire modes (labels: modeLabels, descriptors until rendered).
+// by the weapon's id (a CC Mode joins its weapon's BS Mode: Vorpal, Kobra
+// Pistol), never by its name, and put in their order for the side's role:
+//   [{key, id, w, modes?}]  modes only for a weapon with several fire
+//   modes, each with its button's label (`modeLabel`, rules/trooper.js loadoutModes).
 /**
  * @param {Choice[]} list
  * @param {'active' | 'reactive'} role
@@ -98,19 +98,18 @@ function weaponGroups(list, role) {
   /** @type {WeaponGroup[]} */
   const groups = [];
   for (const w of list) {
-    const same = w.mode && !isPseudo(w) ? groups.find((g) => g.id === w.id && g.name === w.name) : null;
+    const same = w.mode && !isPseudo(w) ? groups.find((g) => g.id === w.id) : null;
     if (same) {
       // A group with a mode is a weapon's (isPseudo above), as is `w`.
       same.modes ??= [/** @type {import('../types.js').WeaponEntry} */ (same.w)];
       same.modes.push(/** @type {import('../types.js').WeaponEntry} */ (w));
     } else {
-      groups.push({key: w.key, id: w.id, name: w.name, w});
+      groups.push({key: w.key, id: w.id, w});
     }
   }
   for (const g of groups) {
     if (!g.modes) continue;
     g.modes = orderModes(g.modes, role, sortWeapons);
-    g.labels = modeLabels(g.modes);
   }
   return groups;
 }
@@ -134,7 +133,8 @@ function bandMod(resolved, to) {
 // the other side's resolution, for what follows both picks. With no army (`resolved`
 // null) it is the empty side, so this is the one place that builds the fields
 // (types.js SideView).
-// Language-free: renderMatchup words the mode labels and the Team-Ops options.
+// Language-free: renderMatchup words the Team-Ops options; the weapon
+// buttons name each weapon and mode (army/names.js weaponName, modeName).
 /**
  * @param {Army | null} army
  * @param {Side} side
@@ -259,7 +259,6 @@ export function matchupCore(army, matchup) {
     tags: {A: unitTag(/** @type {ResolvedSide} */ (A.resolved).unit, /** @type {ResolvedSide} */ (A.resolved).option), B: unitTag(/** @type {ResolvedSide} */ (B.resolved).unit, /** @type {ResolvedSide} */ (B.resolved).option)},
     // As the side cards name them: "Squalos Mk-II · CRABBOT" for a Peripheral.
     labels: {A: [A.short, A.loadout].filter(Boolean).join(' · '), B: [B.short, B.loadout].filter(Boolean).join(' · ')},
-    weapons: {A: /** @type {ResolvedSide} */ (A.resolved).weapon?.name, B: /** @type {ResolvedSide} */ (B.resolved).weapon?.name},
   } : null;
   // The states each side's hits push its target through. The active side's
   // results are what it does to the reactive trooper, so they follow B's
@@ -287,7 +286,7 @@ export function matchupCore(army, matchup) {
 
 /**
  * The core in t's language: every descriptor rendered (ledger lines and
- * notes, zone lines, wound states, mode labels), the Team-Ops labels in its
+ * notes, zone lines, wound states), the Team-Ops labels in its
  * unit. `derived` stays the core's: the rules' output, descriptors and all.
  * t: the player's translator (src/i18n), with the army's terms.
  * @param {MatchupCore} core
@@ -312,7 +311,6 @@ export function renderMatchup(core, t = tEn) {
   /** @param {SideView} x */
   const side = (x) => ({
     ...x,
-    groups: x.groups.map((g) => (g.labels ? {...g, labels: new Map([...g.labels].map(([k, m]) => [k, say(m)]))} : g)),
     teamOps: x.teamOps && {chart: x.teamOps.chart.map(t.inchText), ball: x.teamOps.ball.map(t.inchText)},
   });
   const A = side(core.A);
@@ -321,9 +319,17 @@ export function renderMatchup(core, t = tEn) {
   // keeps the core's own `derived` (descriptors), one shape under one name.
   // A ready core has derived and vis; rendered notes are strings.
   const rendered = renderDerived(/** @type {import('../types.js').Derived} */ (core.derived), t);
+  // The weapon the ledger's PS and ammo sections start from, named as the
+  // weapon buttons name it ("Missile L. (Blast)"); none for a Dodge.
+  /** @param {SideView} x */
+  const weapon = (x) => {
+    const w = x.resolved?.weapon;
+    return w && !isPseudo(w) ? weaponName(w, t, {short: true, mode: true}) : undefined;
+  };
   const ledger = core.ledger && {
     ledger: buildLedger({active: A.resolved, reactive: B.resolved, derived: rendered, t}),
     ...core.ledger,
+    weapons: {A: weapon(A), B: weapon(B)},
     notes: [...rendered.warnings, ...rendered.notes],
   };
   /** @param {import('../types.js').VisSide} v */

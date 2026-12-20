@@ -1,5 +1,6 @@
 // The share card image (canvas Final, "Share card"; design option A): a
-// 1200x630 PNG drawn per link from its ?card= (src/share/card.js). satori
+// 1200x630 PNG drawn per link from its ?card= (src/share/card.js); each
+// side's detail wraps to two lines (option B; Alex, 2026-12-20). satori
 // lays the card out as SVG, resvg turns that into a PNG. Both apps show
 // 1200x630 PNGs big, even over a megabyte (PR #50's tests).
 //
@@ -85,6 +86,9 @@ function wing(edge, uri) {
 }
 
 // One side: number, its label, unit, weapon and situation, flush toward the middle.
+// The unit name stays on one line; the detail (weapon · situation) wraps to
+// at most two, then ends in "…": weapon names carry their fire mode, and in
+// Spanish one line cut too many (option B; Alex, 2026-12-20).
 /**
  * @param {import('../src/share/card.js').CardSide} x
  * @param {string} colour
@@ -95,7 +99,7 @@ function column(x, colour, towardRight) {
     div({fontFamily: CHAKRA, fontWeight: 700, fontSize: 150, lineHeight: 0.95, color: colour}, x.n),
     div({fontSize: 30, color: colour, marginTop: 8}, x.l),
     div({...oneLine, fontSize: 46, fontWeight: 600, marginTop: 18, color: INK}, x.u),
-    div({...oneLine, fontSize: 32, color: GREY}, detailLine(x)));
+    div({display: 'block', lineClamp: 2, maxWidth: 500, textAlign: towardRight ? 'right' : 'left', fontSize: 32, color: GREY}, detailLine(x)));
 }
 
 // card: decodeCard()'s result. Returns the PNG's bytes.
@@ -110,8 +114,9 @@ export async function renderCard(env, card) {
     padding: '44px 64px 40px', background: BG, color: INK, fontFamily: PLEX, position: 'relative'},
   ...wing('left', crestA), ...wing('right', crestB),
   div({fontFamily: CHAKRA, fontWeight: 600, fontSize: 30, letterSpacing: 3.6, color: GREY}, 'INFINITY THE CALCULATOR'),
-  div({flexGrow: 1, width: '100%', justifyContent: 'center', alignItems: 'center', gap: 72},
-    column(card.a, ACTIVE, true), column(card.b, REACTIVE, false)),
+  // The columns line up at the top, so the numbers stay level when one detail wraps.
+  div({flexGrow: 1, width: '100%', justifyContent: 'center', alignItems: 'center'},
+    div({gap: 72, alignItems: 'flex-start'}, column(card.a, ACTIVE, true), column(card.b, REACTIVE, false))),
   div({fontSize: 32, color: GREY}, footerLine(card)));
   // satori takes the plain {type, props} tree React would build.
   const svg = await satori(/** @type {import('react').ReactNode} */ (tree), {width: CARD_W, height: CARD_H, fonts: FONTS});
