@@ -98,12 +98,13 @@ export function modeLabels(modes) {
   return new Map(modes.map((w) => [w.key, template || clash ? modeMsg(w) : ammoLabel(w)]));
 }
 
-// The side's BS and CC lists, each mode of a weapon with several carrying
+// The loadout's BS and CC lists, each mode of a weapon with several carrying
 // its button's label (`modeLabel`, modeLabels above): the one word for a
 // mode, which its button and every name with the mode (army/names.js
 // weaponName) say. Labelled over both lists, as a CC Mode joins its
-// weapon's BS Mode (Kobra Pistol: "BS" / "CC"), and after the trooper's
-// skills, as its buttons were ("Shock+T2" with BS Attack (T2)).
+// weapon's BS Mode (Kobra Pistol: "BS" / "CC"), and before the trooper's
+// skills (rules/trooper.js loadoutModes): a skill's ammo is not part of the
+// word (Alex, 2026-12-20).
 /**
  * @template {WeaponEntry[][]} L
  * @param {L} lists

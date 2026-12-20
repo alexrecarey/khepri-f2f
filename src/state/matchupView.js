@@ -88,7 +88,7 @@ const dodgeToggles = (resolved) => [
 // by the weapon's id (a CC Mode joins its weapon's BS Mode: Vorpal, Kobra
 // Pistol), never by its name, and put in their order for the side's role:
 //   [{key, id, w, modes?}]  modes only for a weapon with several fire
-//   modes, each with its button's label (`modeLabel`, resolveSelection).
+//   modes, each with its button's label (`modeLabel`, rules/trooper.js loadoutModes).
 /**
  * @param {Choice[]} list
  * @param {'active' | 'reactive'} role

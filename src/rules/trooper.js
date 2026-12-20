@@ -41,7 +41,21 @@ export function bsAttackWeaponMods(traits) {
   };
 }
 
-// The weapons a trooper can make a BS Attack with (army/weapons.js bsWeapons),
+// The loadout's BS and CC weapons (army/weapons.js bsWeapons, ccWeapons),
+// each mode of a weapon with several carrying its button's word
+// (`modeLabel`, rules/weaponModes.js withModeLabels). Labelled from the
+// loadout's rows, before any skill: ammo a skill adds is not part of the
+// mode word or the name (Alex, 2026-12-20), so a MULTI Rifle with BS Attack
+// (T2) reads "AP | Shock | DA" and the T2 shows on the ledger's ammo line.
+// Labelled over both lists, as a CC Mode joins its weapon's BS Mode (Kobra
+// Pistol: "BS" / "CC").
+/**
+ * @param {import('../types.js').OptionRow} option
+ * @param {Record<string, import('../types.js').WeaponRow[]>} weapons
+ */
+const loadoutModes = (option, weapons) => withModeLabels([bsWeapons(option, weapons), ccWeapons(option, weapons)]);
+
+// The weapons a trooper can make a BS Attack with (loadoutModes above),
 // with its BS Attack skill applied, then its Forward Observer skill
 // (army/forwardObserver.js): no ammunition or PS for the skill to change.
 // `traits` are effectiveTraits().
@@ -55,7 +69,7 @@ export function trooperWeapons(option, weapons, traits) {
   const bs = bsAttackWeaponMods(traits);
   // A smoke weapon carries its `smokeBand` (rules/smoke.js), for the
   // pick to move its side's range there.
-  const list = withSkill(bsWeapons(option, weapons), {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
+  const list = withSkill(loadoutModes(option, weapons)[0], {ap: bs.ap, cont: bs.cont, sr: bs.sr, ammo: bs.t2 ? 'T2' : null, hasAmmo: (row) => hasAmmo(row, 'T2')});
   const shots = list.map((w) => {
     const band = smokeBand(w);
     return band === null ? w : {...w, smokeBand: band};
@@ -80,7 +94,7 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
   });
 }
 
-// The trooper's CC weapons (army/weapons.js ccWeapons), with its CC Attack
+// The trooper's CC weapons (loadoutModes above), with its CC Attack
 // skill applied: AP, Shock and Continuous Damage go on every one of them.
 /**
  * @param {import('../types.js').OptionRow} option
@@ -90,7 +104,7 @@ function withSkill(list, {ap, cont, sr = 0, ammo, hasAmmo}) {
  */
 export function trooperCcWeapons(option, weapons, traits) {
   const cc = ccAttackSkill(traits);
-  return withSkill(ccWeapons(option, weapons), {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
+  return withSkill(loadoutModes(option, weapons)[1], {ap: cc.ap, cont: cc.cont, ammo: cc.shock ? 'Shock' : null, hasAmmo: hasShockAmmo});
 }
 
 // Choices that are not weapons.
@@ -205,9 +219,8 @@ export function resolveSelection(army, sel, side = 'B') {
   // What the trooper can roll with, built once: the side card shows these
   // lists and the weapon key is looked up in them. BS and CC weapons and
   // programs need a loadout; Dodge and Reset only a profile.
-  const [weapons, ccWeapons] = option
-    ? withModeLabels([trooperWeapons(option, army.weapons, traits), trooperCcWeapons(option, army.weapons, traits)])
-    : [[], []];
+  const weapons = option ? trooperWeapons(option, army.weapons, traits) : [];
+  const ccWeapons = option ? trooperCcWeapons(option, army.weapons, traits) : [];
   const programs = option ? trooperPrograms(traits, army.lang) : [];
   // No ARO is looked up whichever the side (a share link may carry it), but
   // only the reactive side is offered it.

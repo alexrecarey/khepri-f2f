@@ -79,11 +79,13 @@ const shortWeaponName = (name, lang) => (SHORT_WEAPON[lang] ?? SHORT_WEAPON.en).
 // A weapon's name has three parts (weaponNameParts):
 //   ammo    the loadout's ammo extra (row.loadoutAmmo, army/weapons.js
 //           withAmmoExtra): "AP" on Acmon's Combi Rifle. Ammo a skill adds
-//           (BS Attack (AP)) is not part of the name (Alex, 2026-12-18).
+//           (BS Attack (AP)) is not part of the name (Alex, 2026-12-18),
+//           nor of its mode word (Alex, 2026-12-20).
 //   weapon  the chart's name, in the army's language
 //   mode    the fire mode, on a weapon with several: the word its mode
-//           button says (`modeLabel`, rules/weaponModes.js withModeLabels),
-//           "DA", "Blast", "CC"; one rule for the button and the name
+//           button says (`modeLabel`, rules/weaponModes.js withModeLabels,
+//           from the loadout's rows before any skill), "DA", "Blast", "CC";
+//           one rule for the button and the name
 // weaponName puts them together for every screen: the weapon buttons, the
 // range footer, the ledger, saved rolls, the share card and the Worker's
 // card. weaponNameMsg is the same name as a message (i18n/message.js), for

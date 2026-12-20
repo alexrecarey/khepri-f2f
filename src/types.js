@@ -263,7 +263,7 @@
  * @property {number | string} id the Army's weapon id, a number (a program's or Forward Observer's: its key)
  * @property {string | null} mode the firing mode
  * @property {Message} [modeLabel] on a mode of a weapon with several, its button's word ("DA", "Blast", "CC"):
- *   set with the side's lists (rules/weaponModes.js withModeLabels); army/names.js weaponName names the mode by it
+ *   set from the loadout's rows, before any skill (rules/trooper.js loadoutModes); army/names.js weaponName names the mode by it
  * @property {WeaponRow} row as fired: the loadout's ammo extra applied
  * @property {WeaponMods} mods
  * @property {true} [zoc] reaches the Zone of Control instead of range bands

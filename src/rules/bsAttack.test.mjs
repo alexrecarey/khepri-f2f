@@ -7,11 +7,10 @@ import {bsWeapons, stateCaused} from '../army/weapons.js';
 import {buildLedger} from './ledger.js';
 import {COVER_SAVE_MOD} from './modifiers.js';
 import {deriveInputs as deriveRaw} from './matchup.js';
-import {derive, option, profile} from './testFixtures.mjs';
+import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {resolveSelection, trooperWeapons} from './trooper.js';
-import {withModeLabels} from './weaponModes.js';
-import {W, side, combi, immune, sansLines, shotAt, withExtra, label, byIsc, bsAttackAP, bsAttack, shoot, minus3, warhorse, flamer, duel, at, shooter} from './testMatchups.mjs';
+import {W, RIFLE_RANGES, side, combi, immune, sansLines, shotAt, withExtra, label, byIsc, bsAttackAP, bsAttack, shoot, minus3, warhorse, flamer, duel, at, shooter} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
 /** @typedef {import('../types.js').OptionRow} OptionRow */
@@ -143,7 +142,7 @@ test('template burst comes from loadout extras (Dog-Warrior B2 Chain Rifle)', ()
 test('BS Attack (AP) on the profile gives every BS weapon AP', () => {
   const p = profile({skills: [bsAttackAP]});
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 3, name: 'Heavy Flamethrower'}, {id: 2, name: 'MULTI Rifle'}]);
-  const labels = withModeLabels([trooperWeapons(o, W, effectiveTraits(p, o))])[0].map(label);
+  const labels = trooperWeapons(o, W, effectiveTraits(p, o)).map(label);
   assert.deepEqual(labels, [
     'Combi Rifle · B3 · PS7 · AP',
     'Heavy Flamethrower · B1 · PS6 · AP+Fire',
@@ -206,17 +205,34 @@ test('Immunity (AP) ignores AP halving only, not E/M BTS/2', () => {
 test('BS Attack (T2) adds T2 to every BS Attack', () => {
   const p = profile({skills: [bsAttack('T2')]});
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 2, name: 'MULTI Rifle'}, {id: 10, name: 'T2 Rifle'}]);
-  // A mode is named as its button says it, the skill's T2 included.
-  assert.deepEqual(withModeLabels([trooperWeapons(o, W, effectiveTraits(p, o))])[0].map(label), [
+  // A mode is named as its button says it, from the loadout's rows: the
+  // skill's T2 is on the ammo, not in the mode word (Alex, 2026-12-20).
+  assert.deepEqual(trooperWeapons(o, W, effectiveTraits(p, o)).map(label), [
     'Combi Rifle · B3 · PS7 · T2',
-    'MULTI Rifle (AP+T2) · B3 · PS7 · AP+T2',
-    'MULTI Rifle (Shock+T2) · B3 · PS7 · Shock+T2',
+    'MULTI Rifle (AP) · B3 · PS7 · AP+T2',
+    'MULTI Rifle (Shock) · B3 · PS7 · Shock+T2',
     'T2 Rifle · B3 · PS6 · T2',             // already T2: unchanged
   ]);
   assert.equal(shoot([bsAttack('T2')], [{id: 1, name: 'Combi Rifle'}], '1:').inputs.ammoA, 'T2');
   assert.equal(shoot([bsAttack('T2')], [{id: 2, name: 'MULTI Rifle'}], '2:AP Mode').inputs.ammoA, 'T2');
   // Immunity (ARM) still treats it as N.
   assert.equal(shoot([bsAttack('T2')], [{id: 1, name: 'Combi Rifle'}], '1:', immune('ARM')).inputs.ammoA, 'N');
+});
+
+test('BS Attack (T2): a skill\'s ammo doesn\'t make two modes clash (Alex, 2026-12-20)', () => {
+  // A weapon whose N Mode, with the skill's T2, fires what its T2 Mode does.
+  // Labelled after the skill, both would read T2 and fall back to the
+  // mode's name; labelled from the loadout's rows they keep their ammo.
+  const dual = weaponTable({90: [
+    {name: 'Dual Rifle', mode: 'N Mode', ammo: 'N', burst: 3, dmg: 7, saving: 'ARM', saves: '1', props: [], ranges: RIFLE_RANGES},
+    {name: 'Dual Rifle', mode: 'T2 Mode', ammo: 'T2', burst: 3, dmg: 7, saving: 'ARM', saves: '1', props: [], ranges: RIFLE_RANGES},
+  ]});
+  const o = option([{id: 90, name: 'Dual Rifle'}]);
+  const p = profile({skills: [bsAttack('T2')]});
+  assert.deepEqual(trooperWeapons(o, dual, effectiveTraits(p, o)).map(label), [
+    'Dual Rifle (N) · B3 · PS7 · T2',
+    'Dual Rifle (T2) · B3 · PS7 · T2',
+  ]);
 });
 
 test('BS Attack (SR-1) / (SR-2) lower the PS the target saves against', () => {
