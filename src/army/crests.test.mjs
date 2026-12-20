@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crestForRow, crestOf, crestSlugs} from './crests.js';
+import {crestSlugProblems} from './invariants.js';
 import {army} from './testArmy.mjs';
 
 /** @typedef {import('../types.js').UnitRow} UnitRow */
@@ -9,8 +10,11 @@ import {army} from './testArmy.mjs';
 
 
 test('every unit has a crest slug in CB\'s file-name form', () => {
-  assert.ok(army.units.every((u) => /^[a-z0-9-]+$/.test(u.crest ?? '')));
+  assert.deepEqual(crestSlugProblems(army), []);
   assert.ok(crestSlugs(army).size > 800);
+  // A crest with a space and capitals: the check sees it.
+  const unit = {...army.units[0], crest: 'Unit 1'};
+  assert.deepEqual(crestSlugProblems({...army, units: [unit]}), [`${unit.isc}: crest "Unit 1" is not a slug in CB's file-name form`]);
 });
 
 test('a profile with its own crest wins over its unit\'s', () => {

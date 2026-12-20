@@ -5,12 +5,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {trooperPrograms} from './hacking.js';
 import {effectiveTraits} from './traits.js';
-import {WEAPON_KINDS, bsWeapons, ccWeapons, isPseudo, isTemplate, parseWeaponMods, rolls} from './weapons.js';
+import {WEAPON_KINDS, bsWeapons, ccWeapons, isPseudo, isTemplate, rolls} from './weapons.js';
 import {weaponName} from './names.js';
 import {pseudoWeapons} from '../rules/trooper.js';
 import {withModeLabels} from '../rules/weaponModes.js';
 import {weaponTable} from '../rules/testFixtures.mjs';
-import {army} from './testArmy.mjs';
+import {army, unitByIsc} from './testArmy.mjs';
+import {ammoExtraProblems} from './invariants.js';
 import {tEn} from '../i18n/index.js';
 
 
@@ -117,21 +118,10 @@ test('a mode that fires the extra\'s ammo already is only tagged; the weapon\'s 
 });
 
 test('army: a loadout weapon has one ammo extra at most', () => {
-  // row.loadoutAmmo is one ammo: a weapon with two would lose one from its name.
-  const isAmmo = (x) => {
-    const mods = parseWeaponMods([x]);
-    return mods.forceAP || mods.ammo !== null;
-  };
-  let seen = 0;
-  for (const u of army.units) {
-    // Loadouts, and the weapons Team-Ops upgrades add to them.
-    const upgrades = [...(u.upgrades?.chart ?? []), ...(u.upgrades?.ball ?? [])].flatMap((i) => i.attrs.filter((a) => a.type === 'weapon'));
-    const options = Object.values(u.byFaction).flatMap((e) => e.groups.flatMap((g) => g.options));
-    for (const w of [...options.flatMap((o) => o.weapons), ...upgrades]) {
-      const n = (w.extra ?? []).filter(isAmmo).length;
-      assert.ok(n <= 1, `${u.isc}: ${w.name} ${w.extra}`);
-      seen += n;
-    }
-  }
-  assert.ok(seen > 50, `only ${seen} ammo extras`);
+  assert.deepEqual(ammoExtraProblems(army), []);
+  // A Combi Rifle with two: the check sees it.
+  const unit = structuredClone(unitByIsc('Fusiliers'));
+  const combi = Object.values(unit.byFaction)[0].groups[0].options.flatMap((o) => o.weapons).find((w) => w.name === 'Combi Rifle');
+  if (combi) combi.extra = ['AP', 'Shock'];
+  assert.deepEqual(ammoExtraProblems({...army, units: [unit]}), ['Fusiliers: Combi Rifle (AP, Shock) has more than one ammo extra']);
 });

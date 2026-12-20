@@ -1,13 +1,13 @@
 // Run with: yarn test:js
 // The Army data pipeline: normalize.js (used by scripts/fetch-army.mjs) and
-// the checks in scripts/army-validate.mjs.
+// the checks in rules/validateArmy.js, and the Team-Ops shape (army/invariants.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UnknownValue, fixName, normalizeAmmo, normalizeSave, normalizeWeaponRow, statOverrides} from './normalize.js';
-import {validateArmy} from '../../scripts/army-validate.mjs';
+import {validateArmy} from '../rules/validateArmy.js';
+import {teamOpsGroupProblems} from './invariants.js';
 import {army} from './testArmy.mjs';
 import {SKILL} from './ids.js';
-import {hasSkill, isTeamOpsUnit} from './traits.js';
 
 
 test('Saving Roll columns become {attr, halved, armZero, alsoBts} and a roll count', () => {
@@ -93,16 +93,15 @@ test('validation catches what a new release could change under the rules', () =>
 });
 
 // isTeamOpsUnit reads one faction's groups, and the picker lists each group
-// of a Team-Ops unit on its own: a release putting Infinity Team-Ops on only
-// some groups, or in only some factions, would list them wrongly.
+// of a Team-Ops unit on its own (army/invariants.js teamOpsGroupProblems).
 test('Infinity Team-Ops is on every profile group of its unit, in every faction', () => {
-  const teamOps = army.units.filter((u) => Object.values(u.byFaction)
-    .some((f) => f.groups.some((g) => g.profiles.some((p) => hasSkill(p, SKILL.TEAM_OPS)))));
-  assert.ok(teamOps.length >= 15, `${teamOps.length} Team-Ops units`);
-  for (const unit of teamOps) {
-    assert.ok(isTeamOpsUnit(unit), unit.slug);
-    for (const [factionId, f] of Object.entries(unit.byFaction)) {
-      assert.ok(f.groups.length > 1 && f.groups.every((g) => g.profiles.some((p) => hasSkill(p, SKILL.TEAM_OPS))), `${unit.slug} in ${factionId}`);
-    }
-  }
+  assert.deepEqual(teamOpsGroupProblems(army), []);
+  // A release dropping it from one group of the Morat Team-Ops: the check sees it.
+  const unit = structuredClone(/** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.slug === 'morat-team-ops')));
+  const [factionId, {groups}] = Object.entries(unit.byFaction)[0];
+  for (const p of groups[1].profiles) p.skills = p.skills.filter((s) => s.id !== SKILL.TEAM_OPS);
+  assert.deepEqual(teamOpsGroupProblems({...army, units: [unit]}), [
+    'morat-team-ops: Infinity Team-Ops, but isTeamOpsUnit says no',
+    `morat-team-ops in ${factionId}: Infinity Team-Ops is not on every one of two or more profile groups`,
+  ]);
 });

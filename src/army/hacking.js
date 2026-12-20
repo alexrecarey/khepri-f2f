@@ -171,7 +171,7 @@ function readExtra(extra) {
 const items = (traits) => hackingTraits(traits).flatMap((t) => (t.extra ?? []).flatMap(readExtra));
 
 // Extras on a Hacking Device or the Hacker skill nothing here reads, for the
-// pipeline's check (scripts/army-validate.mjs).
+// pipeline's check (src/rules/validateArmy.js).
 /** @param {string[] | null} [extra] */
 export const unreadHackingExtras = (extra = []) => (extra ?? []).filter((e) =>
   readExtra(e).some((i) => i.unread || (i.program && i.mod && !addProgramMod(NO_MODS(), i.mod))));

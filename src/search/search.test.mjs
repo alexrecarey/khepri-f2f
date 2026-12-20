@@ -13,7 +13,7 @@ import {splitNames, withNames} from '../army/localize.js';
 import {army} from '../army/testArmy.mjs';
 import {translator, tEn} from '../i18n/index.js';
 import esMessages from '../i18n/es.js';
-import {rootFaction} from '../army/factions.js';
+import {findRowProblems} from '../data/invariants.js';
 
 const hard = JSON.parse(readFileSync(new URL('./eval/hard-cases.json', import.meta.url), 'utf8'));
 const index = buildIndex(army, tEn);
@@ -207,31 +207,17 @@ test('findRow: exact faction first, then the saved faction\'s vanilla, then any 
   assert.equal(s.findRow({unitId: 1, groupId: 1, optionId: 2, armyFactionId: HAQQ}), null); // gone
 });
 
-// The row found must be the variant that faction has (name, points, SWC,
-// weapons): one loadout can have two rows under one vanilla (Apsaras 701/703
-// differ in SWC), and the vanilla fallback must not swap them.
+// The row found must be the variant that faction has (data/invariants.js
+// findRowProblems): one loadout can have two rows under one vanilla.
 test('findRow sweep: every indexed loadout resolves from every faction it appears in', () => {
-  const indexed = new Set(index.rows.map((r) => `${r.unitId}:${r.groupId}:${r.optionId}`));
-  let checked = 0;
-  for (const unit of army.units) {
-    for (const [factionId, entry] of Object.entries(unit.byFaction)) {
-      for (const group of entry.groups) {
-        for (const option of group.options) {
-          if (!indexed.has(`${unit.id}:${group.id}:${option.id}`)) continue; // a Lieutenant twin
-          const id = searcher.findRow({unitId: unit.id, groupId: group.id, optionId: option.id, armyFactionId: Number(factionId)});
-          const where = `${unit.isc} ${group.id}/${option.id} from ${factionId}`;
-          assert.ok(id != null, where);
-          const r = index.rows[id];
-          assert.deepEqual([r.unitId, r.groupId, r.optionId], [unit.id, group.id, option.id], where);
-          assert.ok(rootFaction(army.factions, factionId) in r.factions, `${where}: listed under its vanilla`);
-          assert.deepEqual([r.loadout, r.points, r.swc, r.weapons.map((i) => index.weapons[i].id)],
-            [option.name, option.points, option.swc, option.weapons.map((w) => w.id)], `${where}: the variant it has there`);
-          checked++;
-        }
-      }
-    }
-  }
-  assert.ok(checked > 5000, `${checked} picks checked`);
+  assert.deepEqual(findRowProblems(army), []);
+  // Two loadouts of one group sharing an id: the check sees the first found as the second.
+  const unit = structuredClone(/** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.isc === 'Fusiliers')));
+  const [factionId, {groups}] = Object.entries(unit.byFaction)[0];
+  const [first, second] = groups[0].options;
+  second.id = first.id;
+  const problems = findRowProblems({...army, units: [unit]});
+  assert.ok(problems.includes(`${unit.isc} ${groups[0].id}/${first.id} from ${factionId}: not the variant it has there`), problems.join('\n'));
 });
 
 test('"tr bot" finds REMs with Total Reaction, loadout or profile skill', () => {

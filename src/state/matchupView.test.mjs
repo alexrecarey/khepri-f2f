@@ -7,7 +7,6 @@ import {stateFromUrl} from './url.js';
 import {matchupCore, matchupView, renderMatchup} from './matchupView.js';
 import {tEn, translator} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
-import {SKILL} from '../army/ids.js';
 import es from '../i18n/es.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
@@ -15,8 +14,8 @@ import {unitById} from '../army/lookup.js';
 import {modeName} from '../army/names.js';
 import {army, unitByIsc} from '../army/testArmy.mjs';
 import {matchupRollSummary, matchupShareCard} from './rolls.js';
+import {forwardObserverProblems, suppressiveFireProblems} from '../data/invariants.js';
 import {headline} from '../results/headline.js';
-import {LIMITS} from '../engine/params.js';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {calculate} from '../engine/calculate.js';
 import {summarize} from '../results/summary.js';
@@ -505,27 +504,13 @@ test('Suppressive Fire: a MULTI Rifle\'s AP and Shock Modes fire in SF Mode, its
 });
 
 test('army.json: every weapon with the Suppressive Fire Trait is a BS Attack that fires in SF Mode on the reactive', () => {
-  let checked = 0;
-  for (const unit of army.units) {
-    for (const [factionId, f] of Object.entries(unit.byFaction)) {
-      for (const group of f.groups) {
-        for (const o of group.options) {
-          const base = {...EMPTY_SIDE, unitId: unit.id, factionId: Number(factionId), groupId: group.id, profileId: group.profiles[0].id, optionId: o.id};
-          const plain = matchupView(army, {A: alguacil, B: base, rangeCm: 40});
-          for (const w of plain.B.weapons.filter((x) => x.row.props.includes('Suppressive Fire'))) {
-            const where = `${unit.isc} ${o.name} ${w.key}`;
-            assert.equal(w.kind, 'bs', where);
-            assert.equal(w.suppressive, true, where);
-            const v = matchupView(army, {A: alguacil, B: {...base, weaponKey: w.key, suppressiveFire: true}, rangeCm: 40});
-            assert.ok(v.B.suppressiveFireChip && v.B.suppressiveFireOn, where);
-            assert.equal(v.params?.burstB, 3, where);
-            checked++;
-          }
-        }
-      }
-    }
-  }
-  assert.ok(checked > 500, `${checked} weapons`);
+  assert.deepEqual(suppressiveFireProblems(army), []);
+  // A release giving a Chain Rifle the Trait: the check sees a template with it.
+  const chain = Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Chain Rifle');
+  const weapons = {...army.weapons, [String(chain)]: army.weapons[String(chain)].map((r) => ({...r, props: [...r.props, 'Suppressive Fire']}))};
+  const gator = unitByIsc("'Gator' Squadron");
+  const problems = suppressiveFireProblems({...army, weapons, units: army.units.filter((u) => u.id === alguacil.unitId || u === gator)});
+  assert.ok(problems.some((p) => p.endsWith('Suppressive Fire on a template, not a BS Attack')), problems.join('\n'));
 });
 
 test('Dodge toggles: the view lists them for the picked Dodge, on or off; none for another pick', () => {
@@ -596,39 +581,22 @@ test('Forward Observer on the share card and a saved roll: "Targeted", the dice 
 });
 
 // Every trooper in army.json with the skill gets the choice, never as
-// its default, rolled within LIMITS at every range band.
+// its default, rolled within LIMITS at every range band (data/invariants.js).
 test('army.json sweep: every Forward Observer loadout offers it, never by default, its SV within LIMITS', () => {
-  let loadouts = 0;
-  for (const u of army.units) {
-    for (const [fid, f] of Object.entries(u.byFaction)) {
-      for (const g of f.groups) {
-        for (const o of g.options) {
-          const A = {...EMPTY_SIDE, unitId: u.id, factionId: Number(fid), groupId: g.id, profileId: g.profiles[0].id, optionId: o.id};
-          const plain = matchupView(army, {A, B: fusilier, rangeCm: 40});
-          const has = Boolean(plain.A.resolved?.traits?.skills.some((k) => k.id === SKILL.FORWARD_OBSERVER));
-          const where = [u.isc, fid, o.name].join(' / ');
-          assert.equal(plain.A.weapons.filter((w) => w.key === 'fo').length, has ? 1 : 0, where);
-          if (!has) continue;
-          loadouts++;
-          assert.notEqual(plain.A.resolved?.weapon?.key, 'fo', where);
-          for (const rangeCm of [20, 60, 120, 240, 300]) {
-            const v = matchupView(army, {A: {...A, weaponKey: 'fo'}, B: fusilier, rangeCm});
-            // A profile with no WIP (a Seed-Embryo's "-") can't roll it, as with
-            // any BS Weapon (WIP): rules/matchup.js names the profile.
-            if (/** @type {number} */ (plain.A.resolved?.profile?.wip) <= 0) {
-              assert.equal(v.params, null, where);
-              assert.deepEqual((v.derived?.errors ?? []).map((e) => render(tEn, e)), ['Active: this profile cannot make BS attacks; pick Dodge'], where);
-              continue;
-            }
-            const p = /** @type {import('../types.js').Params} */ (v.params);
-            assert.ok(p.successValueA >= LIMITS.successValue[0] && p.successValueA <= LIMITS.successValue[1], where);
-            assert.equal(p.ammoA, 'STATE', where);
-          }
-        }
-      }
-    }
-  }
-  assert.ok(loadouts > 100, String(loadouts));
+  assert.deepEqual(forwardObserverProblems(army), []);
+  // Airborne Rangers with no weapon of their own (Forward Observer is the
+  // default), or a WIP that isn't a number (no SV): the check sees both.
+  const rangers = /** @type {import('../types.js').UnitRow} */ (unitById(army, 747));
+  /** @param {(g: import('../types.js').GroupRow) => void} change */
+  const changed = (change) => {
+    const unit = structuredClone(rangers);
+    for (const {groups} of Object.values(unit.byFaction)) for (const g of groups) change(g);
+    return forwardObserverProblems({...army, units: army.units.filter((u) => u.id === fusilier.unitId).concat(unit)});
+  };
+  const unarmed = changed((g) => { for (const o of g.options) o.weapons = []; });
+  assert.ok(unarmed.length > 0 && unarmed.every((p) => p.endsWith('Forward Observer is the default')), unarmed.join('\n'));
+  const noWip = changed((g) => { for (const p of g.profiles) p.wip = /** @type {number} */ (/** @type {unknown} */ ('-')); });
+  assert.ok(noWip.length > 0 && noWip.every((p) => p.includes('outside LIMITS.successValue')), noWip.join('\n'));
 });
 
 test('Forward Observer against Suppressive Fire: -3 within 24", like any BS Attack; none beyond', () => {

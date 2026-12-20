@@ -1,13 +1,16 @@
-// Checks a freshly built army.json against what the calculator understands.
-// Returns a list of problems; fetch-army.mjs refuses to write the file if
-// there are any. When a new Army release trips one of these, either teach the
-// rules about the new value or add it to the matching KNOWN_* list below with
-// a note on why it doesn't matter.
+// Checks a freshly built army.json against what the calculator understands:
+// every value the rules read is one they know. Returns a list of problems;
+// one of the army invariants (data/invariants.js armyInvariants), so
+// scripts/fetch-army.mjs refuses to write the file if there are any. In src/,
+// not scripts/: the updater Worker will check each new Army release with it.
+// When a new Army release trips one of these, either teach the rules about
+// the new value or add it to the matching KNOWN_* list below with a note on
+// why it doesn't matter.
 
-import {EXPECTED_NAMES, SKILL, EQUIP} from '../src/army/ids.js';
-import {isRolledWeapon, unreadWeaponExtras} from '../src/army/weapons.js';
-import {unreadHackingExtras} from '../src/army/hacking.js';
-import {MODELED_IMMUNITIES, STATE_IMMUNITIES} from '../src/rules/matchup.js';
+import {EXPECTED_NAMES, SKILL, EQUIP} from '../army/ids.js';
+import {isRolledWeapon, unreadWeaponExtras} from '../army/weapons.js';
+import {unreadHackingExtras} from '../army/hacking.js';
+import {MODELED_IMMUNITIES, STATE_IMMUNITIES} from './matchup.js';
 
 // Ammunition names. The rules read AP, T2, Shock (and N); the default-weapon
 // ranking reads the rest by name (rules/defaultWeapon.js).
@@ -58,8 +61,8 @@ const TRAIT_EXTRAS = [
 
 // Every place a trait or weapon ref appears: profiles, loadouts, upgrades.
 /**
- * @param {import('../src/types.js').Army} army
- * @returns {Generator<{where: string, skills?: import('../src/types.js').TraitRef[], equip?: import('../src/types.js').TraitRef[], weapons?: import('../src/types.js').TraitRef[]}>}
+ * @param {import('../types.js').Army} army
+ * @returns {Generator<{where: string, skills?: import('../types.js').TraitRef[], equip?: import('../types.js').TraitRef[], weapons?: import('../types.js').TraitRef[]}>}
  */
 function* holders(army) {
   for (const u of army.units) {
@@ -71,13 +74,13 @@ function* holders(army) {
     }
     for (const it of [...(u.upgrades?.chart ?? []), ...(u.upgrades?.ball ?? [])]) {
       /** @param {'skill' | 'equip' | 'weapon'} type */
-      const of = (type) => /** @type {import('../src/types.js').TraitRef[]} */ (it.attrs.filter((a) => a.type === type));
+      const of = (type) => /** @type {import('../types.js').TraitRef[]} */ (it.attrs.filter((a) => a.type === type));
       yield {where: `${u.isc} upgrade ${it.label}`, skills: of('skill'), equip: of('equip'), weapons: of('weapon')};
     }
   }
 }
 
-/** @param {import('../src/types.js').Army} army */
+/** @param {import('../types.js').Army} army */
 export function validateArmy(army) {
   /** @type {Set<string>} */
   const problems = new Set();

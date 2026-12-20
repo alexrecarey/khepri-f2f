@@ -39,7 +39,7 @@ import {armAgainst, defenseInputs, saveLines} from './hit.js';
 // State afterwards differs. A weapon that only Isolates (Jammer) is the
 // exception: Immunity (Isolated) or Warhorse leaves it without effect
 // (saves.js noEffectBy).
-// scripts/army-validate.mjs fails on any other Immunity in the army data.
+// validateArmy.js fails on any other Immunity in the army data.
 export const MODELED_IMMUNITIES = ['AP', 'ARM', 'BTS', 'Continuous Damage', 'Critical', 'Enhanced', 'Shock'];
 export const STATE_IMMUNITIES = ['IMM-B', 'Isolated', 'POS'];
 

@@ -54,7 +54,10 @@ src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
 src/data/      loads the army data chunk (useLazy: once per language, retried
-               after a failure); src/lib/ small shared helpers (clamp,
+               after a failure), and armyInvariants (invariants.js): every
+               check a new Army release must pass, run by fetch-army (the
+               checks live in army/, rules/ and data/, by what they read);
+               src/lib/ small shared helpers (clamp,
                the other side, parse.js: the valibot parse policy) that more
                than one layer needs
 src/ui/        the app's screens: shell, Matchup, Classic, trooper picker,
@@ -90,9 +93,12 @@ yarn fetch-army
 
 The script downloads every army, fixes the data's known quirks (misspelt
 names, joined ammo, the Saving Roll columns, "BS=12" loadout skills; see
-`src/army/normalize.js`) and checks that every value the rules read is one they
-understand (`scripts/army-validate.mjs`). Anything new stops the script with a
-list to look at: teach the rules about it, or mark it as known. Raw downloads
+`src/army/normalize.js`) and checks the army invariants
+(`src/data/invariants.js`): every value the rules read is one they understand
+(`src/rules/validateArmy.js`), and every shape and bound the code assumes holds
+(at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
+Anything new stops the script with a list to look at: teach the rules about
+it, or mark it as known. Raw downloads
 are kept in `.cache/army`, so `yarn fetch-army --offline` rebuilds after a
 code change without hitting the API.
 

@@ -109,7 +109,7 @@ Read from the wiki (Forward Observer, Targeted State, BS Weapon (WIP); N5 FAQ on
   - Smoke thrown against it is Face to Face, as against any shot that needs LoF (Alex, 2026-12-13).
 - No Saving Roll: a hit is Targeted. The results show Targeted in place of wounds, with the chance of winning the roll. No Immunity stops it (none is to Targeted, and Immunity (ARM) / (BTS) have no save to change). A Critical only wins (Alex, 2026-12-13).
 - Face to Face like a shot: against an attack, or the Dodge that evades it. A Reset doesn't evade it (Alex, 2026-12-13).
-- The skill has no bracketed value in the Army data; the data pipeline stops if one appears (`scripts/army-validate.mjs`).
+- The skill has no bracketed value in the Army data; the data pipeline stops if one appears (`src/rules/validateArmy.js`).
 - Never the default weapon while there is another (Alex, 2026-12-13).
 - Classic has no Forward Observer button: "Modify in Classic" keeps its roll, a win with no Saving Roll and no wounds, like an attack the target is immune to; a saved Classic roll names it "no Saving Roll", with no PS (Alex, 2026-12-13).
 - Not modelled: what Targeted does to later orders (that is the Targeted chip).

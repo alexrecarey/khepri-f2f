@@ -87,7 +87,7 @@ export const rolledBsAttack = (w) => w?.kind === 'bs' || w?.kind === 'smoke';
 export const rolls = (w) => rolledBsAttack(w) || w?.kind === 'cc' || w?.kind === 'program' || isEvasion(w);
 
 // Blast Mode weapons. The only Impact Template in the Army data is (Circular);
-// the pipeline stops if another shape appears (scripts/army-validate.mjs).
+// the pipeline stops if another shape appears (src/rules/validateArmy.js).
 /** @param {MaybeRow} row */
 export const isImpactTemplate = (row) => (row?.props ?? []).some((p) => p.startsWith('Impact Template'));
 // A Template Weapon, Direct or Impact.
