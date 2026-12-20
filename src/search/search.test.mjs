@@ -187,7 +187,8 @@ test('findRow: a recent saved from a sectorial is found after its unit joins the
 
 test('findRow: exact faction first, then the saved faction\'s vanilla, then any army', () => {
   // One loadout in three variants (different points): a mercenary row, a
-  // Haqqislam row loaded from the vanilla, and one from a Ramah-only row.
+  // Haqqislam row loaded from the vanilla, and a Haqqislam row loaded from
+  // 405, another of its sectorials.
   const row = (id, factions) => ({id, unitId: 1, groupId: 1, profileId: 1, optionId: 1, factions,
     unit: 'U', loadout: 'L', weapons: [], type: 'LI', bs: 11, points: 10 + id, swc: '0', loadoutWords: [], skills: []});
   const fixture = {version: 1, weapons: {}, skills: [],
@@ -203,6 +204,9 @@ test('findRow: exact faction first, then the saved faction\'s vanilla, then any 
   assert.equal(s.findRow({unitId: 1, groupId: 1, optionId: 2, armyFactionId: HAQQ}), null); // gone
 });
 
+// The row found must be the variant that faction has (name, points, SWC,
+// weapons): one loadout can have two rows under one vanilla (Apsaras 701/703
+// differ in SWC), and the vanilla fallback must not swap them.
 test('findRow sweep: every indexed loadout resolves from every faction it appears in', () => {
   const indexed = new Set(index.rows.map((r) => `${r.unitId}:${r.groupId}:${r.optionId}`));
   let checked = 0;
@@ -217,6 +221,8 @@ test('findRow sweep: every indexed loadout resolves from every faction it appear
           const r = index.rows[id];
           assert.deepEqual([r.unitId, r.groupId, r.optionId], [unit.id, group.id, option.id], where);
           assert.ok(rootFaction(army.factions, factionId) in r.factions, `${where}: listed under its vanilla`);
+          assert.deepEqual([r.loadout, r.points, r.swc, r.weapons],
+            [option.name, option.points, option.swc, option.weapons.map((w) => w.id)], `${where}: the variant it has there`);
           checked++;
         }
       }
