@@ -470,3 +470,8 @@ export const firstMode = (ref, weapons) =>
  * @returns {WeaponEntry[]}
  */
 export const ccWeapons = (option, weapons) => loadoutWeapons(option, weapons, isCcWeapon, true);
+
+// A weapon row the calculator rolls: one bsWeapons or ccWeapons above keeps,
+// so a loadout with it has a weapon button for it.
+/** @param {WeaponRow} row */
+export const isRolledWeapon = (row) => isBsAttackWeapon(row) || isCcWeapon(row);

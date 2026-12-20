@@ -5,7 +5,9 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {isDeepStrictEqual} from 'node:util';
 import {applyStatOverrides} from '../army/loadouts.js';
+import {loadoutWeaponNameMsg} from '../army/names.js';
 import {statOverrides} from '../army/normalize.js';
 import {effectiveTraits} from '../army/traits.js';
 import {bsWeapons} from '../army/weapons.js';
@@ -284,6 +286,45 @@ test('Team-Ops upgrades: stat, equipment, TacBall weapon, unsupported weapon war
   const w = bsWeapons(mines.option, army.weapons)[0];
   const r = derive({active: {...mines, weapon: w}, reactive: null, rangeCm: 40});
   assert.ok(r.warnings.some((x) => x === 'Active: Shock Mine (upgrade) not supported by the calculator'), r.warnings.join(' | '));
+});
+
+test('Team-Ops upgrades: a CC weapon is rolled, not warned about (Shasvastii Team-Ops, Monofilament CC Weapon)', () => {
+  const unit = byIsc('Shasvastii Team-Ops');
+  const f = unit.inFactions[0];
+  const group = unit.byFaction[f].groups[0];
+  const chart = /** @type {NonNullable<import('../types.js').UnitRow['upgrades']>} */ (unit.upgrades).chart;
+  const upgrade = chart.findIndex((i) => i.label === 'Morpho-scan, Monofilament CC Weapon (PS=7)');
+  const r = /** @type {Trooper} */ (resolveSelection(army, {unitId: unit.id, factionId: f, groupId: group.id, optionId: group.options[0].id, upgrade}));
+  assert.ok(r.ccWeapons.some((w) => w.row.name === 'Monofilament CC Weapon'));
+  assert.deepEqual(r.unsupportedUpgradeWeapons, []);
+});
+
+test('army.json: every Team-Ops upgrade weapon has a weapon button or is in the "not rolled" warning, never both', () => {
+  let ccButtons = 0;
+  for (const unit of army.units) {
+    if (!unit.upgrades) continue;
+    const f = unit.inFactions[0];
+    for (const group of unit.byFaction[f].groups) {
+      for (const o of group.options) {
+        for (const [key, items] of /** @type {const} */ ([['upgrade', unit.upgrades.chart], ['ball', unit.upgrades.ball]])) {
+          (items ?? []).forEach((item, i) => {
+            const r = /** @type {Trooper} */ (resolveSelection(army, {unitId: unit.id, factionId: f, groupId: group.id, optionId: o.id, [key]: i}));
+            if (!r.teamOps) return;
+            for (const a of item.attrs) {
+              if (a.type !== 'weapon') continue;
+              const where = `${unit.isc} ${key} ${i} (${item.label}), option ${o.id}: ${a.name}`;
+              const button = [...r.weapons, ...r.ccWeapons].some((w) => w.id === a.id);
+              const warned = r.unsupportedUpgradeWeapons.some((m) => isDeepStrictEqual(m, loadoutWeaponNameMsg(a, army.weapons)));
+              assert.notEqual(button, warned, `${where}: button ${button}, warned ${warned}`);
+              if (r.ccWeapons.some((w) => w.id === a.id)) ccButtons++;
+            }
+          });
+        }
+      }
+    }
+  }
+  // The sweep reaches the CC upgrade weapons (Monofilament CC Weapon).
+  assert.ok(ccButtons > 0);
 });
 
 test('Spec-Ops charts are not applied (deferred)', () => {
