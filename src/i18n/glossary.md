@@ -93,6 +93,9 @@ A name with the fire mode gives it the word its mode button says: the
 mode's ammo ("Fusil MULTI (DA)", "Ametralladora MULTI (EXP)", never the
 Army's "Antimaterial"), or the mode's own name where the ammo doesn't tell
 the modes apart ("Lanzamisiles (Expansivo)", "Pistola Kobra (CD)").
+A CC Mode is "CC" (`abbr.CC`), whatever the Army calls it: its Spanish
+names are "Modo CC", but "Arma CC" on the D-Charges, which read
+"Cargas-D (CC)" (Alex, 2026-12-20).
 
 ## Short weapon names
 

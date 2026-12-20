@@ -70,6 +70,18 @@ test('a weapon with fire modes: the saved roll, the card and the ledger name the
   assert.deepEqual(names(bayara, '221:CC Mode', 'es'), ['Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra (CC)', 'Pistola Kobra']);
 });
 
+test('a CC Mode is "CC" in every language, D-Charges\' "Arma CC" too (Alex, 2026-12-20)', () => {
+  // The Spanish Army calls D-Charges' CC Mode "Arma CC" (Kobra Pistol: "Modo CC").
+  assert.deepEqual(names(acmon, '17:CC Mode', 'es').slice(0, 3), Array(3).fill('Cargas-D (CC)'));
+  assert.deepEqual(names(acmon, '17:CC Mode', 'en').slice(0, 3), Array(3).fill('D-Charges (CC)'));
+  // Its button (one mode is offered: a button of its own, ui/WeaponButtons.jsx) says the same.
+  for (const [data, t, button] of /** @type {const} */ ([[army, tEn, 'D-Charges (CC)'], [es, tEs, 'Cargas-D (CC)']])) {
+    const g = matchupView(data, {A: acmon, B: e112, rangeCm: 40}, t).A.groups.find((x) => x.id === 17);
+    assert.ok(g && !g.modes, t.lang);
+    assert.equal(weaponName(g.w, t, {short: true, mode: true}), button);
+  }
+});
+
 test('the mode is named as its button says it: a MULTI HMG\'s anti-materiel mode is "EXP" (Alex, 2026-12-18)', () => {
   // The Army calls it "Anti-materiel Mode" ("Modo Antimaterial"); its button says its ammo.
   assert.deepEqual(names(gator, '4:Anti-materiel Mode', 'en'), ['MULTI HMG (EXP)', 'MULTI HMG (EXP)', 'MULTI HMG (EXP)', 'MULTI Heavy Machine Gun']);

@@ -9,7 +9,7 @@
 //   - Boarding Pistol always defaults to its Direct Template.
 // A weapon not listed falls back to the default-weapon keys (defaultWeapon.js).
 import {ammoMsg, isImpactTemplate} from '../army/weapons.js';
-import {list, term} from '../i18n/message.js';
+import {list, msg, term} from '../i18n/message.js';
 
 // 'Anti-materiel Mode', 'Anti-Material Mode', 'Antimaterial Mode' -> 'am';
 // otherwise the mode's first word: 'ap', 'shock', 'blast', 'hit', 'burst'...
@@ -74,11 +74,14 @@ const ammoLabel = (w) => list((w.row.ammo ?? ['N']).map(ammoMsg), '+');
 // "Hit Mode" -> "Hit", "Modo Impacto" -> "Impacto": the mode in the player's
 // language, without the word for mode.
 const MODE_WORD = / Mode$|^Modo /i;
+// A CC Mode is "CC" in every language (Alex, 2026-12-20), as its kind says,
+// whatever the Army calls it: Spanish D-Charges' "Arma CC" reads "CC", like
+// "Modo CC" on the Kobra Pistol.
 /**
  * @param {WeaponEntry} w
- * @returns {import('../types.js').MessageTerm}
+ * @returns {import('../types.js').Message}
  */
-const modeMsg = (w) => ({...term('modes', w.mode ?? '', w.id), strip: MODE_WORD});
+const modeMsg = (w) => (w.kind === 'cc' ? msg('abbr.CC') : {...term('modes', w.mode ?? '', w.id), strip: MODE_WORD});
 
 // What each mode's button says: its ammo (DA, EXP, AP, Shock, AP+DA), so a
 // MULTI weapon reads [MULTI Rifle | AP | Shock | DA]. Where a mode is a
