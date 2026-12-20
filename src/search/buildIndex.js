@@ -25,9 +25,13 @@ export function buildIndex(army) {
   // The calculator only deals in vanilla factions: a sectorial is folded into its parent.
   /** @param {string | number} id */
   const vanillaOf = (id) => rootFaction(factions, id);
+  // Each vanilla lists the sectorials folded into it: a recent saved from a
+  // sectorial finds its vanilla even when no row names that sectorial now
+  // (search.js findRow).
   const vanillas = Object.values(factions)
     .filter((f) => rootFaction(factions, f.id) === f.id)
-    .map((f) => ({id: f.id, name: f.name}));
+    .map((f) => ({id: f.id, name: f.name,
+      sectorials: Object.values(factions).filter((s) => s.id !== f.id && vanillaOf(s.id) === f.id).map((s) => s.id)}));
 
   /** @type {IndexRow[]} */
   const rows = [];
