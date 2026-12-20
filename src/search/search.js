@@ -372,7 +372,9 @@ export function createSearch(index) {
   const rowsByPick = new Map();
   for (const row of rows) {
     const key = `${row.unitId}:${row.groupId}:${row.optionId}`;
-    /** @type {IndexRow[]} */ (rowsByPick.get(key) ?? rowsByPick.set(key, []).get(key)).push(row);
+    let list = rowsByPick.get(key);
+    if (!list) rowsByPick.set(key, list = []);
+    list.push(row);
   }
   /** @param {{unitId: number, groupId: number, optionId: number, armyFactionId: number}} pick */
   function findRow({unitId, groupId, optionId, armyFactionId}) {
