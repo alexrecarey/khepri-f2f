@@ -13,7 +13,7 @@ import {EMPTY_SIDE, initialState} from './schema.js';
 import {MODES} from './modes.js';
 import {DEFAULT_PARAMS} from '../engine/params.js';
 import {army as loaded} from '../army/testArmy.mjs';
-import {weaponName, weaponNameMsg} from '../army/names.js';
+import {loadoutWeaponName, loadoutWeaponNameMsg, weaponName, weaponNameMsg} from '../army/names.js';
 import {tEn} from '../i18n/index.js';
 
 const army = deepFreeze(loaded);
@@ -111,10 +111,19 @@ test('matchupView and the action creators never write to the army or the matchup
         weaponNameMsg(deepFreeze(w), {mode: true});
       }
     }
+    // A loadout's weapons as the picker and the "not rolled" warning name
+    // them (army/names.js), on the frozen army.
+    const option = army.units.find((u) => u.id === a.unitId)?.byFaction[a.factionId].groups.find((g) => g.id === a.groupId)?.options.find((o) => o.id === a.optionId);
+    for (const ref of option?.weapons ?? []) {
+      loadoutWeaponName(ref, army.weapons, tEn);
+      loadoutWeaponNameMsg(ref, army.weapons);
+    }
     const hit = /** @type {import('../types.js').ProfileHit} */ ({unitId: a.unitId, armyFactionId: a.factionId, factionId: a.factionId, groupId: a.groupId, profileId: a.profileId, optionId: a.optionId});
     pickTrooper(army, 'A', hit, {next: true, state});
     setUpgrade(army, state, 'A', {upgrade: 0});
   }
+  // An item the army has no chart for (SymbioBomb) is named by its own ref.
+  loadoutWeaponNameMsg(deepFreeze({id: 144, name: 'SymbioBomb'}), army.weapons);
   openPicker(army, state, 'B');
   pickerSide(army, state, 'A');
   assert.ok(sample.length > 40);
