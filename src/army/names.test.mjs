@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {SKILL, SKILL_NAME} from './ids.js';
 import {splitNames, withNames} from './localize.js';
-import {modeName, weaponName, weaponNameMsg, weaponNameParts} from './names.js';
+import {loadoutWeaponName, loadoutWeaponNameMsg, modeName, weaponName, weaponNameMsg, weaponNameParts} from './names.js';
 import {army} from './testArmy.mjs';
 import {bsWeapons, firstMode} from './weapons.js';
 import {translator, tEn} from '../i18n/index.js';
@@ -163,6 +163,30 @@ test('a weapon the calculator can\'t roll is named by the same formatter: "Shock
   for (const [data, t, name] of /** @type {const} */ ([[army, tEn, 'Shock Mine'], [es, tEs, 'Minas Shock']])) {
     assert.deepEqual(resolveSelection(data, sel)?.unsupportedUpgradeWeapons.map((m) => render(t, m)), [name]);
   }
+});
+
+test('a loadout\'s weapon is named one way, in the picker and the "not rolled" warning; an item with no chart by its own name', () => {
+  // Acmon's Combi Rifle (33) with AP: its first mode by the formatter.
+  const ap = {id: 33, name: 'Combi Rifle', extra: ['AP']};
+  assert.deepEqual(loadoutWeaponNameMsg(ap, army.weapons), weaponNameMsg(/** @type {WeaponEntry} */ (firstMode(ap, army.weapons))));
+  assert.equal(loadoutWeaponName(ap, army.weapons, tEn), 'AP Combi Rifle');
+  assert.equal(loadoutWeaponName(ap, es.weapons, tEs), 'Fusil Combi AP');
+  // SymbioBomb (144) has no chart: the loadout's own name for it.
+  const symbio = {id: 144, name: 'SymbioBomb'};
+  assert.equal(army.weapons[144], undefined);
+  assert.equal(loadoutWeaponNameMsg(symbio, army.weapons), 'SymbioBomb');
+  assert.equal(loadoutWeaponName(symbio, army.weapons, tEn), 'SymbioBomb');
+  // An upgrade weapon with no chart is still in the warning (the Shock Mine
+  // upgrade of Combined Army Team-Ops 1932, given a SymbioBomb as well).
+  const unit = /** @type {import('../types.js').UnitRow} */ (structuredClone(army.units.find((u) => u.id === 1932)));
+  const chart = /** @type {NonNullable<typeof unit.upgrades>} */ (unit.upgrades).chart;
+  const upgrade = chart.findIndex((i) => i.label === 'Minelayer, Shock Mine');
+  chart[upgrade] = {...chart[upgrade], attrs: [...chart[upgrade].attrs, {type: 'weapon', ...symbio}]};
+  const data = {...army, units: army.units.map((u) => (u.id === 1932 ? unit : u))};
+  const f = unit.inFactions[0];
+  const group = unit.byFaction[f].groups[0];
+  const sel = {unitId: unit.id, factionId: f, groupId: group.id, optionId: group.options[0].id, upgrade};
+  assert.deepEqual(resolveSelection(data, sel)?.unsupportedUpgradeWeapons.map((m) => render(tEn, m)), ['Shock Mine', 'SymbioBomb']);
 });
 
 test('Vulnerability (Viral) reads the loadout\'s Viral, not the name shown', () => {

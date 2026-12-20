@@ -127,19 +127,27 @@ function nameMsg(w, {short, mode}, lang) {
  */
 export const weaponName = (w, t, {short = false, mode = false} = {}) => render(t, nameMsg(w, {short, mode}, t.lang));
 
-// A loadout's weapon as the picker lists it, before a side fires it: its
-// first mode by weaponName, no mode ("AP Combi Rifle", "Fusil Combi AP").
-// An item the army has no chart for (an Armed Turret, a SymbioBomb) goes
-// by the loadout's own name for it.
+// A loadout's weapon before a side fires it, as the picker lists it and the
+// side card warns it isn't rolled: its first mode by weaponNameMsg, no mode
+// ("AP Combi Rifle", "Fusil Combi AP"). An item the army has no chart for
+// (an Armed Turret, a SymbioBomb) goes by the loadout's own name for it.
 /**
  * @param {import('../types.js').TraitRef} ref the loadout's weapon
+ * @param {Record<string, import('../types.js').WeaponRow[]>} weapons the army's
+ * @returns {import('../types.js').Message}
+ */
+export function loadoutWeaponNameMsg(ref, weapons) {
+  const entry = firstMode(ref, weapons);
+  return entry ? weaponNameMsg(entry) : ref.name;
+}
+
+// The same, rendered: the picker's name for it.
+/**
+ * @param {import('../types.js').TraitRef} ref
  * @param {Record<string, import('../types.js').WeaponRow[]>} weapons the army's, in t's language
  * @param {Translator} t
  */
-export function loadoutWeaponName(ref, weapons, t) {
-  const entry = firstMode(ref, weapons);
-  return entry ? weaponName(entry, t) : ref.name;
-}
+export const loadoutWeaponName = (ref, weapons, t) => render(t, loadoutWeaponNameMsg(ref, weapons));
 
 // The mode as its button says it: "DA", "Blast", "Impacto".
 /**
