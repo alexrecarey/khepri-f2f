@@ -13,6 +13,7 @@ import {splitNames, withNames} from '../army/localize.js';
 import {army} from '../army/testArmy.mjs';
 import {translator, tEn} from '../i18n/index.js';
 import esMessages from '../i18n/es.js';
+import {rootFaction} from '../army/factions.js';
 
 const hard = JSON.parse(readFileSync(new URL('./eval/hard-cases.json', import.meta.url), 'utf8'));
 const index = buildIndex(army, tEn);
@@ -167,6 +168,70 @@ test('unit drill-in, units of a type, and finding a saved pick again', () => {
   assert.ok(li.every((u) => u.type === 'LI'));
   const hit = rowsP[2];
   assert.equal(searcher.findRow(hit), hit.rowId);
+});
+
+const HAQQ = 401;
+const RAMAH = 404; // a Haqqislam sectorial
+
+test('findRow: a recent saved from a sectorial is found after its unit joins the vanilla', () => {
+  // Army data 7.26351.308 added Al Fasid to vanilla Haqqislam: its rows now
+  // name 401, not the Ramah Taskforce (404) the recents were saved from.
+  const alFasid = index.units.find((u) => u.short.startsWith('Al Fasid'));
+  assert.ok(alFasid);
+  const rowsH = index.rows.filter((r) => r.unitId === alFasid.id);
+  assert.ok(rowsH.length > 0 && rowsH.every((r) => r.factions[HAQQ] === HAQQ));
+  for (const r of rowsH) {
+    const found = searcher.findRow({unitId: r.unitId, groupId: r.groupId, optionId: r.optionId, armyFactionId: RAMAH});
+    assert.equal(found, r.id);
+  }
+  // Each vanilla lists its sectorials.
+  assert.ok(index.factions.find((f) => f.id === HAQQ)?.sectorials.includes(RAMAH));
+});
+
+test('findRow: exact faction first, then the saved faction\'s vanilla, then any army', () => {
+  // One loadout in three variants (different points): a mercenary row, a
+  // Haqqislam row loaded from the vanilla, and a Haqqislam row loaded from
+  // 405, another of its sectorials.
+  const row = (id, factions) => ({id, unitId: 1, groupId: 1, profileId: 1, optionId: 1, factions,
+    unit: 'U', loadout: 'L', weapons: [], type: 'LI', bs: 11, points: 10 + id, swc: '0', loadoutWords: [], skills: []});
+  const fixture = {version: 1, weapons: [], skills: [],
+    factions: [{id: HAQQ, name: 'H', sectorials: [RAMAH, 405]}, {id: 901, name: 'NA', sectorials: [904]}],
+    units: [{id: 1, name: 'U', short: 'U', type: 'LI', factions: [HAQQ, 901], words: []}],
+    rows: [row(0, {901: 904}), row(1, {[HAQQ]: HAQQ}), row(2, {[HAQQ]: 405})]};
+  const s = createSearch(fixture);
+  const pick = (armyFactionId) => s.findRow({unitId: 1, groupId: 1, optionId: 1, armyFactionId});
+  assert.equal(pick(405), 2); // exact
+  assert.equal(pick(904), 0); // exact
+  assert.equal(pick(RAMAH), 1); // no row names 404: Haqqislam's, not the first row
+  assert.equal(pick(101), 0); // another army altogether: any row that has it
+  assert.equal(s.findRow({unitId: 1, groupId: 1, optionId: 2, armyFactionId: HAQQ}), null); // gone
+});
+
+// The row found must be the variant that faction has (name, points, SWC,
+// weapons): one loadout can have two rows under one vanilla (Apsaras 701/703
+// differ in SWC), and the vanilla fallback must not swap them.
+test('findRow sweep: every indexed loadout resolves from every faction it appears in', () => {
+  const indexed = new Set(index.rows.map((r) => `${r.unitId}:${r.groupId}:${r.optionId}`));
+  let checked = 0;
+  for (const unit of army.units) {
+    for (const [factionId, entry] of Object.entries(unit.byFaction)) {
+      for (const group of entry.groups) {
+        for (const option of group.options) {
+          if (!indexed.has(`${unit.id}:${group.id}:${option.id}`)) continue; // a Lieutenant twin
+          const id = searcher.findRow({unitId: unit.id, groupId: group.id, optionId: option.id, armyFactionId: Number(factionId)});
+          const where = `${unit.isc} ${group.id}/${option.id} from ${factionId}`;
+          assert.ok(id != null, where);
+          const r = index.rows[id];
+          assert.deepEqual([r.unitId, r.groupId, r.optionId], [unit.id, group.id, option.id], where);
+          assert.ok(rootFaction(army.factions, factionId) in r.factions, `${where}: listed under its vanilla`);
+          assert.deepEqual([r.loadout, r.points, r.swc, r.weapons.map((i) => index.weapons[i].id)],
+            [option.name, option.points, option.swc, option.weapons.map((w) => w.id)], `${where}: the variant it has there`);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked > 5000, `${checked} picks checked`);
 });
 
 test('"tr bot" finds REMs with Total Reaction, loadout or profile skill', () => {

@@ -659,7 +659,7 @@
  * and shipped per language (search/index.json).
  * @typedef {object} SearchIndex
  * @property {number} version
- * @property {{id: number, name: string}[]} factions the vanilla factions
+ * @property {{id: number, name: string, sectorials: number[]}[]} factions the vanilla factions, each with the sectorials folded into it
  * @property {IndexUnit[]} units
  * @property {{id: number, shown: string, words: [string, number][]}[]} weapons each weapon id with the name the picker
  *   shows it by (`shown`, army/names.js loadoutWeaponName: "AP Combi Rifle"), once per id and name
@@ -715,7 +715,7 @@
  * @property {(type: string, factionId?: number | null) => UnitHit[]} unitsOfType
  * @property {(pick: {unitId: number, groupId: number, optionId: number, armyFactionId: number}) => number | null} findRow a saved pick's row id today
  * @property {(factionId: number) => number} unitCount units per vanilla faction
- * @property {{id: number, name: string}[]} factions
+ * @property {SearchIndex['factions']} factions
  */
 
 // ---- The matchup screens (state/schema.js, state/matchupView.js) ----
