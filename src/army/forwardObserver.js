@@ -28,7 +28,7 @@ const forwardObserverRow = (name) => ({
 });
 
 // The skill has no bracketed value in the Army data, and the pipeline stops
-// if one appears (scripts/army-validate.mjs): the entry has no MODs of its own.
+// if one appears (src/rules/validateArmy.js): the entry has no MODs of its own.
 /**
  * The trooper's Forward Observer as a weapon entry (kind 'bs': a rolled BS
  * Attack like any shot); none without the skill.

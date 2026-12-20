@@ -52,7 +52,7 @@ test('the skill is a weapon choice: B2, no PS, Targeted, no MODs of its own', ()
   // After the loadout's weapons in the list.
   assert.deepEqual(trooperWeapons(combi, W, traits).map((w) => w.key), ['1:', 'fo']);
   assert.deepEqual(trooperForwardObserver(effectiveTraits(profile(), combi)), [], 'no skill, no choice');
-  assert.deepEqual(fo.mods, parseWeaponMods(), 'no bracketed value read (scripts/army-validate.mjs stops on one)');
+  assert.deepEqual(fo.mods, parseWeaponMods(), 'no bracketed value read (rules/validateArmy.js stops on one)');
   // The army's own name, the English kept for the rules.
   const es = trooperForwardObserver({skills: [{id: 59, name: 'Observador de Artillería'}], equip: []})[0];
   assert.deepEqual([es.row.name, es.row.en], ['Observador de Artillería', 'Forward Observer']);

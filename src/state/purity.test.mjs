@@ -1,7 +1,8 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
-// action, the army-reading action creators, the matchup derivation and the
-// weapon names run on deep-frozen inputs, where a write throws.
+// action, the army-reading action creators, the matchup derivation, the
+// weapon names and the army invariants run on deep-frozen inputs, where a
+// write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -15,6 +16,7 @@ import {DEFAULT_PARAMS} from '../engine/params.js';
 import {army as loaded} from '../army/testArmy.mjs';
 import {loadoutWeaponName, loadoutWeaponNameMsg, weaponName, weaponNameMsg} from '../army/names.js';
 import {tEn} from '../i18n/index.js';
+import {armyInvariants} from '../data/invariants.js';
 
 const army = deepFreeze(loaded);
 const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1', ftSize: 3};
@@ -127,4 +129,10 @@ test('matchupView and the action creators never write to the army or the matchup
   openPicker(army, state, 'B');
   pickerSide(army, state, 'A');
   assert.ok(sample.length > 40);
+});
+
+// Every 15th unit, and the Alguacil and the Fusilier the checks shoot with.
+test('armyInvariants never writes to the army', () => {
+  const units = army.units.filter((u, i) => i % 15 === 0 || u.id === 1 || u.id === 296);
+  armyInvariants(deepFreeze({...army, units}));
 });

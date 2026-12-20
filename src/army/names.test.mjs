@@ -219,6 +219,17 @@ const NAME_READS = {
     lines: ['const name = [row?.loadoutAmmo, row?.en ?? row?.name].filter(Boolean).join(\' \').toLowerCase();']},
   'src/army/fireteams.js': {why: 'a loadout entry, not a weapon (FTO)',
     lines: ['const isFto = (entry) => /\\bFTO\\b/.test(entry.name) || /^\\s*FTO/.test(entry.comment ?? \'\');']},
+  'src/army/invariants.js': {why: 'a problem the army invariants report to the maintainer, never shown in the app',
+    lines: ['.map((w) => `${u.isc}: ${w.name} (${(w.extra ?? []).join(\', \')}) has more than one ammo extra`);']},
+  'src/rules/invariants.js': {why: 'the army invariants: a loadout\'s ref to a chart weapon, as the army writes one, and the Combi Rifle a check shoots with; never shown in the app', lines: [
+    'const chartRef = (army, id) => ({id: Number(id), name: army.weapons[id][0].name});',
+    'const combi = shooterWith((r) => r.name === \'Combi Rifle\');',
+  ]},
+  'src/rules/validateArmy.js': {why: 'problems the army invariants report to the maintainer, never shown in the app', lines: [
+    'for (const a of r.ammo ?? []) if (!KNOWN_AMMO.includes(a)) once(`ammunition "${a}" (${r.name}, weapon ${id})`);',
+    'for (const p of r.props) if (!KNOWN_PROPS.includes(p)) once(`weapon property "${p}" (${r.name}, weapon ${id})`);',
+    'for (const e of unreadWeaponExtras(w.extra)) once(`weapon extra "${e}" on ${w.name} (${h.where})`);',
+  ]},
   'src/search/buildIndex.js': {why: 'search words, never shown: the chart\'s name gives a weapon\'s initials ("cr"), its English name keys the players\' aliases ("hmg"); the picker shows loadoutWeaponName\'s', lines: [
     'const chart = row?.name ?? shown;',
     'for (const a of WEAPON_ALIASES[row?.en ?? chart] ?? []) if (!out.has(a)) out.set(a, FIELD.ALIAS);',

@@ -211,7 +211,12 @@ contributor PRs (#117, #118).
   also gets a deterministic case. A new chip or State gets a case with each
   existing chip that touches the same roll (No LoF x Smoke zone).
 - A rule that reads army data, or a bound it must fit (`LIMITS`), gets a
-  sweep over army.json that checks the invariant.
+  sweep over army.json that checks the invariant: a pure `...Problems(army)`
+  check in the `invariants.js` of the layer it needs (army/, rules/, data/),
+  listed in `data/invariants.js` CHECKS (fetch-army runs them all, before
+  the data is written), and a test that runs it on army.json and on a
+  broken copy it must report. A sweep that compares two code paths, or pins
+  values, stays a test.
 - A search change adds its queries, and the ones it could make worse, to
   `src/search/eval/hard-cases.json`.
 - Bug fixes come with a test that fails without the fix.

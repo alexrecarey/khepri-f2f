@@ -13,9 +13,11 @@
 //                misspelt names fixed (RENAMES), ammo as a list, the Saving
 //                Roll as {attr, halved, armZero, alsoBts}, "BS=12"-style
 //                loadout skills as option.statOverrides
-//   4. validate  every value the rules read is one they understand
-//                (scripts/army-validate.mjs); anything new stops the build
-//                with the list of what to look at
+//   4. validate  the army invariants (src/data/invariants.js armyInvariants):
+//                every value the rules read is one they understand
+//                (src/rules/validateArmy.js), and every shape and bound the
+//                code assumes holds; any problem stops the build with the
+//                list of what to look at
 //   5. crests    each profile's unit crest as a slug (unit.crest, or
 //                profile.crest where a profile has its own); yarn fetch-army
 //                then runs scripts/crests/sync.mjs, which uploads any new
@@ -29,7 +31,7 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {UnknownValue, normalizeWeaponRow, statOverrides} from '../src/army/normalize.js';
-import {validateArmy} from './army-validate.mjs';
+import {armyInvariants} from '../src/data/invariants.js';
 import {fireteamLimits} from '../src/army/fireteams.js';
 import {clean, compactUpgrades, int, resolvers} from './army-compact.mjs';
 import {localNames} from './army-names.mjs';
@@ -273,11 +275,11 @@ async function main() {
     console.warn(`Unresolved names: ${[...unresolved].join(', ')}`);
   }
   // The snapshot is the Army, plus where and when it came from.
-  const problems = [...unknownValues, ...validateArmy(/** @type {import('../src/types.js').Army} */ (data))];
+  const problems = [...unknownValues, ...armyInvariants(/** @type {import('../src/types.js').Army} */ (data))];
   if (problems.length > 0) {
-    console.error(`\n${problems.length} value(s) the calculator doesn't know yet; army.json not written:`);
+    console.error(`\n${problems.length} problem(s) the calculator can't take yet; army.json not written:`);
     for (const p of problems) console.error(`  - ${p}`);
-    console.error('\nFor each one, teach the rules about it or list it in scripts/army-validate.mjs as known.');
+    console.error('\nFor each one, teach the rules about it, or list a new value as known in src/rules/validateArmy.js.');
     process.exit(1);
   }
 

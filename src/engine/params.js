@@ -34,7 +34,8 @@ export const LIMITS = {
   damage: [0, 30],
   // A PARA weapon's save carries no PS: a PH 17 target in cover saves on
   // PH 17 -6 +3 = 14 in this input alone. Alex ruled 15 (2026-12-03), one
-  // spare; realData.test.mjs checks army.json stays within it.
+  // spare; rules/invariants.js armLimitProblems checks the army data stays
+  // within it, for each new Army release and in realData.test.mjs.
   arm: [0, 15],
   bts: [0, 12],
 };

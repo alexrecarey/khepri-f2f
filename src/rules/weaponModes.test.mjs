@@ -5,18 +5,21 @@ import {bsWeapons} from '../army/weapons.js';
 import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
 import {defaultWeapon, sortWeapons} from './defaultWeapon.js';
-import {MODE_ORDER, modeKey, modeLabels, orderModes} from './weaponModes.js';
+import {modeKey, modeLabels, orderModes} from './weaponModes.js';
 import {army} from '../army/testArmy.mjs';
+import {modeOrderProblems} from './invariants.js';
 
 const modesOf = (id) => bsWeapons(/** @type {import('../types.js').OptionRow} */ ({weapons: [{id, name: army.weapons[id][0].name}]}), army.weapons);
 const order = (id, role) => orderModes(modesOf(id), role, sortWeapons).map((w) => modeKey(w.mode));
 
 test('every listed weapon has those modes in the army data', () => {
-  for (const [id, roles] of Object.entries(MODE_ORDER)) {
-    const keys = modesOf(Number(id)).map((w) => modeKey(w.mode)).sort();
-    assert.deepEqual([...roles.active].sort(), keys, `${id} active`);
-    assert.deepEqual([...roles.reactive].sort(), keys, `${id} reactive`);
-  }
+  assert.deepEqual(modeOrderProblems(army), []);
+  // A Missile Launcher that lost its Blast Mode: the check sees it.
+  const weapons = {...army.weapons, 58: army.weapons[58].filter((r) => r.mode !== 'Blast Mode')};
+  assert.deepEqual(modeOrderProblems({...army, weapons}), [
+    'Missile Launcher (weapon 58): MODE_ORDER active lists blast, hit, the data has hit',
+    'Missile Launcher (weapon 58): MODE_ORDER reactive lists blast, hit, the data has hit',
+  ]);
 });
 
 test('MULTI: higher burst first when active, the anti-materiel mode when reactive', () => {

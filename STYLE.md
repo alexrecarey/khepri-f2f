@@ -158,7 +158,10 @@ Use No LoF (`rules/noLof.js`) as the model:
   building sides by hand.
 - **Real-data sweeps.** An invariant over army.json catches what a fixture
   can't: every ARM input within `LIMITS.arm`, Enhanced Reaction offered
-  exactly when it changes the Burst.
+  exactly when it changes the Burst. One that any new Army release must
+  pass is a `...Problems(army)` check (`rules/invariants.js
+  armLimitProblems`), run by fetch-army too; its test runs it on army.json
+  and on a broken copy.
 - **Refactors.** Start with a "Tests: pin ..." commit that passes before and
   after. In the PR, report a before/after comparison over many setups.
 - **Bug fixes.** The test fails without the fix; say so in the PR ("fails
