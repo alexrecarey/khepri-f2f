@@ -8,7 +8,8 @@
 //
 // Downloads the raw API responses (kept in .cache/army, not committed) and
 // hands them to buildArmy (src/pipeline/buildArmy.js), which does the rest:
-// compact, normalize, check the army invariants, other languages' names.
+// compact, normalize, check the army invariants, other languages' names
+// (it asks for their download only once English has passed).
 // Any problem stops it with the list of what to look at, and nothing is
 // written. yarn fetch-army then rebuilds the search indexes and runs
 // scripts/crests/sync.mjs, which uploads any new unit crests to R2.
@@ -20,7 +21,7 @@
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {LANGUAGES, buildArmy} from '../src/pipeline/buildArmy.js';
+import {buildArmy} from '../src/pipeline/buildArmy.js';
 
 const API = 'https://api.corvusbelli.com/army';
 const HEADERS = {Origin: 'https://infinityuniverse.com', Accept: 'application/json'};
@@ -75,10 +76,9 @@ async function download(lang) {
 }
 
 async function main() {
-  /** @type {import('../src/pipeline/raw.js').RawArmy} */
-  const raw = {en: await download('en')};
-  for (const lang of LANGUAGES) raw[lang] = await download(lang);
-  const built = buildArmy(raw, {generatedAt: new Date().toISOString(), mercs: includeMercs});
+  // Spanish is downloaded only once English has passed the checks
+  // (buildArmy asks for it then), as it always was.
+  const built = await buildArmy(await download('en'), download, {generatedAt: new Date().toISOString(), mercs: includeMercs});
 
   for (const line of built.log) console.log(line);
   if (built.unresolved.length > 0) console.warn(`Unresolved names: ${built.unresolved.join(', ')}`);

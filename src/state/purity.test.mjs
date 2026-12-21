@@ -140,10 +140,11 @@ test('armyInvariants never writes to the army', () => {
 });
 
 // The Army API's files (a cut of a real download), never written to.
-test('buildArmy never writes to the files it reads', () => {
+test('buildArmy never writes to the files it reads', async () => {
   const raw = JSON.parse(readFileSync(new URL('../pipeline/fixtures/raw.json', import.meta.url), 'utf8'));
   const options = {generatedAt: '2026-12-21T00:00:00.000Z', mercs: true};
-  const names = (r) => armyNames(r, compactArmy(r.en, options).army);
-  assert.deepEqual(buildArmy(deepFreeze(raw), options), buildArmy(raw, options));
+  const build = (r) => buildArmy(r.en, async (lang) => r[lang], options);
+  const names = (r) => armyNames('es', r.en, r.es, compactArmy(r.en, options).army);
+  assert.deepEqual(await build(deepFreeze(raw)), await build(raw));
   assert.deepEqual(names(deepFreeze(raw)), names(raw));
 });

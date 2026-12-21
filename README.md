@@ -95,11 +95,11 @@ publishes a new Army release:
 yarn fetch-army
 ```
 
-The script downloads every army and hands the files to `buildArmy`
+The script downloads every army and hands the English files to `buildArmy`
 (`src/pipeline/buildArmy.js`, a pure function the updater Worker can run
-too), which fixes the data's known quirks (misspelt
-names, joined ammo, the Saving Roll columns, "BS=12" loadout skills; see
-`src/army/normalize.js`) and checks the army invariants
+too), which asks for the Spanish ones only once English has passed. It
+fixes the data's known quirks (misspelt names, joined ammo, the Saving
+Roll columns, "BS=12" loadout skills; see `src/army/normalize.js`) and checks the army invariants
 (`src/data/invariants.js`): every value the rules read is one they understand
 (`src/rules/validateArmy.js`), and every shape and bound the code assumes holds
 (at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
