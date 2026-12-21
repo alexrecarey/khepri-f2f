@@ -20,6 +20,8 @@ import {MODE_ORDER, modeKey} from './weaponModes.js';
 /** @typedef {import('../types.js').Army} Army */
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
 /** @typedef {import('../types.js').OptionRow} OptionRow */
+/** @typedef {import('../types.js').UnitRow} UnitRow */
+/** @typedef {import('../types.js').GroupRow} GroupRow */
 /** @typedef {import('../types.js').TraitRef} TraitRef */
 /** @typedef {import('../types.js').WeaponRow} WeaponRow */
 /** @typedef {import('../types.js').Trooper} Trooper */
@@ -35,10 +37,27 @@ const standInOption = (weapons) => /** @type {OptionRow} */ ({id: 1, name: 'O', 
 /** @param {Army} army @param {string} id @returns {TraitRef} */
 const chartRef = (army, id) => ({id: Number(id), name: army.weapons[id][0].name});
 
-// Every loadout of every profile, in every faction: [unit, factionId, group, profile, option].
+// Every loadout of every profile, once per unit: [unit, factionId, group,
+// profile, option], in the first faction that has it. A loadout alike in two
+// armies resolves alike (the army decides only whether a Supportware may be
+// chosen, and the checks choose none); one that differs (a sectorial's
+// variant) is kept too.
 /** @param {Army} army */
-const loadouts = (army) => army.units.flatMap((u) => Object.entries(u.byFaction).flatMap(([f, {groups}]) =>
-  groups.flatMap((g) => g.profiles.flatMap((p) => g.options.map((o) => /** @type {const} */ ([u, Number(f), g, p, o]))))));
+const loadouts = (army) => army.units.flatMap((u) => {
+  /** @type {Map<string, readonly [UnitRow, number, GroupRow, ProfileRow, OptionRow]>} */
+  const first = new Map();
+  for (const [f, {groups}] of Object.entries(u.byFaction)) {
+    for (const g of groups) {
+      for (const p of g.profiles) {
+        for (const o of g.options) {
+          const key = JSON.stringify([g.id, p, o]);
+          if (!first.has(key)) first.set(key, [u, Number(f), g, p, o]);
+        }
+      }
+    }
+  }
+  return [...first.values()];
+});
 
 // orderModes ranks a listed weapon's modes by name: each must still be the
 // weapon's modes in the data, in both roles.
