@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildIndex} from './buildIndex.js';
+import {searchIndex} from './indexes.js';
 import {createSearch, TIER} from './search.js';
 import {prefixDistance, soundKey, words, indexWords} from './text.js';
 import {buildCorpus} from './eval/corpus.js';
@@ -58,9 +59,14 @@ test('index: one row per loadout, sectorials folded into their vanilla', () => {
   assert.equal(row.factions[401], 403);
 });
 
-test('the committed index.json is up to date with army.json', () => {
+test('the committed index files are up to date with army.json', () => {
   const committed = readFileSync(new URL('./index.json', import.meta.url), 'utf8');
   assert.equal(committed, JSON.stringify(index), 'run: yarn build-search-index');
+  // Byte for byte what searchIndex builds, in each language.
+  assert.equal(committed, JSON.stringify(searchIndex(army, 'en')));
+  const committedEs = readFileSync(new URL('./index.es.json', import.meta.url), 'utf8');
+  const namesEs = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));
+  assert.equal(committedEs, JSON.stringify(searchIndex(army, 'es', namesEs)), 'run: yarn build-search-index');
 });
 
 test('unit and weapon together: "fus ml"', () => {
