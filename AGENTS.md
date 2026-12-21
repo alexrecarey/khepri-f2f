@@ -103,7 +103,9 @@ contributor PRs (#117, #118).
   `search/`, `engine/`, `results/`, `lib/` and `i18n/` never import from `ui/`
   or `state/`; `state/` never imports from `ui/` or `search/`; `engine/` never
   imports from `rules/`; nothing outside `ui/` imports from `ui/` (the Worker
-  reads `results/`, not components). `src/layering.test.mjs` fails on a
+  reads `results/`, not components); `state/` and every layer below it never
+  import from `data/`, which checks the army with them.
+  `src/layering.test.mjs` fails on a
   violation: fix it by moving code, not by exempting the import.
 - Rules logic is pure and lives in `src/rules/` (or `state/matchupView.js` /
   `state/classicView.js` for what a screen shows). Components render; they
