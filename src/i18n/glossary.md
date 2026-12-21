@@ -121,7 +121,7 @@ the index marks Special Dice as "sd" in every language.
 ## Known gaps and open questions
 
 - Weapon properties have no Spanish table yet, so a Spanish Immunity note
-  can say "Bioweapon (DA+SHOCK)". `scripts/army-names.mjs` already pairs the
+  can say "Bioweapon (DA+SHOCK)". `src/pipeline/localNames.js` already pairs the
   weapon rows; adding a `props` map there would fix it.
 - Numbers keep the decimal point (56.8%); only the roll count uses Spanish
   grouping (64.000.000). Decimal comma ("56,8 %") or not?

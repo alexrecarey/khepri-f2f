@@ -34,8 +34,8 @@ import {fileURLToPath} from 'node:url';
 import {UnknownValue, normalizeWeaponRow, statOverrides} from '../src/army/normalize.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {fireteamLimits} from '../src/army/fireteams.js';
-import {clean, compactUpgrades, int, resolvers} from './army-compact.mjs';
-import {localNames} from './army-names.mjs';
+import {clean, compactUpgrades, int, resolvers} from '../src/pipeline/compact.js';
+import {localNames} from '../src/pipeline/localNames.js';
 
 const API = 'https://api.corvusbelli.com/army';
 const HEADERS = {Origin: 'https://infinityuniverse.com', Accept: 'application/json'};
@@ -299,7 +299,7 @@ async function main() {
   for (const lang of LANGUAGES) {
     const files = new Map();
     for (const id of wanted) files.set(id, await get(`units/${lang}/${id}`));
-    const {names, problems: langProblems, warnings} = localNames(lang, data, {
+    const {names, problems: langProblems, warnings} = localNames(lang, /** @type {import('../src/types.js').Army} */ (data), {
       enMetadata: metadata, enFiles: factionFiles, metadata: await get(`infinity/${lang}/metadata`), files,
     });
     if (warnings.length > 0) console.warn(`${lang} names, kept in English for now:\n  - ${warnings.join('\n  - ')}`);
