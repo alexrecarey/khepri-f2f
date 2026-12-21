@@ -159,9 +159,14 @@ test('Light Riotstopper (PARA, Direct Template) against PH 14 and PH 17, in and 
 // against an ARM and a PH save (rules/invariants.js armLimitProblems).
 test('army.json: every resolved trooper\'s largest ARM input is within LIMITS.arm', () => {
   assert.deepEqual(armLimitProblems(army), []);
-  // The check reaches the PH save: PH 17 in cover against PARA saves on 14 (17 -6 +3), PH 19 on 16.
+  // The check reaches the PH save: PH 17 in cover against PARA saves on 14
+  // (17 -6 +3), PH 19 on 16. The PH-save weapon with the smallest MOD (-6)
+  // is weapon 1, Akrylat-Kanone. Every Fusilier loadout, once.
   const unit = structuredClone(byIsc('Fusiliers'));
   for (const {groups} of Object.values(unit.byFaction)) for (const g of groups) for (const p of g.profiles) p.ph = 19;
-  const problems = armLimitProblems({...army, units: [unit]});
-  assert.ok(problems.length > 0 && problems.every((p) => p.endsWith(`ARM input ${19 - 6 + COVER_SAVE_MOD} > LIMITS.arm ${LIMITS.arm[1]}`)), problems.join('\n'));
+  assert.deepEqual([...new Set(armLimitProblems({...army, units: [unit]}))].sort(), [1, 10, 12, 6, 8, 9].map((o) =>
+    `Fusiliers FUSILIERS (option ${o}, upgrade null, ball null) against 1:: ARM input ${19 - 6 + COVER_SAVE_MOD} > LIMITS.arm ${LIMITS.arm[1]}`));
+  // A release with no Combi Rifle to shoot with.
+  const weapons = Object.fromEntries(Object.entries(army.weapons).map(([id, rows]) => [id, rows.map((r) => (r.name === 'Combi Rifle' ? {...r, name: 'Combi'} : r))]));
+  assert.deepEqual(armLimitProblems({...army, weapons}), ['LIMITS.arm: no PH-save weapon or no Combi Rifle in the data to shoot with']);
 });

@@ -8,6 +8,11 @@
 // layer that may import both (and nothing below it imports data/).
 // Pure, and importable by a Worker: no Node, React, ui/ or test runner
 // (src/layering.test.mjs checks).
+// What is a check: a sweep over the army is in CHECKS when some change to
+// the data can make it fail, and its test runs it on army.json and on such
+// a broken copy. A sweep only a code change can fail (two code paths that
+// agree by construction: Enhanced Reaction's chip and roll, resolveSelection's
+// lists; pinned values) stays a test.
 import {rootFaction} from '../army/factions.js';
 import {SKILL} from '../army/ids.js';
 import {LIMITS} from '../engine/params.js';

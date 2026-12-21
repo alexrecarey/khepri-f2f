@@ -216,8 +216,7 @@ test('findRow sweep: every indexed loadout resolves from every faction it appear
   const [factionId, {groups}] = Object.entries(unit.byFaction)[0];
   const [first, second] = groups[0].options;
   second.id = first.id;
-  const problems = findRowProblems({...army, units: [unit]});
-  assert.ok(problems.includes(`${unit.isc} ${groups[0].id}/${first.id} from ${factionId}: not the variant it has there`), problems.join('\n'));
+  assert.deepEqual(findRowProblems({...army, units: [unit]}), [`${unit.isc} ${groups[0].id}/${first.id} from ${factionId}: not the variant it has there`]);
 });
 
 test('"tr bot" finds REMs with Total Reaction, loadout or profile skill', () => {

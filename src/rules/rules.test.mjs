@@ -299,11 +299,19 @@ test('Team-Ops upgrades: a CC weapon is rolled, not warned about (Shasvastii Tea
 });
 
 // The weapon lists and the warning both go by isRolledWeapon
-// (rules/invariants.js teamOpsWeaponProblems): the check catches them
-// drifting apart on a release's upgrade weapons. The test above pins a CC
-// upgrade weapon reaching its button.
+// (rules/invariants.js teamOpsWeaponProblems). The warning names a weapon:
+// a release where one upgrade gives two weapons of one name, one rolled and
+// one not, shows a button and a warning that read the same. The test above
+// pins a CC upgrade weapon reaching its button.
 test('army.json: every Team-Ops upgrade weapon has a weapon button or is in the "not rolled" warning, never both', () => {
   assert.deepEqual(teamOpsWeaponProblems(army), []);
+  // Haqqislam Team-Ops' upgrade 4 gives an E/Marat (rolled) and a Viral
+  // Mine (not): the mine's chart renamed E/Marat.
+  const mine = String(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Viral Mine'));
+  const weapons = {...army.weapons, [mine]: army.weapons[mine].map((r) => ({...r, name: 'E/Marat'}))};
+  const unit = byIsc('Haqqislam Team-Ops');
+  assert.deepEqual([...new Set(teamOpsWeaponProblems({...army, weapons, units: [unit]}))].sort(), [1, 2, 3, 4, 5, 6].map((o) =>
+    `Haqqislam Team-Ops upgrade 4 (E/Marat, Viral Mine), option ${o}: E/Marat: button true, warned true`));
 });
 
 test('Spec-Ops charts are not applied (deferred)', () => {
