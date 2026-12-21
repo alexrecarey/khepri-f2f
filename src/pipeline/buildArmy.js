@@ -278,7 +278,7 @@ export function compactArmy(en, {generatedAt, mercs = false}) {
     generatedAt,
     source: SOURCE,
     factions,
-    units: [...units.values()].sort((a, b) => a.isc.localeCompare(b.isc)),
+    units: [...units.values()].sort((a, b) => a.isc.localeCompare(b.isc, 'en')),
     weapons,
   }));
 
