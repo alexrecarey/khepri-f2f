@@ -221,6 +221,12 @@ const NAME_READS = {
     lines: ['const isFto = (entry) => /\\bFTO\\b/.test(entry.name) || /^\\s*FTO/.test(entry.comment ?? \'\');']},
   'src/army/invariants.js': {why: 'a problem the army invariants report to the maintainer, never shown in the app',
     lines: ['.map((w) => `${u.isc}: ${w.name} (${(w.extra ?? []).join(\', \')}) has more than one ammo extra`);']},
+  'src/pipeline/compact.js': {why: 'the Army API\'s id -> name tables, which army.json\'s names come from', lines: [
+    'if (!map.has(row.id)) map.set(row.id, clean(row.name) ?? String(row.id));',
+  ]},
+  'src/pipeline/localNames.js': {why: 'a warning to the maintainer, never shown in the app', lines: [
+    "if (!lw) warnings.push(`${lang} weapon ${w.id} ${w.name} (${w.mode ?? 'one mode'}) has no matching row; its mode stays in English`);",
+  ]},
   'src/rules/invariants.js': {why: 'the army invariants: a loadout\'s ref to a chart weapon, as the army writes one, and the Combi Rifle a check shoots with; never shown in the app', lines: [
     'const chartRef = (army, id) => ({id: Number(id), name: army.weapons[id][0].name});',
     'const combi = shooterWith((r) => r.name === \'Combi Rifle\');',
