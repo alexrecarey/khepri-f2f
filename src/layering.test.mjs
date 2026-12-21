@@ -2,8 +2,9 @@
 // `ui -> state -> rules -> army`. Reads every module under src/ and worker/,
 // takes its import specifiers and fails on an import that points up a layer.
 // A layer is a top-level directory under src/ (ui, state, rules, army, ...).
-// Tests and their fixture modules, the WASM glue and the app's entry files
-// (src/App.jsx, main.jsx) are not checked; the entry files wire everything together by design.
+// Tests and their fixture modules and the WASM glue are not checked. The
+// app's entry files (src/App.jsx, main.jsx) wire everything together by
+// design: they may import any layer but pipeline/.
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
@@ -12,26 +13,26 @@ import {fileURLToPath} from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// What each layer may not import. Anything not listed (worker/, src root)
-// may import what it needs, except ui/: only ui/ and the entry files draw.
-// data/ loads the army and checks it (data/invariants.js) with state/,
-// rules/ and search/, so nothing below it imports data/: no cycle.
-// pipeline/ builds army.json from the Army API's files and checks it with
-// data/; only scripts/ and the updater Worker run it, so nothing in the app
-// imports it.
+// What each layer may not import. Anything not listed (share/, matchup/,
+// worker/...) may import what it needs, except ui/: only ui/ and the entry
+// files draw. data/ loads the army and checks it (data/invariants.js) with
+// state/, rules/ and search/, so nothing below it imports data/: no cycle.
 const BOTTOM = ['rules', 'army', 'search', 'engine', 'results', 'lib', 'i18n'];
 /** @type {Record<string, string[]>} */
 const FORBIDDEN = {
-  worker: ['ui'],
+  app: [],
+  ui: [],
   // state/ reads the army through army/, never the search index's builder.
-  state: ['ui', 'search', 'data', 'pipeline'],
-  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state', 'data', 'pipeline']])),
-  share: ['ui', 'pipeline'],
-  matchup: ['ui', 'pipeline'],
-  data: ['ui', 'pipeline'],
-  pipeline: ['ui'],
+  state: ['ui', 'search', 'data'],
+  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state', 'data']])),
 };
 FORBIDDEN.engine = [...FORBIDDEN.engine, 'rules'];
+// pipeline/ builds army.json from the Army API's files and checks it with
+// data/. Only scripts/fetch-army.mjs and the updater Worker (to come, with
+// its own entry) run it: no other layer imports it, the entry files and
+// ui/ included. Nor does worker/, the site's Worker: it serves the app and
+// the cards, and a 128 MB isolate has no room for the pipeline besides.
+const forbiddenFrom = (layer) => [...(FORBIDDEN[layer] ?? ['ui']), ...(layer === 'pipeline' ? [] : ['pipeline'])];
 
 const SKIP_DIRS = new Set([join('src', 'engine', 'wasm'), 'node_modules']);
 // test*.mjs: a test fixture module (src/rules/testFixtures.mjs), read by tests only.
@@ -115,7 +116,7 @@ test('layering: dependencies point one way (ui -> state -> rules -> army)', () =
     for (const file of modules(join(ROOT, dir))) {
       // Every module under src/ and worker/ is in a layer.
       const from = /** @type {string} */ (layerOf(file));
-      const forbidden = FORBIDDEN[from] ?? (from === 'app' ? [] : ['ui']);
+      const forbidden = forbiddenFrom(from);
       for (const spec of specifiers(readFileSync(file, 'utf8'))) {
         if (!spec.startsWith('.')) continue;
         const to = layerOf(resolve(dirname(file), spec));
