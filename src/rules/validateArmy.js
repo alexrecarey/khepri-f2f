@@ -37,6 +37,16 @@ const KNOWN_PROPS = [
   '[*]', '[**]', '[***]',
 ];
 
+// Loadout weapons the Army gives no chart (army.weapons has no rows for
+// them): deployed (a turret, a SymbioBomb), not fired by the trooper, so the
+// calculator lists no button for them
+// (army/weapons.js loadoutWeapons skips an id with no rows). A new id
+// without a chart is a weapon that would drop out of the calculator.
+const KNOWN_UNCHARTED = [
+  144, // SymbioBomb
+  209, 215, 219, 222, 228, // Armed Turret (Combi R., Marksman R., AP Rifle, Rifle, E/Mitter)
+];
+
 // Bracketed values of the skills and equipment the rules read. `read` is what
 // the rules parse; `known` is seen in the data but not modelled yet.
 /** @type {{kind: 'skill' | 'equip', id: number, name: string, read: RegExp, known: string[]}[]} */
@@ -110,8 +120,11 @@ export function validateArmy(army) {
   }
 
   for (const h of holders(army)) {
-    // Loadout extras on weapons that can make a BS or CC Attack must all be read.
     for (const w of h.weapons ?? []) {
+      // A weapon with no chart has no button: one not known to have none
+      // dropped out of the calculator.
+      if (!army.weapons[w.id] && !KNOWN_UNCHARTED.includes(w.id)) once(`weapon id ${w.id} has no chart in the data (${h.where})`);
+      // Loadout extras on weapons that can make a BS or CC Attack must all be read.
       if (!(army.weapons[w.id] ?? []).some(isRolledWeapon)) continue;
       for (const e of unreadWeaponExtras(w.extra)) once(`weapon extra "${e}" on ${w.name} (${h.where})`);
     }
