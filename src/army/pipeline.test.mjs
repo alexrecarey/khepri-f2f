@@ -1,5 +1,5 @@
 // Run with: yarn test:js
-// The Army data pipeline: normalize.js (used by scripts/fetch-army.mjs) and
+// The Army data pipeline: normalize.js (used by src/pipeline/buildArmy.js) and
 // the checks in rules/validateArmy.js, the Team-Ops shape and the units'
 // armies (army/invariants.js).
 import test from 'node:test';

@@ -60,6 +60,10 @@ src/data/      loads the army data chunk (useLazy: once per language, retried
                src/lib/ small shared helpers (clamp,
                the other side, parse.js: the valibot parse policy) that more
                than one layer needs
+src/pipeline/  buildArmy: the Army API's raw files -> army.json and the names
+               files, checked (data/invariants.js); pure, so fetch-army and
+               the updater Worker run the same code; nothing in the app
+               imports it
 src/ui/        the app's screens: shell, Matchup, Classic, trooper picker,
                results card and sheet (design: docs/design-canvas/mobile-ux-redesign);
                styles in src/ui/styles, design tokens in tokens.css
@@ -91,7 +95,9 @@ publishes a new Army release:
 yarn fetch-army
 ```
 
-The script downloads every army, fixes the data's known quirks (misspelt
+The script downloads every army and hands the files to `buildArmy`
+(`src/pipeline/buildArmy.js`, a pure function the updater Worker can run
+too), which fixes the data's known quirks (misspelt
 names, joined ammo, the Saving Roll columns, "BS=12" loadout skills; see
 `src/army/normalize.js`) and checks the army invariants
 (`src/data/invariants.js`): every value the rules read is one they understand

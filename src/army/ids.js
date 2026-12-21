@@ -1,6 +1,7 @@
 // Army ids of the skills and equipment the calculator looks at. The names are
-// what the Army data calls them; scripts/fetch-army.mjs fails if an id stops
-// resolving to its name, so a renumbering in a new release can't slip through.
+// what the Army data calls them; the army pipeline (src/pipeline/buildArmy.js)
+// fails if an id stops resolving to its name, so a renumbering in a new
+// release can't slip through.
 
 /** @type {Record<string, [number, string]>} */
 const SKILLS = {

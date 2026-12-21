@@ -1,7 +1,7 @@
 // Army data invariants that need army/ alone: shapes the code assumes of any
 // Army release. Each check takes the army and returns the problems it finds
 // (empty: fine); data/invariants.js armyInvariants runs them all, for
-// scripts/fetch-army.mjs and the updater Worker, and a test runs each on the
+// src/pipeline/buildArmy.js and the updater Worker, and a test runs each on the
 // committed army.json. Pure: no Node, no test runner.
 import {SKILL} from './ids.js';
 import {hasSkill, isTeamOpsUnit} from './traits.js';

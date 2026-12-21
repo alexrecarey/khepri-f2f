@@ -1,8 +1,8 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names and the army invariants run on deep-frozen inputs, where a
-// write throws.
+// weapon names, the army invariants and the army data pipeline run on
+// deep-frozen inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,6 +17,7 @@ import {army as loaded} from '../army/testArmy.mjs';
 import {loadoutWeaponName, loadoutWeaponNameMsg, weaponName, weaponNameMsg} from '../army/names.js';
 import {tEn} from '../i18n/index.js';
 import {armyInvariants} from '../data/invariants.js';
+import {armyNames, buildArmy, compactArmy} from '../pipeline/buildArmy.js';
 
 const army = deepFreeze(loaded);
 const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1', ftSize: 3};
@@ -136,4 +137,13 @@ test('matchupView and the action creators never write to the army or the matchup
 test('armyInvariants never writes to the army', () => {
   const units = army.units.filter((u, i) => i % 15 === 0 || u.id === 1 || u.id === 296);
   assert.deepEqual(armyInvariants(deepFreeze({...army, units})).failed, []);
+});
+
+// The Army API's files (a cut of a real download), never written to.
+test('buildArmy never writes to the files it reads', () => {
+  const raw = JSON.parse(readFileSync(new URL('../pipeline/fixtures/raw.json', import.meta.url), 'utf8'));
+  const options = {generatedAt: '2026-12-21T00:00:00.000Z', mercs: true};
+  const names = (r) => armyNames(r, compactArmy(r.en, options).army);
+  assert.deepEqual(buildArmy(deepFreeze(raw), options), buildArmy(raw, options));
+  assert.deepEqual(names(deepFreeze(raw)), names(raw));
 });

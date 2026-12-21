@@ -11,7 +11,7 @@
 // (units, profiles, loadouts, traits) are army.json's own form
 // (src/army/normalize.js): the fields the code reads are written down below.
 
-// ---- The army data (src/army/army.json, as scripts/fetch-army.mjs writes it) ----
+// ---- The army data (src/army/army.json, as src/pipeline/buildArmy.js builds it) ----
 
 /**
  * A skill, equipment or weapon as a profile or loadout lists it: the Army id,
