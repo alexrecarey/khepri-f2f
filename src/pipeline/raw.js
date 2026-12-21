@@ -114,10 +114,4 @@
  * @typedef {{metadata: RawMetadata, factions: Record<string, RawFaction>}} RawLanguage
  */
 
-/**
- * Everything buildArmy reads: each language's download, English first
- * among equals (the rules read English; the others only give names).
- * @typedef {{en: RawLanguage} & Record<string, RawLanguage>} RawArmy
- */
-
 export {};

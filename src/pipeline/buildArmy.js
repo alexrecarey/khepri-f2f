@@ -19,7 +19,8 @@
 //   4. crests    each profile's unit crest as a slug (unit.crest, or
 //                profile.crest where a profile has its own)
 //   5. names     the other languages' names (localNames.js), checked
-//                against this army
+//                against this army; their downloads are asked for one at
+//                a time, only now
 // The files come out only when every step passed: any problem, or a check
 // that could not run, leaves `files` null with the list of what to look at.
 
@@ -29,7 +30,7 @@ import {fireteamLimits} from '../army/fireteams.js';
 import {clean, compactUpgrades, int, resolvers} from './compact.js';
 import {localNames} from './localNames.js';
 
-/** @typedef {import('./raw.js').RawArmy} RawArmy */
+/** @typedef {import('./raw.js').RawLanguage} RawLanguage */
 /** @typedef {import('./raw.js').RawRef} RawRef */
 /** @typedef {import('./compact.js').Resolve} Resolve */
 
@@ -285,19 +286,23 @@ export function compactArmy(en, {generatedAt, mercs = false}) {
 }
 
 /**
- * Step 5: each other language's names for `army`, from its download of the
+ * Step 5: one other language's names for `army`, from its download of the
  * same armies: problems stop the build, warnings don't (localNames.js).
- * @param {RawArmy} raw
+ * Throws when the download is missing one of the armies.
+ * @param {string} lang
+ * @param {RawLanguage} en
+ * @param {RawLanguage} local `lang`'s download
  * @param {import('../types.js').Army} army
  */
-export function armyNames(raw, army) {
-  const enFiles = byId(raw.en);
-  return Object.fromEntries(LANGUAGES.map((lang) => [lang, localNames(lang, army, {
-    enMetadata: raw.en.metadata,
+export function armyNames(lang, en, local, army) {
+  const enFiles = byId(en);
+  for (const id of enFiles.keys()) if (!local.factions[id]) throw new Error(`Faction ${id} has no ${lang} file`);
+  return localNames(lang, army, {
+    enMetadata: en.metadata,
     enFiles,
-    metadata: raw[lang].metadata,
-    files: new Map([...enFiles.keys()].map((id) => [id, raw[lang].factions[id]])),
-  })]));
+    metadata: local.metadata,
+    files: new Map([...enFiles.keys()].map((id) => [id, local.factions[id]])),
+  });
 }
 
 /**
@@ -323,34 +328,66 @@ export const armyFiles = (army, names) => ({
  */
 
 /**
+ * Gives a language's download (Spanish...) when buildArmy asks for it: the
+ * caller reads it from the disk, the network or R2.
+ * @callback LoadLanguage
+ * @param {string} lang
+ * @returns {Promise<RawLanguage>}
+ */
+
+/**
  * Every step. The files come out only when the army has no problem, every
  * check ran and every language's names line up. Throws on a download that
  * is not whole (an army with no units, a language missing an army).
- * @param {RawArmy} raw each language's download, faction files keyed by id
+ *
+ * The other languages are asked for one at a time, and only once English
+ * has passed the checks: a broken release never loads them, and the
+ * invariants never run with a second download in memory (the updater
+ * Worker has 128 MB).
+ * @param {RawLanguage} en the English download, faction files keyed by id
+ * @param {LoadLanguage} loadLanguage each other language's download (LANGUAGES)
  * @param {{generatedAt: string, mercs?: boolean}} options `generatedAt` is
  *   the time army.json says it was made (the caller's clock); `mercs` keeps
  *   the mercenary pool every faction file carries (see compactArmy)
- * @returns {BuiltArmy}
+ * @returns {Promise<BuiltArmy>}
  */
-export function buildArmy(raw, options) {
-  for (const [id, file] of byId(raw.en)) {
+export async function buildArmy(en, loadLanguage, options) {
+  for (const [id, file] of byId(en)) {
     if (!Array.isArray(file.units) || file.units.length === 0) {
       throw new Error(`Faction ${id} returned no units (unknown faction id?)`);
     }
-    for (const lang of LANGUAGES) {
-      if (!raw[lang]?.factions[id]) throw new Error(`Faction ${id} has no ${lang} file`);
-    }
   }
-  const {army, log, unresolved, unknownValues} = compactArmy(raw.en, options);
-  const checked = armyInvariants(army);
+  const compacted = compactArmy(en, options);
+  return finishArmy(compacted, armyInvariants(compacted.army), en, loadLanguage);
+}
+
+/**
+ * buildArmy past the checks: their result (step 3, with the unknown values
+ * of step 2) decides, then each other language's names (step 5). A step of
+ * its own so the tests can reach the written files from a cut of the data,
+ * which the whole-Army checks always fail.
+ * @param {ReturnType<typeof compactArmy>} compacted
+ * @param {{problems: string[], failed: string[]}} checked armyInvariants(compacted.army)
+ * @param {RawLanguage} en
+ * @param {LoadLanguage} loadLanguage
+ * @returns {Promise<BuiltArmy>}
+ */
+export async function finishArmy({army, log, unresolved, unknownValues}, checked, en, loadLanguage) {
   const problems = [...unknownValues, ...checked.problems];
   const report = {army, log, unresolved, problems, failed: checked.failed};
   if (problems.length > 0 || checked.failed.length > 0) return {...report, files: null, languages: {}};
 
-  // The other languages' names, checked against this army before anything is written.
-  const local = armyNames(raw, army);
-  const languages = Object.fromEntries(Object.entries(local).map(([lang, l]) => [lang, {problems: l.problems, warnings: l.warnings}]));
-  const ok = Object.values(local).every((l) => l.problems.length === 0);
-  const names = Object.fromEntries(Object.entries(local).map(([lang, l]) => [lang, l.names]));
+  // The other languages' names, checked against this army before anything
+  // is written. Only what armyNames returns is kept: each download can go.
+  /** @type {BuiltArmy['languages']} */
+  const languages = {};
+  /** @type {Record<string, import('../types.js').NamesFile>} */
+  const names = {};
+  for (const lang of LANGUAGES) {
+    const local = armyNames(lang, en, await loadLanguage(lang), army);
+    languages[lang] = {problems: local.problems, warnings: local.warnings};
+    names[lang] = local.names;
+  }
+  const ok = Object.values(languages).every((l) => l.problems.length === 0);
   return {...report, files: ok ? armyFiles(army, names) : null, languages};
 }
