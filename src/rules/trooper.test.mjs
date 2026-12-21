@@ -1,6 +1,5 @@
 // A side resolved from a selection (rules/trooper.js resolveSelection), on
-// the committed army data: what its BS and CC lists hold for real loadouts,
-// then a sweep that every loadout's lists are wired to the same builders.
+// the committed army data: what its BS and CC lists hold for real loadouts.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +7,7 @@ import {army} from '../army/testArmy.mjs';
 import {unitById} from '../army/lookup.js';
 import {tEn} from '../i18n/index.js';
 import {render} from '../i18n/message.js';
-import {resolveSelection, trooperCcWeapons, trooperWeapons} from './trooper.js';
+import {resolveSelection} from './trooper.js';
 
 /** @typedef {import('../types.js').Trooper} Trooper */
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -62,36 +61,4 @@ test('resolveSelection: a Kobra Pistol\'s modes are labelled "BS" in the BS list
   const labels = (list) => list.filter((w) => w.row.name === 'Kobra Pistol').map((w) => [w.key, w.modeLabel && render(tEn, w.modeLabel)]);
   assert.deepEqual(labels(r.weapons), [['221:BS Mode', 'BS']]);
   assert.deepEqual(labels(r.ccWeapons), [['221:CC Mode', 'CC']]);
-});
-
-// Wiring, not behaviour: resolveSelection builds its lists from the
-// loadout's modes once (loadoutModes), trooperWeapons and trooperCcWeapons
-// each build them again. Every loadout, with no upgrade and with each chart
-// upgrade, gets the same lists both ways, mode labels across both lists
-// included. Both sides run the same skill code, so a wrong skill would pass
-// here: the tests above pin the values.
-test('resolveSelection: every loadout\'s BS and CC lists are the ones trooperWeapons and trooperCcWeapons build', () => {
-  let loadouts = 0;
-  for (const u of army.units) {
-    const upgrades = [null, ...(u.upgrades?.chart ?? []).map((_, i) => i)];
-    for (const [f, {groups}] of Object.entries(u.byFaction)) {
-      for (const g of groups) {
-        for (const p of g.profiles) {
-          for (const o of g.options) {
-            for (const upgrade of upgrades) {
-              const sel = {unitId: u.id, factionId: Number(f), groupId: g.id, profileId: p.id, optionId: o.id, upgrade};
-              const r = /** @type {Trooper} */ (resolveSelection(army, sel));
-              const at = `${u.isc} ${p.name} (option ${o.id}, upgrade ${upgrade})`;
-              // Resolved from one of the group's options, so it has one.
-              const option = /** @type {import('../types.js').OptionRow} */ (r.option);
-              assert.deepEqual(r.weapons, trooperWeapons(option, army.weapons, r.traits), at);
-              assert.deepEqual(r.ccWeapons, trooperCcWeapons(option, army.weapons, r.traits), at);
-              loadouts++;
-            }
-          }
-        }
-      }
-    }
-  }
-  assert.ok(loadouts > 1000, `${loadouts} loadouts`);
 });

@@ -9,7 +9,7 @@ import {COVER_SAVE_MOD} from './modifiers.js';
 import {deriveInputs as deriveRaw} from './matchup.js';
 import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
-import {resolveSelection, trooperWeapons} from './trooper.js';
+import {resolveSelection, trooperWeaponLists} from './trooper.js';
 import {W, RIFLE_RANGES, side, combi, immune, sansLines, shotAt, withExtra, label, byIsc, bsAttackAP, bsAttack, shoot, minus3, warhorse, flamer, duel, at, shooter} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
@@ -142,7 +142,7 @@ test('template burst comes from loadout extras (Dog-Warrior B2 Chain Rifle)', ()
 test('BS Attack (AP) on the profile gives every BS weapon AP', () => {
   const p = profile({skills: [bsAttackAP]});
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 3, name: 'Heavy Flamethrower'}, {id: 2, name: 'MULTI Rifle'}]);
-  const labels = trooperWeapons(o, W, effectiveTraits(p, o)).map(label);
+  const labels = trooperWeaponLists(o, W, effectiveTraits(p, o)).weapons.map(label);
   assert.deepEqual(labels, [
     'Combi Rifle · B3 · PS7 · AP',
     'Heavy Flamethrower · B1 · PS6 · AP+Fire',
@@ -174,8 +174,8 @@ test('BS Attack (AP) in the Army data: Scouts (profile) and one Bashi Bazouk loa
     const f = u.inFactions[0];
     const g = u.byFaction[f].groups[0];
     const o = /** @type {OptionRow} */ (pickOption(g.options));
-    const r = /** @type {Trooper & {option: OptionRow}} */ (resolveSelection(army, {unitId: u.id, factionId: f, groupId: g.id, profileId: g.profiles[0].id, optionId: o.id}));
-    return trooperWeapons(r.option, army.weapons, r.traits).map((w) => w.mods.forceAP);
+    const r = /** @type {Trooper} */ (resolveSelection(army, {unitId: u.id, factionId: f, groupId: g.id, profileId: g.profiles[0].id, optionId: o.id}));
+    return r.weapons.map((w) => w.mods.forceAP);
   };
   assert.ok(ap('Scouts', (os) => os[0]).every(Boolean));
   /** @param {OptionRow} o */
@@ -207,7 +207,7 @@ test('BS Attack (T2) adds T2 to every BS Attack', () => {
   const o = option([{id: 1, name: 'Combi Rifle'}, {id: 2, name: 'MULTI Rifle'}, {id: 10, name: 'T2 Rifle'}]);
   // A mode is named as its button says it, from the loadout's rows: the
   // skill's T2 is on the ammo, not in the mode word (Alex, 2026-12-20).
-  assert.deepEqual(trooperWeapons(o, W, effectiveTraits(p, o)).map(label), [
+  assert.deepEqual(trooperWeaponLists(o, W, effectiveTraits(p, o)).weapons.map(label), [
     'Combi Rifle · B3 · PS7 · T2',
     'MULTI Rifle (AP) · B3 · PS7 · AP+T2',
     'MULTI Rifle (Shock) · B3 · PS7 · Shock+T2',
@@ -229,7 +229,7 @@ test('BS Attack (T2): a skill\'s ammo doesn\'t make two modes clash (Alex, 2026-
   ]});
   const o = option([{id: 90, name: 'Dual Rifle'}]);
   const p = profile({skills: [bsAttack('T2')]});
-  assert.deepEqual(trooperWeapons(o, dual, effectiveTraits(p, o)).map(label), [
+  assert.deepEqual(trooperWeaponLists(o, dual, effectiveTraits(p, o)).weapons.map(label), [
     'Dual Rifle (N) · B3 · PS7 · T2',
     'Dual Rifle (T2) · B3 · PS7 · T2',
   ]);
@@ -244,7 +244,7 @@ test('BS Attack (SR-1) / (SR-2) lower the PS the target saves against', () => {
   // Immunity doesn't cancel a Saving Roll MOD.
   assert.equal(shoot([bsAttack('SR-1')], [{id: 1, name: 'Combi Rifle'}], '1:', immune('ARM')).inputs.damageA, 6);
   const p = profile({skills: [bsAttack('SR-1')]});
-  assert.equal(label(trooperWeapons(combi, W, effectiveTraits(p, combi))[0]), 'Combi Rifle · B3 · PS6 · N');
+  assert.equal(label(trooperWeaponLists(combi, W, effectiveTraits(p, combi)).weapons[0]), 'Combi Rifle · B3 · PS6 · N');
 });
 
 test('Adhesive Launcher Rifle (PARA): a BS Attack the target saves on PH-6, Immobilized-A when it fails', () => {

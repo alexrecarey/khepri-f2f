@@ -27,7 +27,7 @@ import {label} from './testMatchups.mjs';
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 
-import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, trooperWeaponLists} from './trooper.js';
 
 // Rows in army.json form (the columns the rules read).
 const RIFLE = [{to: 40, mod: 3}, {to: 80, mod: -3}, {to: 120, mod: -6}];
@@ -73,8 +73,9 @@ function trooper(key, {skills = [], weapons = LOADOUT, ...rest} = {}, over = {})
   const p = profile({skills, ...rest});
   const o = /** @type {OptionRow} */ ({id: 1, name: 'O', weapons, skills: /** @type {TraitRef[]} */ ([]), equip: /** @type {TraitRef[]} */ ([])});
   const traits = effectiveTraits(p, o);
-  const all = [...trooperWeapons(o, W, traits), ...trooperCcWeapons(o, W, traits), ...pseudoWeapons(traits)];
-  const weapon = key === 'cc' ? trooperCcWeapons(o, W, traits)[0] : all.find((w) => w.key === key);
+  const {weapons: bs, ccWeapons} = trooperWeaponLists(o, W, traits);
+  const all = [...bs, ...ccWeapons, ...pseudoWeapons(traits)];
+  const weapon = key === 'cc' ? ccWeapons[0] : all.find((w) => w.key === key);
   return /** @type {Trooper} */ ({profile: p, option: o, traits, weapon, inCover: false, ftSize: 1, ...over});
 }
 

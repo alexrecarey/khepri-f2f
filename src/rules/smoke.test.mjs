@@ -14,7 +14,7 @@ import {fireteamHelps, targetedHelps} from './modifiers.js';
 import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {winState} from './smoke.js';
 import {W, albedo, combi, immune, jammer, mimetic, msv, flamer, hacker, minus3} from './testMatchups.mjs';
-import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, trooperWeaponLists} from './trooper.js';
 import {woundStates} from './woundStates.js';
 
 /** @typedef {import('../types.js').Trooper} Trooper */
@@ -46,7 +46,8 @@ const SW = {...W, ...weaponTable({
  */
 const side = (p, o, weaponKey, inCover = false) => {
   const traits = effectiveTraits(p, o);
-  const weapon = [...trooperWeapons(o, SW, traits), ...trooperCcWeapons(o, SW, traits), ...pseudoWeapons(traits)].find((w) => w.key === weaponKey) ?? null;
+  const {weapons, ccWeapons} = trooperWeaponLists(o, SW, traits);
+  const weapon = [...weapons, ...ccWeapons, ...pseudoWeapons(traits)].find((w) => w.key === weaponKey) ?? null;
   return /** @type {Trooper} */ ({profile: p, option: o, traits, weapon, inCover});
 };
 const grenades = option([{id: 1, name: 'Combi Rifle'}, {id: 45, name: 'Smoke Grenades'}, {id: 46, name: 'Eclipse Grenades'}, {id: 8, name: 'CC Weapon'}]);
@@ -175,7 +176,7 @@ test('Smoke is never the default weapon while there is another; Disco Baller sta
 
 test('a smoke weapon carries its best range band for the pick: Grenades 0-8", Launchers 16-24"; a non-smoke weapon none', () => {
   const o = option([{id: 45, name: 'x'}, {id: 46, name: 'x'}, {id: 195, name: 'x'}, {id: 76, name: 'x'}, {id: 1, name: 'x'}]);
-  const ws = trooperWeapons(o, SW, effectiveTraits(profile(), o));
+  const ws = trooperWeaponLists(o, SW, effectiveTraits(profile(), o)).weapons;
   assert.deepEqual(ws.map((w) => [w.key, w.smokeBand ?? null]), [['45:', 20], ['46:', 20], ['195:', 60], ['76:', 60], ['1:', null]]);
 });
 

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {ammoTag, buildLedger} from './ledger.js';
 import {deriveInputs} from './testFixtures.mjs';
 import {RANGE_BANDS, rangeModFor} from './ranges.js';
-import {pseudoWeapons, resolveSelection, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, resolveSelection} from './trooper.js';
 import {army} from '../army/testArmy.mjs';
 import {SIDES} from '../lib/side.js';
 
@@ -50,8 +50,8 @@ function randomSide(side) {
     const sel = {unitId: unit.id, factionId, groupId: group.id, profileId: group.profiles[0].id, optionId: option.id,
       inCover: rand() < 0.4, surpriseAttack: rand() < 0.5, ftSize: pickOne([1, 1, 2, 3, 4, 5])};
     // A unit, group and loadout from the data resolve, with the loadout.
-    const r = /** @type {ResolvedSide & {option: OptionRow}} */ (resolveSelection(army, sel));
-    const weapons = trooperWeapons(r.option, army.weapons, r.traits);
+    const r = /** @type {ResolvedSide} */ (resolveSelection(army, sel));
+    const weapons = r.weapons;
     const choices = [...weapons, ...pseudoWeapons(r.traits, side)];
     const w = rand() < 0.85 && weapons.length ? pickOne(weapons) : pickOne(choices);
     return /** @type {ResolvedSide} */ (resolveSelection(army, {...sel, weaponKey: w.key}));
@@ -112,8 +112,8 @@ test('dice line reads like the results: B, SV and the save value', () => {
     const group = unit.byFaction[factionId].groups[0];
     const option = /** @type {OptionRow} */ (group.options.find((o) => o.weapons.some((w) => w.name === weaponName)));
     const sel = {unitId: unit.id, factionId, groupId: group.id, profileId: group.profiles[0].id, optionId: option.id, ftSize: 1, ...extra};
-    const r = /** @type {ResolvedSide & {option: OptionRow}} */ (resolveSelection(army, sel));
-    const w = /** @type {WeaponEntry} */ (trooperWeapons(r.option, army.weapons, r.traits).find((x) => x.row.name === weaponName));
+    const r = /** @type {ResolvedSide} */ (resolveSelection(army, sel));
+    const w = /** @type {WeaponEntry} */ (r.weapons.find((x) => x.row.name === weaponName));
     return /** @type {ResolvedSide} */ (resolveSelection(army, {...sel, weaponKey: w.key}));
   };
   const active = side('Fusiliers', 'Combi Rifle');
@@ -148,9 +148,9 @@ test('ammo tag: N never shown, Plasma, Cont, Blast, in the order players write t
 test('BS Attack (SR-n) is its own line under the weapon PS, from the attacker', () => {
   // Cutter (TAG, BS Attack (SR-1)) with its MULTI HMG in AP Mode, vs Fusiliers.
   /** @param {Partial<Selection>} sel a trooper in the data, with its loadout */
-  const pick = (sel) => /** @type {ResolvedSide & {option: OptionRow}} */ (resolveSelection(army, sel));
+  const pick = (sel) => /** @type {ResolvedSide} */ (resolveSelection(army, sel));
   const cutter = pick({unitId: 12, factionId: 101, groupId: 1, optionId: 1});
-  const hmg = /** @type {WeaponEntry} */ (trooperWeapons(cutter.option, army.weapons, cutter.traits).find((w) => w.id === 4 && /^AP/.test(/** @type {string} */ (w.mode))));
+  const hmg = /** @type {WeaponEntry} */ (cutter.weapons.find((w) => w.id === 4 && /^AP/.test(/** @type {string} */ (w.mode))));
   const active = pick({unitId: 12, factionId: 101, groupId: 1, optionId: 1, weaponKey: hmg.key});
   const reactive = pick({unitId: 1, factionId: 101, groupId: 1, optionId: 1, weaponKey: '33:'});
   const derived = deriveInputs({active, reactive, rangeCm: 80});
@@ -170,8 +170,8 @@ test('AMMO: the weapon\'s own ammo, then each addition with its source', () => {
    */
   const side = (unitId, factionId, groupId, optionId) => {
     const sel = {unitId, factionId, groupId, optionId};
-    const r = /** @type {ResolvedSide & {option: OptionRow}} */ (resolveSelection(army, sel));
-    const w = trooperWeapons(r.option, army.weapons, r.traits)[0];
+    const r = /** @type {ResolvedSide} */ (resolveSelection(army, sel));
+    const w = r.weapons[0];
     return /** @type {ResolvedSide} */ (resolveSelection(army, {...sel, weaponKey: w.key}));
   };
   const target = /** @type {ResolvedSide} */ (resolveSelection(army, {unitId: 1, factionId: 101, groupId: 1, optionId: 1, weaponKey: '33:'}));

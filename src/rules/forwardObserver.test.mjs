@@ -20,7 +20,7 @@ import {assistedFireTraits} from './supportware.js';
 import {winState} from './smoke.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {SMOKE, W, bsAttack, combi, flamer, immune, label, mimetic, minus3, side, surprise, using, zoneDuel} from './testMatchups.mjs';
-import {trooperWeapons} from './trooper.js';
+import {trooperWeaponLists} from './trooper.js';
 import {woundStates} from './woundStates.js';
 
 /** @typedef {import('../types.js').LedgerSide} LedgerSide */
@@ -50,7 +50,7 @@ test('the skill is a weapon choice: B2, no PS, Targeted, no MODs of its own', ()
   assert.deepEqual([fo.key, fo.kind, label(fo)], ['fo', 'bs', 'Forward Observer · B2 · Targeted']);
   assert.deepEqual([noSavingRoll(fo.row), stateCaused(fo.row)], [true, 'Targeted']);
   // After the loadout's weapons in the list.
-  assert.deepEqual(trooperWeapons(combi, W, traits).map((w) => w.key), ['1:', 'fo']);
+  assert.deepEqual(trooperWeaponLists(combi, W, traits).weapons.map((w) => w.key), ['1:', 'fo']);
   assert.deepEqual(trooperForwardObserver(effectiveTraits(profile(), combi)), [], 'no skill, no choice');
   assert.deepEqual(fo.mods, parseWeaponMods(), 'no bracketed value read (rules/validateArmy.js stops on one)');
   // The army's own name, the English kept for the rules.
@@ -130,8 +130,8 @@ test('its MODs are capped like any roll\'s: -6 range, Mimetism (-6), cover -3 is
 test('never the default weapon while there is another', () => {
   const traits = effectiveTraits(profile({skills: [FO]}), combi);
   for (const role of /** @type {const} */ (['active', 'reactive'])) {
-    assert.equal(defaultWeapon(trooperWeapons(combi, W, traits), role)?.key, '1:', role);
-    assert.equal(defaultWeapon(trooperWeapons(option([]), W, traits), role)?.key, 'fo', role);
+    assert.equal(defaultWeapon(trooperWeaponLists(combi, W, traits).weapons, role)?.key, '1:', role);
+    assert.equal(defaultWeapon(trooperWeaponLists(option([]), W, traits).weapons, role)?.key, 'fo', role);
   }
 });
 
