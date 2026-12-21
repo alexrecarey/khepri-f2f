@@ -36,17 +36,21 @@ export const ALGUACIL = {...EMPTY_SIDE, unitId: 296, factionId: 501, groupId: 1,
 export const FUSILIER = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 2};
 
 /**
- * The problem if a check's opponent is gone from the data: its unit, or its
- * loadout (a release renumbering the options), which resolveSelection
- * leaves null.
+ * The problem if a check's opponent is gone from the data (its unit, or
+ * its loadout: a release renumbering the options, which resolveSelection
+ * leaves null) or can't be rolled against (a BS 0, no weapon): mirrored
+ * against itself, it gives no params.
  * @param {Army} army
  * @param {typeof ALGUACIL} sel
  * @param {string} name
  */
-function missing(army, sel, name) {
+function opponentProblems(army, sel, name) {
   const r = resolveSelection(army, sel);
-  return r?.profile && r.option ? []
-    : [`the check's opponent, ${name} (unit ${sel.unitId}, group ${sel.groupId}, option ${sel.optionId} in faction ${sel.factionId}), is not in the data: pick another in data/invariants.js`];
+  const who = `the check's opponent, ${name} (unit ${sel.unitId}, group ${sel.groupId}, option ${sel.optionId} in faction ${sel.factionId})`;
+  if (!(r?.profile && r.option)) return [`${who}, is not in the data: pick another in data/invariants.js`];
+  const v = matchupView(army, {A: sel, B: sel, rangeCm: 40});
+  return v.params ? []
+    : [`${who}, can't be rolled against (${(v.derived?.errors ?? []).map((e) => render(tEn, e)).join(' / ')}): pick another in data/invariants.js`];
 }
 
 // Every loadout, in every faction, as a selection on its first profile.
@@ -81,14 +85,16 @@ function once(seen, key, derive) {
 // The weapon list is resolveSelection's, which the side card shows as it is.
 /** @param {Army} army */
 export function suppressiveFireProblems(army) {
-  const gone = missing(army, ALGUACIL, 'Alguacil');
+  const gone = opponentProblems(army, ALGUACIL, 'Alguacil');
   if (gone.length) return gone;
   /** @type {Map<string, string[]>} */
   const seen = new Map();
   return everyLoadout(army).flatMap(({where, sel}) => {
     const r = resolveSelection(army, sel, 'B');
-    if (!r) return [];
-    return r.weapons.filter((x) => x.row.props.includes('Suppressive Fire')).flatMap((w) => once(seen, `${trooperKey(r)} ${w.key}`, () => {
+    const sf = (r?.weapons ?? []).filter((x) => x.row.props.includes('Suppressive Fire'));
+    if (!r || !sf.length) return [];
+    const trooper = trooperKey(r);
+    return sf.flatMap((w) => once(seen, `${trooper} ${w.key}`, () => {
       const v = matchupView(army, {A: ALGUACIL, B: {...sel, weaponKey: w.key, suppressiveFire: true}, rangeCm: 40});
       return [
         ...(w.kind === 'bs' ? [] : [`Suppressive Fire on a ${w.kind}, not a BS Attack`]),
@@ -106,7 +112,7 @@ export function suppressiveFireProblems(army) {
 // rules/matchup.js names the profile.
 /** @param {Army} army */
 export function forwardObserverProblems(army) {
-  const gone = missing(army, FUSILIER, 'Fusilier');
+  const gone = opponentProblems(army, FUSILIER, 'Fusilier');
   if (gone.length) return gone;
   /** @type {Map<string, string[]>} */
   const seen = new Map();

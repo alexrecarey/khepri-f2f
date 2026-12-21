@@ -306,11 +306,12 @@ test('Team-Ops upgrades: a CC weapon is rolled, not warned about (Shasvastii Tea
 test('army.json: every Team-Ops upgrade weapon has a weapon button or is in the "not rolled" warning, never both', () => {
   assert.deepEqual(teamOpsWeaponProblems(army), []);
   // Haqqislam Team-Ops' upgrade 4 gives an E/Marat (rolled) and a Viral
-  // Mine (not): the mine's chart renamed E/Marat.
+  // Mine (not): the mine's chart renamed E/Marat. Reported for every
+  // option of its three profile groups (options 1-6, 1-4, 1-2).
   const mine = String(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Viral Mine'));
   const weapons = {...army.weapons, [mine]: army.weapons[mine].map((r) => ({...r, name: 'E/Marat'}))};
   const unit = byIsc('Haqqislam Team-Ops');
-  assert.deepEqual([...new Set(teamOpsWeaponProblems({...army, weapons, units: [unit]}))].sort(), [1, 2, 3, 4, 5, 6].map((o) =>
+  assert.deepEqual(teamOpsWeaponProblems({...army, weapons, units: [unit]}).sort(), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6].map((o) =>
     `Haqqislam Team-Ops upgrade 4 (E/Marat, Viral Mine), option ${o}: E/Marat: button true, warned true`));
 });
 
