@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-21T11:03:16.695Z",
+ "generatedAt": "2026-12-21T11:29:50.326Z",
  "source": "https://api.corvusbelli.com/army (Corvus Belli, Infinity Army). Unofficial snapshot.",
  "factions": {
   "101": {
@@ -8,6 +8,14 @@
    "slug": "panoceania",
    "parent": 101,
    "logo": "https://assets.corvusbelli.net/army/img/logo/factions/panoceania.svg",
+   "version": "7.26351.308"
+  },
+  "104": {
+   "id": 104,
+   "name": "Neoterran Capitaline Army",
+   "slug": "neoterran-capitaline-army",
+   "parent": 101,
+   "logo": "https://assets.corvusbelli.net/army/img/logo/factions/neoterran-capitaline-army.svg",
    "version": "7.26351.308"
   },
   "501": {
@@ -300,7 +308,8 @@
    "name": "FUSILIERS",
    "slug": "fusiliers",
    "inFactions": [
-    101
+    101,
+    104
    ],
    "byFaction": {
     "101": {
@@ -586,9 +595,297 @@
        ]
       }
      ]
+    },
+    "104": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Fusiliers",
+       "category": "Line Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "FUSILIERS",
+         "type": "LI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 13,
+         "bs": 12,
+         "ph": 10,
+         "wip": 12,
+         "arm": 1,
+         "bts": 0,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 5,
+         "skills": [],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "FUSILIER",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "FUSILIER",
+         "points": 18,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "FUSILIER",
+         "points": 15,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 58,
+           "name": "Missile Launcher"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 5,
+         "name": "FUSILIER",
+         "points": 16,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "FUSILIER",
+         "points": 15,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": [
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "FUSILIER",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 12,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 260,
+           "name": "Commlink",
+           "extra": [
+            "+1"
+           ]
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
     }
    },
-   "crest": "fusiliers-1-1"
+   "crest": "fusiliers-1-1",
+   "fireteam": {
+    "all": 5,
+    "fto": 5
+   }
   },
   {
    "id": 1926,
@@ -596,10 +893,598 @@
    "name": "INDIGO TEAM-OPS",
    "slug": "indigo-team-ops",
    "inFactions": [
-    101
+    101,
+    104
    ],
    "byFaction": {
     "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Indigo-1 Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "INDIGO-1 SPEC-OPS",
+         "type": "MI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 13,
+         "bs": 13,
+         "ph": 11,
+         "wip": 12,
+         "arm": 2,
+         "bts": 3,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "Shock"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "INDIGO-1",
+         "points": 23,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "INDIGO-1",
+         "points": 21,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "INDIGO-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": [
+          {
+           "id": 237,
+           "name": "GizmoKit"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "INDIGO-1",
+         "points": 17,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 5,
+         "name": "INDIGO-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "INDIGO-1",
+         "points": 19,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "Indigo Heavy Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "INDIGO HEAVY SPEC-OPS",
+         "type": "HI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 15,
+         "bs": 14,
+         "ph": 12,
+         "wip": 12,
+         "arm": 4,
+         "bts": 3,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 114,
+           "name": "Multispectral Visor L1"
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "indigo-team-ops-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "INDIGO HEAVY",
+         "points": 40,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "INDIGO HEAVY",
+         "points": 42,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 30,
+           "name": "Feuerbach",
+           "extra": [
+            "PS=4"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "INDIGO HEAVY",
+         "points": 34,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "INDIGO HEAVY",
+         "points": 36,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "isc": "Blueberry SpecBots",
+       "category": "Support Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "BLUEBERRY SPECBOTS",
+         "type": "REM",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 13,
+         "bs": 11,
+         "ph": 10,
+         "wip": 13,
+         "arm": 0,
+         "bts": 3,
+         "w": 1,
+         "str": true,
+         "s": 1,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 235,
+           "name": "Remote Presence"
+          },
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 113,
+           "name": "360º Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "indigo-team-ops-3-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "BLUEBERRY SPECBOT_1",
+         "points": 6,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "name": "BLUEBERRY SPECBOT_2",
+         "points": 14,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    },
+    "104": {
      "groups": [
       {
        "id": 1,
@@ -1368,7 +2253,8 @@
    "name": "MAXIMUS, Optimate and HexaDome Legend",
    "slug": "maximus",
    "inFactions": [
-    101
+    101,
+    104
    ],
    "byFaction": {
     "101": {
@@ -1721,6 +2607,372 @@
           {
            "id": 119,
            "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    },
+    "104": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Maximus, Optimate and HexaDome Legend",
+       "category": "Character",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "MAXIMUS, Optimate and HexaDome Legend",
+         "type": "TAG",
+         "move": [
+          15,
+          10
+         ],
+         "cc": 24,
+         "bs": 14,
+         "ph": 13,
+         "wip": 13,
+         "arm": 6,
+         "bts": 6,
+         "w": 4,
+         "str": true,
+         "s": 6,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 240,
+           "name": "CC Attack",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "SR-1"
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+2\""
+           ]
+          },
+          {
+           "id": 39,
+           "name": "Natural Born Warrior"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "ARM"
+           ]
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "POS"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          },
+          {
+           "id": 246,
+           "name": "Transmutation",
+           "extra": [
+            "Escape System -3"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 239,
+           "name": "ECM: Guided",
+           "extra": [
+            "-6"
+           ]
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 82,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 80,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 230,
+           "name": "AP Thunderbolt",
+           "extra": [
+            "+2B"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 84,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          },
+          {
+           "id": 52,
+           "name": "Inspiring Leadership"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "Operator Maximus",
+       "category": "Character",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "OPERATOR MAXIMUS",
+         "type": "MI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 22,
+         "bs": 13,
+         "ph": 13,
+         "wip": 13,
+         "arm": 3,
+         "bts": 3,
+         "w": 4,
+         "str": false,
+         "s": 2,
+         "ava": -1,
+         "skills": [
+          {
+           "id": 240,
+           "name": "CC Attack",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+1\""
+           ]
+          },
+          {
+           "id": 39,
+           "name": "Natural Born Warrior"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "ARM"
+           ]
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          }
+         ],
+         "equip": [],
+         "weapons": [],
+         "crest": "maximus-optimate-and-hexadome-legend-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "OPERATOR MAXIMUS",
+         "points": 82,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "OPERATOR MAXIMUS",
+         "points": 80,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 230,
+           "name": "AP Thunderbolt",
+           "extra": [
+            "+2B"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "OPERATOR MAXIMUS",
+         "points": 84,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          },
+          {
+           "id": 52,
+           "name": "Inspiring Leadership"
           }
          ],
          "equip": []
@@ -2855,6 +4107,575 @@
    "crest": "puppetactica-company-1-1"
   },
   {
+   "id": 9,
+   "isc": "Swiss Guard",
+   "name": "SWISS GUARD",
+   "slug": "swiss-guard",
+   "inFactions": [
+    101,
+    104
+   ],
+   "byFaction": {
+    "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Swiss Guard",
+       "category": "Headquarters Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "SWISS GUARD",
+         "type": "HI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 15,
+         "bs": 15,
+         "ph": 14,
+         "wip": 13,
+         "arm": 5,
+         "bts": 6,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 29,
+           "name": "Camouflage"
+          },
+          {
+           "id": 238,
+           "name": "Hidden Deployment"
+          },
+          {
+           "id": 28,
+           "name": "Mimetism",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 164,
+           "name": "Stealth"
+          }
+         ],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 2,
+         "name": "SWISS GUARD",
+         "points": 56,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "SWISS GUARD",
+         "points": 60,
+         "swc": "2",
+         "weapons": [
+          {
+           "id": 28,
+           "name": "Light Shotgun"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Missile Launcher",
+           "extra": [
+            "+1SD"
+           ]
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "SWISS GUARD",
+         "points": 56,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          },
+          {
+           "id": 82,
+           "name": "Flammenspeer"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ]
+        },
+        {
+         "id": 6,
+         "name": "SWISS GUARD",
+         "points": 47,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 82,
+           "name": "Flammenspeer"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          },
+          {
+           "id": 19,
+           "name": "Martial Arts L1"
+          },
+          {
+           "id": 274,
+           "name": "CC=21"
+          },
+          {
+           "id": 161,
+           "name": "Forward Deployment",
+           "extra": [
+            "+4\""
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 145,
+           "name": "Killer Hacking Device"
+          },
+          {
+           "id": 169,
+           "name": "TinBot: Firewall",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "statOverrides": {
+          "cc": 21
+         }
+        },
+        {
+         "id": 7,
+         "name": "SWISS GUARD",
+         "points": 61,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 58,
+           "name": "Missile Launcher",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 28,
+           "name": "Light Shotgun"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    },
+    "104": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Swiss Guard",
+       "category": "Headquarters Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "SWISS GUARD",
+         "type": "HI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 15,
+         "bs": 15,
+         "ph": 14,
+         "wip": 13,
+         "arm": 5,
+         "bts": 6,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 2,
+         "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 29,
+           "name": "Camouflage"
+          },
+          {
+           "id": 238,
+           "name": "Hidden Deployment"
+          },
+          {
+           "id": 28,
+           "name": "Mimetism",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 164,
+           "name": "Stealth"
+          }
+         ],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 2,
+         "name": "SWISS GUARD",
+         "points": 56,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "SWISS GUARD",
+         "points": 60,
+         "swc": "2",
+         "weapons": [
+          {
+           "id": 28,
+           "name": "Light Shotgun"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Missile Launcher",
+           "extra": [
+            "+1SD"
+           ]
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "SWISS GUARD",
+         "points": 56,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          },
+          {
+           "id": 82,
+           "name": "Flammenspeer"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ]
+        },
+        {
+         "id": 6,
+         "name": "SWISS GUARD",
+         "points": 47,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 82,
+           "name": "Flammenspeer"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          },
+          {
+           "id": 19,
+           "name": "Martial Arts L1"
+          },
+          {
+           "id": 274,
+           "name": "CC=21"
+          },
+          {
+           "id": 161,
+           "name": "Forward Deployment",
+           "extra": [
+            "+4\""
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 145,
+           "name": "Killer Hacking Device"
+          },
+          {
+           "id": 169,
+           "name": "TinBot: Firewall",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "statOverrides": {
+          "cc": 21
+         }
+        },
+        {
+         "id": 7,
+         "name": "SWISS GUARD",
+         "points": 61,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 58,
+           "name": "Missile Launcher",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 145,
+           "name": "Pulzar"
+          },
+          {
+           "id": 28,
+           "name": "Light Shotgun"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 6,
+           "name": "AP CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "swiss-guard-1-1"
+  },
+  {
    "id": 1848,
    "isc": "Switchers Gruppa",
    "name": "SWITCHERS GRUPPA",
@@ -3634,6 +5455,26 @@
     ]
    }
   ],
+  "6": [
+   {
+    "name": "AP CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": null,
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "CC"
+    ]
+   }
+  ],
   "11": [
    {
     "name": "DA CC Weapon",
@@ -3830,6 +5671,36 @@
     "save": {
      "attr": "ARM",
      "halved": true
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "28": [
+   {
+    "name": "Light Shotgun",
+    "mode": null,
+    "burst": 2,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 6
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
     },
     "saveRolls": 1,
     "props": []
@@ -4483,6 +6354,80 @@
     ]
    }
   ],
+  "82": [
+   {
+    "name": "Flammenspeer",
+    "mode": "Blast Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Continuous Damage",
+     "Disposable (2)",
+     "Impact Template (Circular)"
+    ]
+   },
+   {
+    "name": "Flammenspeer",
+    "mode": "Hit Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Continuous Damage",
+     "Disposable (2)"
+    ]
+   }
+  ],
   "85": [
    {
     "name": "AP Marksman Rifle",
@@ -4624,6 +6569,26 @@
     },
     "saveRolls": 1,
     "props": []
+   }
+  ],
+  "145": [
+   {
+    "name": "Pulzar",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "BTS"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Intuitive Attack",
+     "Direct Template (Large Teardrop)"
+    ]
    }
   ],
   "150": [
