@@ -21,12 +21,13 @@ import {render} from '../i18n/message.js';
 import {RULES_CHECKS} from '../rules/invariants.js';
 import {resolveSelection} from '../rules/trooper.js';
 import {buildIndex} from '../search/buildIndex.js';
-import {createSearch} from '../search/search.js';
+import {rowFinder} from '../search/search.js';
 import {matchupView} from '../state/matchupView.js';
 import {EMPTY_SIDE} from '../state/schema.js';
 
 /** @typedef {import('../types.js').Army} Army */
 /** @typedef {import('../types.js').Params} Params */
+/** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 
 // The opponent in the checks below, and in the tests of Suppressive Fire
 // (state/matchupView.test.mjs): an Alguacil with a Combi Rifle, a Fusilier
@@ -56,23 +57,46 @@ const everyLoadout = (army) => army.units.flatMap((u) => Object.entries(u.byFact
     sel: {...EMPTY_SIDE, unitId: u.id, factionId: Number(f), groupId: g.id, profileId: g.profiles[0].id, optionId: o.id},
   })))));
 
+// What the checks below read of a trooper: troopers alike in profile,
+// traits and loadout weapons roll alike, so each is derived once, and its
+// report goes to every loadout that has it (in each army, under its own
+// name). The unit and the army decide besides only what no check here
+// turns on (a Supportware, a Fireteam, a Team-Ops pick).
+/** @param {ResolvedSide} r */
+const trooperKey = (r) => JSON.stringify([r.profile, r.traits, r.option?.weapons]);
+
+/**
+ * derive() the first time `key` is asked for, then what it gave.
+ * @param {Map<string, string[]>} seen
+ * @param {string} key
+ * @param {() => string[]} derive
+ */
+function once(seen, key, derive) {
+  if (!seen.has(key)) seen.set(key, derive());
+  return /** @type {string[]} */ (seen.get(key));
+}
+
 // Every weapon with the Suppressive Fire Trait is a BS Attack that fires in
 // SF Mode on the reactive: the chip shows, is on, and the Burst is SF Mode's 3.
+// The weapon list is resolveSelection's, which the side card shows as it is.
 /** @param {Army} army */
 export function suppressiveFireProblems(army) {
   const gone = missing(army, ALGUACIL, 'Alguacil');
   if (gone.length) return gone;
+  /** @type {Map<string, string[]>} */
+  const seen = new Map();
   return everyLoadout(army).flatMap(({where, sel}) => {
-    const plain = matchupView(army, {A: ALGUACIL, B: sel, rangeCm: 40});
-    return plain.B.weapons.filter((x) => x.row.props.includes('Suppressive Fire')).flatMap((w) => {
+    const r = resolveSelection(army, sel, 'B');
+    if (!r) return [];
+    return r.weapons.filter((x) => x.row.props.includes('Suppressive Fire')).flatMap((w) => once(seen, `${trooperKey(r)} ${w.key}`, () => {
       const v = matchupView(army, {A: ALGUACIL, B: {...sel, weaponKey: w.key, suppressiveFire: true}, rangeCm: 40});
       return [
-        ...(w.kind === 'bs' ? [] : [`${where} ${w.key}: Suppressive Fire on a ${w.kind}, not a BS Attack`]),
-        ...(w.suppressive ? [] : [`${where} ${w.key}: Suppressive Fire Trait, but not fired in SF Mode`]),
-        ...(v.B.suppressiveFireChip && v.B.suppressiveFireOn ? [] : [`${where} ${w.key}: no Suppressive Fire chip, or it isn't on`]),
-        ...(v.params?.burstB === 3 ? [] : [`${where} ${w.key}: Burst ${v.params?.burstB} in SF Mode, not 3`]),
+        ...(w.kind === 'bs' ? [] : [`Suppressive Fire on a ${w.kind}, not a BS Attack`]),
+        ...(w.suppressive ? [] : ['Suppressive Fire Trait, but not fired in SF Mode']),
+        ...(v.B.suppressiveFireChip && v.B.suppressiveFireOn ? [] : ['no Suppressive Fire chip, or it isn\'t on']),
+        ...(v.params?.burstB === 3 ? [] : [`Burst ${v.params?.burstB} in SF Mode, not 3`]),
       ];
-    });
+    }).map((p) => `${where} ${w.key}: ${p}`));
   });
 }
 
@@ -84,29 +108,32 @@ export function suppressiveFireProblems(army) {
 export function forwardObserverProblems(army) {
   const gone = missing(army, FUSILIER, 'Fusilier');
   if (gone.length) return gone;
+  /** @type {Map<string, string[]>} */
+  const seen = new Map();
   return everyLoadout(army).flatMap(({where, fid, sel}) => {
     const at = `${where} (${fid})`;
-    const plain = matchupView(army, {A: sel, B: FUSILIER, rangeCm: 40});
-    const has = Boolean(plain.A.resolved?.traits?.skills.some((k) => k.id === SKILL.FORWARD_OBSERVER));
-    const offered = plain.A.weapons.filter((w) => w.key === 'fo').length;
+    const r = resolveSelection(army, sel, 'A');
+    const has = Boolean(r?.traits?.skills.some((k) => k.id === SKILL.FORWARD_OBSERVER));
+    const offered = (r?.weapons ?? []).filter((w) => w.key === 'fo').length;
     if (offered !== (has ? 1 : 0)) return [`${at}: Forward Observer offered ${offered} times, the trooper ${has ? 'has' : 'hasn\'t'} the skill`];
-    if (!has) return [];
-    return [
-      ...(plain.A.resolved?.weapon?.key === 'fo' ? [`${at}: Forward Observer is the default`] : []),
+    // The skill means a resolved trooper.
+    if (!r || !has) return [];
+    return once(seen, trooperKey(r), () => [
+      ...(matchupView(army, {A: sel, B: FUSILIER, rangeCm: 40}).A.resolved?.weapon?.key === 'fo' ? [': Forward Observer is the default'] : []),
       ...[20, 60, 120, 240, 300].flatMap((rangeCm) => {
         const v = matchupView(army, {A: {...sel, weaponKey: 'fo'}, B: FUSILIER, rangeCm});
-        if (/** @type {number} */ (plain.A.resolved?.profile?.wip) <= 0) {
+        if (/** @type {number} */ (r.profile?.wip) <= 0) {
           const errors = (v.derived?.errors ?? []).map((e) => render(tEn, e));
           return v.params === null && JSON.stringify(errors) === JSON.stringify(['Active: this profile cannot make BS attacks; pick Dodge'])
-            ? [] : [`${at} at ${rangeCm} cm: no WIP, but not refused as a BS attack (${errors.join('; ')})`];
+            ? [] : [` at ${rangeCm} cm: no WIP, but not refused as a BS attack (${errors.join('; ')})`];
         }
         const p = /** @type {Params} */ (v.params);
         return [
-          ...(p.successValueA >= LIMITS.successValue[0] && p.successValueA <= LIMITS.successValue[1] ? [] : [`${at} at ${rangeCm} cm: SV ${p.successValueA} outside LIMITS.successValue`]),
-          ...(p.ammoA === 'STATE' ? [] : [`${at} at ${rangeCm} cm: ammo ${p.ammoA}, not STATE`]),
+          ...(p.successValueA >= LIMITS.successValue[0] && p.successValueA <= LIMITS.successValue[1] ? [] : [` at ${rangeCm} cm: SV ${p.successValueA} outside LIMITS.successValue`]),
+          ...(p.ammoA === 'STATE' ? [] : [` at ${rangeCm} cm: ammo ${p.ammoA}, not STATE`]),
         ];
       }),
-    ];
+    ]).map((p) => at + p);
   });
 }
 
@@ -117,14 +144,15 @@ export function forwardObserverProblems(army) {
 /** @param {Army} army */
 export function findRowProblems(army) {
   const index = buildIndex(army, tEn);
-  const searcher = createSearch(index);
+  // The finder alone: the search's word lists would double the memory.
+  const findRow = rowFinder(index);
   const indexed = new Set(index.rows.map((r) => `${r.unitId}:${r.groupId}:${r.optionId}`));
   return army.units.flatMap((unit) => Object.entries(unit.byFaction).flatMap(([factionId, entry]) => entry.groups.flatMap((group) => group.options
     // Not indexed: a Lieutenant twin.
     .filter((option) => indexed.has(`${unit.id}:${group.id}:${option.id}`))
     .flatMap((option) => {
       const where = `${unit.isc} ${group.id}/${option.id} from ${factionId}`;
-      const id = searcher.findRow({unitId: unit.id, groupId: group.id, optionId: option.id, armyFactionId: Number(factionId)});
+      const id = findRow({unitId: unit.id, groupId: group.id, optionId: option.id, armyFactionId: Number(factionId)});
       if (id == null) return [`${where}: not found`];
       const r = index.rows[id];
       const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
