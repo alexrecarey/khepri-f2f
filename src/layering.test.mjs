@@ -46,14 +46,27 @@ function* modules(dir) {
 // specifiers. Lines that are comments are skipped, so prose about imports
 // does not count. A JSDoc block (`/** … */`) is types, not prose: every
 // `import('…')` in it is read, on whichever line of the block it sits.
+// A statement whose `{` list runs over several lines (`import {\n a,\n} from
+// '…'`) is joined up to its `}` first, so its `from` is read too.
 const STATIC = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]/;
+const OPENS_LIST = /^\s*(?:import|export)\s+(?:[\w$]+\s*,\s*)?\{[^}]*$/;
 const SIDE_EFFECT = /^\s*import\s*['"]([^'"]+)['"]/;
 const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
 // With types false, only what runs: the JSDoc type imports are left out.
 export function specifiers(source, {types = true} = {}) {
   const out = [];
   let inJsdoc = false;
-  for (const line of source.split('\n')) {
+  let open = null;
+  for (const raw of source.split('\n')) {
+    if (open !== null) {
+      open += ` ${raw}`;
+      if (!raw.includes('}')) continue;
+    } else if (OPENS_LIST.test(raw)) {
+      open = raw;
+      continue;
+    }
+    const line = open ?? raw;
+    open = null;
     if (inJsdoc || /^\s*\/\*\*/.test(line)) {
       if (types) for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
       // The block goes on unless it closes on this line (after its `/**`).
@@ -138,10 +151,23 @@ test('layering: army/ imports only i18n/message.js from i18n/', () => {
   assert.deepEqual(offenders, []);
 });
 
-test('layering: specifiers() reads static, re-export, dynamic and JSDoc type imports, not comments', () => {
+test('layering: specifiers() reads static (one line or several), re-export, dynamic and JSDoc type imports, not comments', () => {
   const src = [
     "import a from './a.js';",
     "import {b, c as d} from '../b/c.js';",
+    "import {",
+    "  m1,",
+    "  m2 as m3,",
+    "} from './multi.js';",
+    "import M, {",
+    "  n,",
+    "} from './multi-default.js';",
+    "export {",
+    "  o,",
+    "} from './multi-export.js';",
+    "export {",
+    "  local,",
+    "};",
     "export {e} from './e.js';",
     "import './side.css';",
     "// import x from './comment.js';",
@@ -157,15 +183,17 @@ test('layering: specifiers() reads static, re-export, dynamic and JSDoc type imp
     "// a type import('./prose.js') in prose",
     "// x ??= import('./lazy.js')",
   ].join('\n');
-  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../ui/Chips.jsx', '../h.js', '../i.js']);
-  assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js']);
+  assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './multi.js', './multi-default.js', './multi-export.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../ui/Chips.jsx', '../h.js', '../i.js']);
+  assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './multi.js', './multi-default.js', './multi-export.js', './e.js', './side.css', './f.js']);
 });
 
 // The updater Worker will import armyInvariants: nothing it loads may need
-// a browser, Vite or Node (React, `virtual:` modules, `node:`), or draw (ui/).
-test('layering: data/invariants.js loads no React, virtual:, node: or ui/ module', () => {
+// a browser, Vite or Node, or draw (ui/). So the one package it loads is
+// valibot (the schemas); a new one (React, `virtual:`, `node:`...) is
+// checked by hand before it is added here.
+test('layering: data/invariants.js loads only valibot, and no ui/ module', () => {
   const [files, bare] = importGraph(join(ROOT, 'src', 'data', 'invariants.js'));
   assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
   assert.deepEqual(files.filter((f) => layerOf(join(ROOT, f)) === 'ui' || /\.jsx$/.test(f)), []);
-  assert.deepEqual(bare.filter((s) => /^(react|react-dom|preact)(\/|$)|^(virtual|node):/.test(s)), [], bare.join(', '));
+  assert.deepEqual(bare.sort(), ['valibot']);
 });
