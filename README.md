@@ -98,7 +98,8 @@ names, joined ammo, the Saving Roll columns, "BS=12" loadout skills; see
 (`src/rules/validateArmy.js`), and every shape and bound the code assumes holds
 (at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
 Anything new stops the script with a list to look at: teach the rules about
-it, or mark it as known. Raw downloads
+it, or mark it as known. A check that throws on a release (a shape it doesn't
+expect) is listed apart, by name: fix the check. Raw downloads
 are kept in `.cache/army`, so `yarn fetch-army --offline` rebuilds after a
 code change without hitting the API.
 
