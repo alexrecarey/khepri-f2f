@@ -54,6 +54,25 @@ test('a check whose opponent is gone, as a unit or a loadout, reports that alone
   }
 });
 
+// The opponent at BS 0: it resolves, but no BS Attack can be rolled with
+// it (Forward Observer read its null roll and threw before). A Zhanshi
+// (unit 124) gives Forward Observer a trooper to check.
+/** @param {UnitRow} u */
+const bs0 = (u) => ({...u, byFaction: Object.fromEntries(Object.entries(u.byFaction).map(([f, e]) => [f, {
+  ...e, groups: e.groups.map((g) => ({...g, profiles: g.profiles.map((p) => ({...p, bs: 0}))})),
+}]))});
+
+test('a check whose opponent can\'t be rolled against reports that alone', () => {
+  const why = 'Active: this profile cannot make BS attacks; pick Dodge / Reactive: this profile cannot make BS attacks; pick Dodge or No ARO';
+  const alguacil = `the check's opponent, Alguacil (unit 296, group 1, option 1 in faction 501), can't be rolled against (${why}): pick another in data/invariants.js`;
+  const fusilier = `the check's opponent, Fusilier (unit 1, group 1, option 2 in faction 101), can't be rolled against (${why}): pick another in data/invariants.js`;
+  for (const [check, id, problem] of /** @type {const} */ ([[suppressiveFireProblems, ALGUACIL.unitId, alguacil], [forwardObserverProblems, FUSILIER.unitId, fusilier]])) {
+    const units = release([unit(124)]).units.map((u) => (u.id === id ? bs0(u) : u));
+    assert.deepEqual(check({...army, units}), [problem], check.name);
+    assert.deepEqual(armyInvariants({...army, units}).failed, [], `${check.name}: no check fails`);
+  }
+});
+
 // Three shapes no check expects, each a throw before armyInvariants caught
 // them: reported by the check's name, and the other checks still report
 // (a crest that is no slug, given to the same unit).

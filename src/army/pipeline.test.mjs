@@ -82,7 +82,7 @@ test('validation catches what a new release could change under the rules', () =>
 
   // A loadout weapon whose chart is gone: it would have no button.
   const uncharted = problemsAfter((a) => { combiRifleOption(a).weapons.find((x) => x.name === 'Combi Rifle').id = 99999; });
-  assert.ok(uncharted.some((p) => p.startsWith('weapon id 99999 has no chart in the data (')), uncharted.join('\n'));
+  assert.deepEqual(uncharted, ['weapon id 99999 has no chart in the data (Acmon, Sergeant of Dactyls (702) ACMON)']);
 
   // Forward Observer reads no bracketed value (army/forwardObserver.js): any one stops the pipeline.
   const fo = problemsAfter((a) => {

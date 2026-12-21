@@ -505,15 +505,16 @@ test('Suppressive Fire: a MULTI Rifle\'s AP and Shock Modes fire in SF Mode, its
 test('army.json: every weapon with the Suppressive Fire Trait is a BS Attack that fires in SF Mode on the reactive', () => {
   assert.deepEqual(suppressiveFireProblems(army), []);
   // A release giving a Chain Rifle the Trait: a template with it, not fired
-  // in SF Mode, with no chip and its own Burst. Every report, once.
+  // in SF Mode, with no chip and its own Burst. Every report, once in each
+  // of the Gators' two armies.
   const chain = String(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Chain Rifle'));
   const weapons = {...army.weapons, [chain]: army.weapons[chain].map((r) => ({...r, props: [...r.props, 'Suppressive Fire']}))};
   const gator = unitByIsc("'Gator' Squadron");
   const problems = suppressiveFireProblems({...army, weapons, units: army.units.filter((u) => u.id === alguacil.unitId || u === gator)});
-  assert.deepEqual([...new Set(problems)].sort(), [
+  assert.deepEqual([...problems].sort(), [
     'Burst 1 in SF Mode, not 3', 'Suppressive Fire Trait, but not fired in SF Mode',
     'Suppressive Fire on a template, not a BS Attack', 'no Suppressive Fire chip, or it isn\'t on',
-  ].map((p) => `'Gator' Squadron GATOR ${chain}:: ${p}`));
+  ].flatMap((p) => [p, p]).map((p) => `'Gator' Squadron GATOR ${chain}:: ${p}`));
 });
 
 test('Dodge toggles: the view lists them for the picked Dodge, on or off; none for another pick', () => {
@@ -597,7 +598,7 @@ test('army.json sweep: every Forward Observer loadout offers it, never by defaul
   const changed = (id, change) => {
     const unit = structuredClone(/** @type {import('../types.js').UnitRow} */ (unitById(army, id)));
     for (const {groups} of Object.values(unit.byFaction)) for (const g of groups) change(g);
-    return [...new Set(forwardObserverProblems({...army, units: army.units.filter((u) => u.id === fusilier.unitId).concat(unit)}))].sort();
+    return forwardObserverProblems({...army, units: army.units.filter((u) => u.id === fusilier.unitId).concat(unit)}).sort();
   };
   assert.deepEqual(changed(1599, (g) => { for (const o of g.options) o.weapons = []; }),
     [201, 204, 205, 1002].map((f) => `Bìxié, the Jade Champion BÌXIÉ (${f}): Forward Observer is the default`).sort());
