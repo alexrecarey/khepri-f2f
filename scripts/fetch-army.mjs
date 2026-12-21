@@ -17,7 +17,8 @@
 //                every value the rules read is one they understand
 //                (src/rules/validateArmy.js), and every shape and bound the
 //                code assumes holds; any problem stops the build with the
-//                list of what to look at
+//                list of what to look at, and so does a check that could
+//                not run on the release (listed apart: fix the check)
 //   5. crests    each profile's unit crest as a slug (unit.crest, or
 //                profile.crest where a profile has its own); yarn fetch-army
 //                then runs scripts/crests/sync.mjs, which uploads any new
@@ -275,11 +276,21 @@ async function main() {
     console.warn(`Unresolved names: ${[...unresolved].join(', ')}`);
   }
   // The snapshot is the Army, plus where and when it came from.
-  const problems = [...unknownValues, ...armyInvariants(/** @type {import('../src/types.js').Army} */ (data))];
-  if (problems.length > 0) {
-    console.error(`\n${problems.length} problem(s) the calculator can't take yet; army.json not written:`);
-    for (const p of problems) console.error(`  - ${p}`);
-    console.error('\nFor each one, teach the rules about it, or list a new value as known in src/rules/validateArmy.js.');
+  const checked = armyInvariants(/** @type {import('../src/types.js').Army} */ (data));
+  const problems = [...unknownValues, ...checked.problems];
+  if (problems.length > 0 || checked.failed.length > 0) {
+    if (problems.length > 0) {
+      console.error(`\n${problems.length} problem(s) the calculator can't take yet:`);
+      for (const p of problems) console.error(`  - ${p}`);
+      console.error('For each one, teach the rules about it, or list a new value as known in src/rules/validateArmy.js.');
+    }
+    // A check that threw on this release: the data may be fine, the check can't tell.
+    if (checked.failed.length > 0) {
+      console.error(`\n${checked.failed.length} check(s) could not run on this release:`);
+      for (const p of checked.failed) console.error(`  - ${p}`);
+      console.error('Fix each check for the release\'s new shape.');
+    }
+    console.error('\narmy.json not written.');
     process.exit(1);
   }
 

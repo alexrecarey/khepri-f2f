@@ -1,11 +1,13 @@
 // The army data invariants, all in one place: armyInvariants(army) lists
-// every problem a new Army release has for the code (empty: fine). The one
-// entry point scripts/fetch-army.mjs (and the updater Worker, to come) call
-// before the data goes live; each check also has a test on the committed
-// army.json. The checks live with the layer they need (army/invariants.js,
-// rules/invariants.js); the ones here read the screens' view (state/) or the
-// picker's search (search/), and data/ is a layer that may import both.
-// Pure: no Node, no test runner.
+// every problem a new Army release has for the code, and every check that
+// could not run on it (both empty: fine). The one entry point
+// scripts/fetch-army.mjs (and the updater Worker, to come) call before the
+// data goes live. The checks live with the layer they need
+// (army/invariants.js, rules/invariants.js); the ones here read the
+// screens' view (state/) or the picker's search (search/), and data/ is a
+// layer that may import both (and nothing below it imports data/).
+// Pure, and importable by a Worker: no Node, React, ui/ or test runner
+// (src/layering.test.mjs checks).
 import {rootFaction} from '../army/factions.js';
 import {SKILL} from '../army/ids.js';
 import {LIMITS} from '../engine/params.js';
@@ -21,17 +23,25 @@ import {EMPTY_SIDE} from '../state/schema.js';
 /** @typedef {import('../types.js').Army} Army */
 /** @typedef {import('../types.js').Params} Params */
 
-// The other side in the checks below: a line trooper with a Combi Rifle.
-const ALGUACIL = {...EMPTY_SIDE, unitId: 296, factionId: 501, groupId: 1, optionId: 1};
-const FUSILIER = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 2};
+// The opponent in the checks below, and in the tests of Suppressive Fire
+// (state/matchupView.test.mjs): an Alguacil with a Combi Rifle, a Fusilier
+// with an HMG.
+export const ALGUACIL = {...EMPTY_SIDE, unitId: 296, factionId: 501, groupId: 1, optionId: 1};
+export const FUSILIER = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 2};
 
 /**
- * The problem if a check's other side is gone from the data.
+ * The problem if a check's opponent is gone from the data: its unit, or its
+ * loadout (a release renumbering the options), which resolveSelection
+ * leaves null.
  * @param {Army} army
  * @param {typeof ALGUACIL} sel
  * @param {string} name
  */
-const missing = (army, sel, name) => (resolveSelection(army, sel) ? [] : [`${name} (unit ${sel.unitId}, option ${sel.optionId} in ${sel.factionId}), the other side of a check, is not in the data: pick another in data/invariants.js`]);
+function missing(army, sel, name) {
+  const r = resolveSelection(army, sel);
+  return r?.profile && r.option ? []
+    : [`the check's opponent, ${name} (unit ${sel.unitId}, group ${sel.groupId}, option ${sel.optionId} in faction ${sel.factionId}), is not in the data: pick another in data/invariants.js`];
+}
 
 // Every loadout, in every faction, as a selection on its first profile.
 /** @param {Army} army */
@@ -125,5 +135,23 @@ export function findRowProblems(army) {
 // Every check, in the order a problem is best read: unknown values first.
 export const CHECKS = [...RULES_CHECKS, suppressiveFireProblems, forwardObserverProblems, findRowProblems];
 
-/** @param {Army} army */
-export const armyInvariants = (army) => CHECKS.flatMap((check) => check(army));
+/**
+ * Every check on the army. Never throws: a check that throws on a release
+ * (a shape it doesn't expect) is in `failed`, by name, and the others still
+ * run. `problems` are the data's; `failed`, checks that could not tell.
+ * The data is fine only when both are empty.
+ * @param {Army} army
+ * @returns {{problems: string[], failed: string[]}}
+ */
+export function armyInvariants(army) {
+  /** @param {(army: Army) => string[]} check */
+  const run = (check) => {
+    try {
+      return {problems: check(army), failed: []};
+    } catch (e) {
+      return {problems: [], failed: [`check ${check.name} could not run: ${e instanceof Error ? e.message : String(e)}`]};
+    }
+  };
+  const runs = CHECKS.map(run);
+  return {problems: runs.flatMap((r) => r.problems), failed: runs.flatMap((r) => r.failed)};
+}

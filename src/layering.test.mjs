@@ -14,13 +14,15 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // What each layer may not import. Anything not listed (worker/, src root)
 // may import what it needs, except ui/: only ui/ and the entry files draw.
+// data/ loads the army and checks it (data/invariants.js) with state/,
+// rules/ and search/, so nothing below it imports data/: no cycle.
 const BOTTOM = ['rules', 'army', 'search', 'engine', 'results', 'lib', 'i18n'];
 /** @type {Record<string, string[]>} */
 const FORBIDDEN = {
   worker: ['ui'],
   // state/ reads the army through army/, never the search index's builder.
-  state: ['ui', 'search'],
-  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state']])),
+  state: ['ui', 'search', 'data'],
+  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state', 'data']])),
   share: ['ui'],
   matchup: ['ui'],
   data: ['ui'],
@@ -47,12 +49,13 @@ function* modules(dir) {
 const STATIC = /^\s*(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]/;
 const SIDE_EFFECT = /^\s*import\s*['"]([^'"]+)['"]/;
 const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g;
-export function specifiers(source) {
+// With types false, only what runs: the JSDoc type imports are left out.
+export function specifiers(source, {types = true} = {}) {
   const out = [];
   let inJsdoc = false;
   for (const line of source.split('\n')) {
     if (inJsdoc || /^\s*\/\*\*/.test(line)) {
-      for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
+      if (types) for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
       // The block goes on unless it closes on this line (after its `/**`).
       inJsdoc = !line.replace(/^\s*\/\*\*/, '').includes('*/');
       continue;
@@ -60,9 +63,25 @@ export function specifiers(source) {
     if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
     const m = STATIC.exec(line) ?? SIDE_EFFECT.exec(line);
     if (m) out.push(m[1]);
-    for (const d of line.matchAll(DYNAMIC)) out.push(d[1]);
+    // An inline JSDoc cast (`/** @type {import('…').T} */ (x)`) is a type too.
+    for (const d of (types ? line : line.replace(/\/\*\*.*?\*\//g, '')).matchAll(DYNAMIC)) out.push(d[1]);
   }
   return out;
+}
+
+// Every module `entry` loads when it runs, and the bare specifiers
+// (packages, `node:`, `virtual:`) they name: [files, bare].
+/** @param {string} entry */
+function importGraph(entry) {
+  const files = new Set([entry]);
+  const bare = new Set();
+  for (const file of files) {
+    for (const spec of specifiers(readFileSync(file, 'utf8'), {types: false})) {
+      if (spec.startsWith('.')) files.add(resolve(dirname(file), spec));
+      else bare.add(spec);
+    }
+  }
+  return [[...files].map((f) => relative(ROOT, f)), [...bare]];
 }
 
 // 'src/ui/x.js' -> 'ui'; 'worker/x.js' -> 'worker'; 'src/App.jsx' -> 'app'.
@@ -139,4 +158,14 @@ test('layering: specifiers() reads static, re-export, dynamic and JSDoc type imp
     "// x ??= import('./lazy.js')",
   ].join('\n');
   assert.deepEqual(specifiers(src), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js', '../ui/x.js', '../ui/y.js', '../ui/Chips.jsx', '../h.js', '../i.js']);
+  assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './e.js', './side.css', './f.js']);
+});
+
+// The updater Worker will import armyInvariants: nothing it loads may need
+// a browser, Vite or Node (React, `virtual:` modules, `node:`), or draw (ui/).
+test('layering: data/invariants.js loads no React, virtual:, node: or ui/ module', () => {
+  const [files, bare] = importGraph(join(ROOT, 'src', 'data', 'invariants.js'));
+  assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
+  assert.deepEqual(files.filter((f) => layerOf(join(ROOT, f)) === 'ui' || /\.jsx$/.test(f)), []);
+  assert.deepEqual(bare.filter((s) => /^(react|react-dom|preact)(\/|$)|^(virtual|node):/.test(s)), [], bare.join(', '));
 });

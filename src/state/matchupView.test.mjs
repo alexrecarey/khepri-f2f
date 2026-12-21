@@ -14,7 +14,7 @@ import {unitById} from '../army/lookup.js';
 import {modeName} from '../army/names.js';
 import {army, unitByIsc} from '../army/testArmy.mjs';
 import {matchupRollSummary, matchupShareCard} from './rolls.js';
-import {forwardObserverProblems, suppressiveFireProblems} from '../data/invariants.js';
+import {ALGUACIL as alguacil, FUSILIER as fusilier, forwardObserverProblems, suppressiveFireProblems} from '../data/invariants.js';
 import {headline} from '../results/headline.js';
 import {initSync, calculate as runEngine} from '../engine/wasm/khepri_engine.js';
 import {calculate} from '../engine/calculate.js';
@@ -323,9 +323,8 @@ test('No LoF and a Fireteam: both chips stay, and a team of 5 (Sixth Sense) lift
 });
 
 // Suppressive Fire (rules/suppressiveFire.js): an Alguacil (Combi Rifle)
-// shoots a Fusilier (HMG); both weapons have the Trait.
-const alguacil = {...EMPTY_SIDE, unitId: 296, factionId: 501, groupId: 1, optionId: 1};
-const fusilier = {...EMPTY_SIDE, unitId: 1, factionId: 101, groupId: 1, optionId: 2};
+// shoots a Fusilier (HMG); both weapons have the Trait. The two are the
+// opponents of the army checks (data/invariants.js).
 /** @param {Partial<import('../types.js').Selection>} [over] @param {number} [rangeCm] */
 const suppressing = (over = {}, rangeCm = 40) => matchupView(army, {A: alguacil, B: {...fusilier, suppressiveFire: true, ...over}, rangeCm});
 /** @param {MatchupView} v */

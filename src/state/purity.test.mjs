@@ -132,7 +132,8 @@ test('matchupView and the action creators never write to the army or the matchup
 });
 
 // Every 15th unit, and the Alguacil and the Fusilier the checks shoot with.
+// armyInvariants catches what a check throws: a write is in `failed`.
 test('armyInvariants never writes to the army', () => {
   const units = army.units.filter((u, i) => i % 15 === 0 || u.id === 1 || u.id === 296);
-  armyInvariants(deepFreeze({...army, units}));
+  assert.deepEqual(armyInvariants(deepFreeze({...army, units})).failed, []);
 });
