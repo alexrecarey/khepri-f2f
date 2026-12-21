@@ -6,11 +6,10 @@ import {defaultWeapon} from './defaultWeapon.js';
 import {derive, option, profile} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {surpriseAttackMod} from './modifiers.js';
-import {resolveSelection, trooperWeapons} from './trooper.js';
+import {resolveSelection} from './trooper.js';
 import {side, combi, immune, minus3, warhorse, flamer, duel, dodgeSkill, msv, at, surprise, combatInstinct, using} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
-/** @typedef {import('../types.js').OptionRow} OptionRow */
 /** @typedef {import('../types.js').TraitRef} TraitRef */
 /** @typedef {import('../types.js').Traits} Traits */
 /** @typedef {import('../types.js').Trooper} Trooper */
@@ -111,8 +110,8 @@ test('Surprise Attack with real units: Lù Duān, Hassassin Áyyār (-6), Combat
     ({unitId, factionId, groupId: 1, profileId: 1, optionId: 1, weaponKey, ...extra});
   /** @param {Partial<import('../types.js').Selection>} s a trooper with a loadout and a weapon */
   const weaponOf = (s) => {
-    const r = /** @type {Trooper & {option: OptionRow}} */ (resolveSelection(army, s));
-    return /** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(r.option, army.weapons, r.traits), 'active')).key;
+    const r = /** @type {Trooper} */ (resolveSelection(army, s));
+    return /** @type {WeaponEntry} */ (defaultWeapon(r.weapons, 'active')).key;
   };
   /**
    * @param {Partial<import('../types.js').Selection>} a

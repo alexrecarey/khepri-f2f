@@ -12,7 +12,7 @@ import {derive, option, profile, weaponTable} from './testFixtures.mjs';
 import {army} from '../army/testArmy.mjs';
 import {tEn} from '../i18n/index.js';
 import {list, render} from '../i18n/message.js';
-import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, trooperWeaponLists} from './trooper.js';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
 /** @typedef {import('../types.js').ProfileRow} ProfileRow */
@@ -66,7 +66,7 @@ export const W = weaponTable({
 export const side = (p, o, weaponKey, inCover = false) => {
   const traits = effectiveTraits(p, o);
   // The lists too, as resolveSelection gives them: withWeapon picks from them.
-  const lists = {weapons: trooperWeapons(o, W, traits), ccWeapons: trooperCcWeapons(o, W, traits), programs: [], pseudo: pseudoWeapons(traits)};
+  const lists = {...trooperWeaponLists(o, W, traits), programs: [], pseudo: pseudoWeapons(traits)};
   const weapon = Object.values(lists).flat().find((w) => w.key === weaponKey) ?? null;
   return /** @type {Trooper} */ (/** @type {unknown} */ ({profile: p, option: o, traits, weapon, inCover, ...lists}));
 };

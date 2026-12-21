@@ -24,7 +24,7 @@ import {army} from '../army/testArmy.mjs';
 
 import {rangeModFor} from './ranges.js';
 import {fireteamHelps} from './modifiers.js';
-import {pseudoWeapons, resolveSelection, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, resolveSelection, trooperWeaponLists} from './trooper.js';
 import {hasNoEffect} from './saves.js';
 import {woundStates} from './woundStates.js';
 
@@ -66,7 +66,7 @@ const hacker = (device = HD, over = {}) => profile({skills: [HACKER], equip: [de
 function side(p, key, extra = {}) {
   const o = option();
   const traits = effectiveTraits(p, o);
-  const weapon = trooperWeapons(o, W, traits).find((w) => w.key === key)
+  const weapon = trooperWeaponLists(o, W, traits).weapons.find((w) => w.key === key)
     ?? trooperPrograms(traits).find((w) => w.key === key)
     ?? pseudoWeapons(traits).find((w) => w.key === key) ?? null;
   return /** @type {Trooper} */ ({profile: p, option: o, traits, weapon, inCover: false, ftSize: 1, ...extra});

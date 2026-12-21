@@ -6,7 +6,7 @@ import {defaultWeapon} from './defaultWeapon.js';
 import {buildLedger} from './ledger.js';
 import {derive, profile} from './testFixtures.mjs';
 import {rangeModFor} from './ranges.js';
-import {trooperWeapons} from './trooper.js';
+import {trooperWeaponLists} from './trooper.js';
 import {W, side, combi, immune, at, jammer, hacker} from './testMatchups.mjs';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
@@ -24,8 +24,9 @@ test('Jammer: a WIP roll within Zone of Control (8"), out of range beyond', () =
   assert.equal(rangeModFor(x.weapon.row, 20), 0);
   assert.equal(rangeModFor(x.weapon.row, 21), null);
   // Not the default: it isolates, it doesn't wound.
-  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'active')).row.name, 'Combi Rifle');
-  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(trooperWeapons(jammer, W, x.traits), 'reactive')).row.name, 'Combi Rifle');
+  const {weapons} = trooperWeaponLists(jammer, W, x.traits);
+  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(weapons, 'active')).row.name, 'Combi Rifle');
+  assert.equal(/** @type {WeaponEntry} */ (defaultWeapon(weapons, 'reactive')).row.name, 'Combi Rifle');
 });
 
 test('Comms Attack vs Reset: Face to Face, WIP against WIP, no saves for the Reset', () => {

@@ -12,7 +12,7 @@ import {bsWeapons, firstMode} from './weapons.js';
 import {translator, tEn} from '../i18n/index.js';
 import esMessages from '../i18n/es.js';
 import {render} from '../i18n/message.js';
-import {pseudoWeapons, resolveSelection, trooperWeapons} from '../rules/trooper.js';
+import {pseudoWeapons, resolveSelection, trooperWeaponLists} from '../rules/trooper.js';
 import {vulnerabilityTo} from '../rules/saves.js';
 import {withModeLabels} from '../rules/weaponModes.js';
 import {W, bsAttack} from '../rules/testMatchups.mjs';
@@ -100,11 +100,11 @@ test('the message for the rules says the same name; a choice that is not a weapo
 test('ammo a skill adds is not in the name (Alex, 2026-12-18)', () => {
   // BS Attack (T2) and BS Attack (AP) fire the Combi Rifle with T2 / AP; it is still a Combi Rifle.
   for (const extra of ['T2', 'AP']) {
-    const [w] = trooperWeapons(option([{id: 1, name: 'Combi Rifle'}]), W, {skills: [bsAttack(extra)], equip: []});
+    const [w] = trooperWeaponLists(option([{id: 1, name: 'Combi Rifle'}]), W, {skills: [bsAttack(extra)], equip: []}).weapons;
     assert.equal(weaponName(w, tEn), 'Combi Rifle', extra);
   }
   // With the loadout's AP too, the loadout's is the name's.
-  const [ap] = trooperWeapons(option([{id: 1, name: 'Combi Rifle', extra: ['AP']}]), W, {skills: [bsAttack('T2')], equip: []});
+  const [ap] = trooperWeaponLists(option([{id: 1, name: 'Combi Rifle', extra: ['AP']}]), W, {skills: [bsAttack('T2')], equip: []}).weapons;
   assert.equal(weaponName(ap, tEn), 'AP Combi Rifle');
 });
 

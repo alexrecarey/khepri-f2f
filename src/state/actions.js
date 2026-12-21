@@ -3,7 +3,7 @@
 import {vanillaOf} from '../army/factions.js';
 import {hasBerserk} from '../rules/closeCombat.js';
 import {hasNoCover} from '../rules/modifiers.js';
-import {resolveSelection, trooperWeapons} from '../rules/trooper.js';
+import {resolveSelection} from '../rules/trooper.js';
 import {EMPTY_SIDE, other} from './schema.js';
 
 // A search hit -> a side's selection. The weapon the query matched ("fus ml")
@@ -28,10 +28,9 @@ export function selectionFromHit(army, hit) {
     profileId: hit.profileId,
     optionId: hit.optionId,
   };
-  const resolved = army ? resolveSelection(army, sel) : null;
-  if (!resolved?.option) return sel;
-  // Resolved, so the army is there.
-  const weapons = trooperWeapons(resolved.option, /** @type {Army} */ (army).weapons, resolved.traits);
+  // The resolved trooper's BS list (rules/trooper.js trooperWeaponLists):
+  // empty with no loadout, so nothing is matched.
+  const weapons = army ? resolveSelection(army, sel)?.weapons ?? [] : [];
   const matched = hit.weaponId != null ? weapons.find((w) => w.id === hit.weaponId) : null;
   return matched ? {...sel, weaponKey: matched.key} : sel;
 }

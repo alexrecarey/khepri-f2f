@@ -8,7 +8,7 @@ import {army} from '../army/testArmy.mjs';
 import {isEvasion} from '../army/weapons.js';
 import {notOpposed} from './opposed.js';
 import {option, profile} from './testFixtures.mjs';
-import {pseudoWeapons, trooperCcWeapons, trooperWeapons} from './trooper.js';
+import {pseudoWeapons, trooperWeaponLists} from './trooper.js';
 
 /** @typedef {import('../types.js').ResolvedSide} ResolvedSide */
 
@@ -22,7 +22,8 @@ const sideWith = (weapons, key) => {
   const p = profile();
   const o = option(weapons);
   const traits = effectiveTraits(p, o);
-  const all = [...trooperWeapons(o, army.weapons, traits), ...trooperCcWeapons(o, army.weapons, traits), ...pseudoWeapons(traits)];
+  const {weapons: bs, ccWeapons} = trooperWeaponLists(o, army.weapons, traits);
+  const all = [...bs, ...ccWeapons, ...pseudoWeapons(traits)];
   const weapon = all.find((w) => w.key === key);
   assert.ok(weapon, key);
   return /** @type {ResolvedSide} */ (/** @type {unknown} */ ({profile: p, option: o, traits, weapon}));
