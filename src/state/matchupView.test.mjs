@@ -504,12 +504,16 @@ test('Suppressive Fire: a MULTI Rifle\'s AP and Shock Modes fire in SF Mode, its
 
 test('army.json: every weapon with the Suppressive Fire Trait is a BS Attack that fires in SF Mode on the reactive', () => {
   assert.deepEqual(suppressiveFireProblems(army), []);
-  // A release giving a Chain Rifle the Trait: the check sees a template with it.
-  const chain = Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Chain Rifle');
-  const weapons = {...army.weapons, [String(chain)]: army.weapons[String(chain)].map((r) => ({...r, props: [...r.props, 'Suppressive Fire']}))};
+  // A release giving a Chain Rifle the Trait: a template with it, not fired
+  // in SF Mode, with no chip and its own Burst. Every report, once.
+  const chain = String(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === 'Chain Rifle'));
+  const weapons = {...army.weapons, [chain]: army.weapons[chain].map((r) => ({...r, props: [...r.props, 'Suppressive Fire']}))};
   const gator = unitByIsc("'Gator' Squadron");
   const problems = suppressiveFireProblems({...army, weapons, units: army.units.filter((u) => u.id === alguacil.unitId || u === gator)});
-  assert.ok(problems.some((p) => p.endsWith('Suppressive Fire on a template, not a BS Attack')), problems.join('\n'));
+  assert.deepEqual([...new Set(problems)].sort(), [
+    'Burst 1 in SF Mode, not 3', 'Suppressive Fire Trait, but not fired in SF Mode',
+    'Suppressive Fire on a template, not a BS Attack', 'no Suppressive Fire chip, or it isn\'t on',
+  ].map((p) => `'Gator' Squadron GATOR ${chain}:: ${p}`));
 });
 
 test('Dodge toggles: the view lists them for the picked Dodge, on or off; none for another pick', () => {
@@ -583,19 +587,22 @@ test('Forward Observer on the share card and a saved roll: "Targeted", the dice 
 // its default, rolled within LIMITS at every range band (data/invariants.js).
 test('army.json sweep: every Forward Observer loadout offers it, never by default, its SV within LIMITS', () => {
   assert.deepEqual(forwardObserverProblems(army), []);
-  // Airborne Rangers with no weapon of their own (Forward Observer is the
-  // default), or a WIP that isn't a number (no SV): the check sees both.
-  const rangers = /** @type {import('../types.js').UnitRow} */ (unitById(army, 747));
-  /** @param {(g: import('../types.js').GroupRow) => void} change */
-  const changed = (change) => {
-    const unit = structuredClone(rangers);
+  // Bìxié (in four armies) with no weapon of its own: Forward Observer is
+  // the default, in each army. Airborne Rangers with a WIP that isn't a
+  // number: no SV in range (beyond 240 cm, out of range).
+  /**
+   * @param {number} id
+   * @param {(g: import('../types.js').GroupRow) => void} change
+   */
+  const changed = (id, change) => {
+    const unit = structuredClone(/** @type {import('../types.js').UnitRow} */ (unitById(army, id)));
     for (const {groups} of Object.values(unit.byFaction)) for (const g of groups) change(g);
-    return forwardObserverProblems({...army, units: army.units.filter((u) => u.id === fusilier.unitId).concat(unit)});
+    return [...new Set(forwardObserverProblems({...army, units: army.units.filter((u) => u.id === fusilier.unitId).concat(unit)}))].sort();
   };
-  const unarmed = changed((g) => { for (const o of g.options) o.weapons = []; });
-  assert.ok(unarmed.length > 0 && unarmed.every((p) => p.endsWith('Forward Observer is the default')), unarmed.join('\n'));
-  const noWip = changed((g) => { for (const p of g.profiles) p.wip = /** @type {number} */ (/** @type {unknown} */ ('-')); });
-  assert.ok(noWip.length > 0 && noWip.every((p) => p.includes('outside LIMITS.successValue')), noWip.join('\n'));
+  assert.deepEqual(changed(1599, (g) => { for (const o of g.options) o.weapons = []; }),
+    [201, 204, 205, 1002].map((f) => `Bìxié, the Jade Champion BÌXIÉ (${f}): Forward Observer is the default`).sort());
+  assert.deepEqual(changed(747, (g) => { for (const p of g.profiles) p.wip = /** @type {number} */ (/** @type {unknown} */ ('-')); }),
+    [[120, '-3'], [20, ''], [240, '-6'], [60, '']].map(([cm, mod]) => `6th AIRBORNE RANGERS Reg. AIRBORNE RANGER (304) at ${cm} cm: SV 0-${mod} outside LIMITS.successValue`));
 });
 
 test('Forward Observer against Suppressive Fire: -3 within 24", like any BS Attack; none beyond', () => {

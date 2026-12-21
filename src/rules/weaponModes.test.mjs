@@ -20,6 +20,9 @@ test('every listed weapon has those modes in the army data', () => {
     'Missile Launcher (weapon 58): MODE_ORDER active lists blast, hit, the data has hit',
     'Missile Launcher (weapon 58): MODE_ORDER reactive lists blast, hit, the data has hit',
   ]);
+  // A release without it.
+  const {58: gone, ...rest} = army.weapons;
+  assert.deepEqual(modeOrderProblems({...army, weapons: rest}), ['weapon 58 (rules/weaponModes.js MODE_ORDER) is not in the data any more']);
 });
 
 test('MULTI: higher burst first when active, the anti-materiel mode when reactive', () => {

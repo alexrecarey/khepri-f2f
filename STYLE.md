@@ -158,10 +158,10 @@ Use No LoF (`rules/noLof.js`) as the model:
   building sides by hand.
 - **Real-data sweeps.** An invariant over army.json catches what a fixture
   can't: every ARM input within `LIMITS.arm`, Enhanced Reaction offered
-  exactly when it changes the Burst. One that any new Army release must
-  pass is a `...Problems(army)` check (`rules/invariants.js
+  exactly when it changes the Burst. One that some change to the data can
+  make fail is a `...Problems(army)` check (`rules/invariants.js
   armLimitProblems`), run by fetch-army too; its test runs it on army.json
-  and on a broken copy.
+  and on that broken copy. One only a code change can fail stays a test.
 - **Refactors.** Start with a "Tests: pin ..." commit that passes before and
   after. In the PR, report a before/after comparison over many setups.
 - **Bug fixes.** The test fails without the fix; say so in the PR ("fails
@@ -217,7 +217,8 @@ the same list.
 8. Tests:
    - each new interaction has a case
    - a bug fix's test fails without the fix
-   - a new bound has an army.json sweep
+   - a new bound, or a rule a data change can break, has a `...Problems(army)`
+     check with a broken copy (AGENTS.md "Tests")
    - a search change has hard cases
 9. Generated or data files: each has a CI check.
 10. Commits: no binaries, caches or throwaway files; nothing added then
