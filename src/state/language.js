@@ -5,9 +5,9 @@
 import {useAppState} from './store.js';
 
 // A new language is listed here and in src/pipeline/buildArmy.js (LANGUAGES),
-// src/data/army.js (NAMES), src/ui/picker/useTrooperSearch.js (INDEXES) and
-// src/i18n/index.js (LOADERS, its copy): dynamic imports need their file
-// names written out.
+// src/data/army.js (NAMES), src/ui/picker/useTrooperSearch.js (INDEXES),
+// src/search/indexes.js (MESSAGES) and src/i18n/index.js (LOADERS, its
+// copy): dynamic imports need their file names written out.
 /** @type {Record<string, string>} */
 export const LANGUAGES = {en: 'English', es: 'Español'};
 export const AUTO = 'auto';
