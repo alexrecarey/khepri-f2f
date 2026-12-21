@@ -1,11 +1,12 @@
 // Run with: yarn test:js
 // The Army data pipeline: normalize.js (used by scripts/fetch-army.mjs) and
-// the checks in rules/validateArmy.js, and the Team-Ops shape (army/invariants.js).
+// the checks in rules/validateArmy.js, the Team-Ops shape and the units'
+// armies (army/invariants.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UnknownValue, fixName, normalizeAmmo, normalizeSave, normalizeWeaponRow, statOverrides} from './normalize.js';
 import {validateArmy} from '../rules/validateArmy.js';
-import {teamOpsGroupProblems} from './invariants.js';
+import {factionIdProblems, teamOpsGroupProblems} from './invariants.js';
 import {army} from './testArmy.mjs';
 import {SKILL} from './ids.js';
 
@@ -79,6 +80,10 @@ test('validation catches what a new release could change under the rules', () =>
   });
   assert.ok(extra.some((p) => p.startsWith('weapon extra "+1 Burst" on Combi Rifle')), extra.join('\n'));
 
+  // A loadout weapon whose chart is gone: it would have no button.
+  const uncharted = problemsAfter((a) => { combiRifleOption(a).weapons.find((x) => x.name === 'Combi Rifle').id = 99999; });
+  assert.ok(uncharted.some((p) => p.startsWith('weapon id 99999 has no chart in the data (')), uncharted.join('\n'));
+
   // Forward Observer reads no bracketed value (army/forwardObserver.js): any one stops the pipeline.
   const fo = problemsAfter((a) => {
     for (const u of a.units) for (const {groups} of Object.values(u.byFaction)) for (const g of groups) {
@@ -104,4 +109,17 @@ test('Infinity Team-Ops is on every profile group of its unit, in every faction'
     'morat-team-ops: Infinity Team-Ops, but isTeamOpsUnit says no',
     `morat-team-ops in ${factionId}: Infinity Team-Ops is not on every one of two or more profile groups`,
   ]);
+});
+
+// Ids that point nowhere (army/invariants.js factionIdProblems): a unit in
+// an army the data doesn't list, or whose two lists of armies disagree.
+test('a unit\'s armies are in army.factions, and inFactions lists byFaction\'s', () => {
+  assert.deepEqual(factionIdProblems(army), []);
+  const fusiliers = /** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.id === 1));
+  const [entry] = Object.values(fusiliers.byFaction);
+  const unlisted = {...fusiliers, byFaction: {...fusiliers.byFaction, 999: entry}, inFactions: [...fusiliers.inFactions, 999]};
+  assert.deepEqual(factionIdProblems({...army, units: [unlisted]}), ['Fusiliers: in faction 999, which army.factions doesn\'t list']);
+  const extra = {...fusiliers, inFactions: [999, ...fusiliers.inFactions]};
+  assert.deepEqual(factionIdProblems({...army, units: [extra]}),
+    [`Fusiliers: inFactions 999, ${fusiliers.inFactions.join(', ')}, byFaction ${Object.keys(fusiliers.byFaction).join(', ')}`]);
 });

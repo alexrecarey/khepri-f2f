@@ -74,10 +74,12 @@ test('armyInvariants never throws: a check that can\'t run on a release is repor
   const noProps = armyInvariants({...army, weapons: /** @type {typeof army.weapons} */ (/** @type {unknown} */ (weapons)), units: [...release().units, empty]});
   assert.ok(names(noProps).includes('check validateArmy could not run'), noProps.failed.join('\n'));
   assert.ok(noProps.problems.includes(crest(empty)), noProps.problems.join('\n'));
-  // A Team-Ops unit whose first faction has no entry.
+  // A Team-Ops unit whose first faction has no entry: the check that reads
+  // that entry can't run, the one of a unit's armies reports it.
   const teamOps = /** @type {UnitRow} */ (army.units.find((u) => u.upgrades));
   const lost = badCrest({...teamOps, inFactions: [999, ...teamOps.inFactions]});
   const noFaction = armyInvariants(release([lost]));
   assert.ok(names(noFaction).includes('check teamOpsWeaponProblems could not run'), noFaction.failed.join('\n'));
   assert.ok(noFaction.problems.includes(crest(lost)), noFaction.problems.join('\n'));
+  assert.ok(noFaction.problems.some((p) => p.startsWith(`${lost.isc}: inFactions 999,`)), noFaction.problems.join('\n'));
 });

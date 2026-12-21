@@ -45,5 +45,20 @@ export const teamOpsGroupProblems = (army) => army.units
       .map(([factionId]) => `${u.slug} in ${factionId}: Infinity Team-Ops is not on every one of two or more profile groups`),
   ]);
 
+// A unit's armies point somewhere: each is in army.factions (its name, its
+// vanilla for the picker and the search), and inFactions lists the armies
+// byFaction has (resolveSelection and the Team-Ops check read one, the
+// picker the other). A faction's parent may be outside the list (Non-Aligned
+// Armies' 900): rootFaction stops there.
+/** @param {Army} army */
+export const factionIdProblems = (army) => army.units.flatMap((u) => {
+  const listed = Object.keys(u.byFaction).map(Number);
+  const sorted = (/** @type {number[]} */ ids) => JSON.stringify([...ids].sort((a, b) => a - b));
+  return [
+    ...listed.filter((f) => !army.factions[f]).map((f) => `${u.isc}: in faction ${f}, which army.factions doesn't list`),
+    ...(sorted(u.inFactions) === sorted(listed) ? [] : [`${u.isc}: inFactions ${u.inFactions.join(', ')}, byFaction ${listed.join(', ')}`]),
+  ];
+});
+
 // The checks above, for data/invariants.js.
-export const ARMY_CHECKS = [ammoExtraProblems, crestSlugProblems, teamOpsGroupProblems];
+export const ARMY_CHECKS = [ammoExtraProblems, crestSlugProblems, teamOpsGroupProblems, factionIdProblems];
