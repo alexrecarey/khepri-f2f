@@ -28,7 +28,7 @@ const SHORT = {es: spanishShort};
 /** @param {RawWeapon} w */
 const rowKey = (w) => JSON.stringify([w.burst, w.damage, w.distance, w.ammunition, (w.properties ?? []).length]);
 
-// {names, problems, warnings}. Problems stop fetch-army: the files don't line
+// {names, problems, warnings}. Problems stop buildArmy: the files don't line
 // up with army.json (a unit or weapon row missing). Warnings don't: a newer
 // English release than the translation, or a name not translated yet, which
 // keeps its English name so English updates are never held back.
@@ -68,7 +68,7 @@ export function localNames(lang, army, {enMetadata, enFiles, metadata, files}) {
   const weapons = table(en.weapons, r.weaponName, 'weapon');
 
   // Each unit's copies in this language's files, by army.json id (a
-  // mercenary-pool copy sits at id + 10000, as in fetch-army). A unit's
+  // mercenary-pool copy sits at id + 10000, as in buildArmy). A unit's
   // groups and loadouts differ between factions, so all copies are searched.
   /** @type {Map<number, import('./raw.js').RawUnit[]>} */
   const raw = new Map();

@@ -4,7 +4,7 @@
 // and the app's copy (src/i18n).
 import {useAppState} from './store.js';
 
-// A new language is listed here and in scripts/fetch-army.mjs (LANGUAGES),
+// A new language is listed here and in src/pipeline/buildArmy.js (LANGUAGES),
 // src/data/army.js (NAMES), src/ui/picker/useTrooperSearch.js (INDEXES) and
 // src/i18n/index.js (LOADERS, its copy): dynamic imports need their file
 // names written out.

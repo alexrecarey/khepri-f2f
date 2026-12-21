@@ -16,16 +16,20 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // may import what it needs, except ui/: only ui/ and the entry files draw.
 // data/ loads the army and checks it (data/invariants.js) with state/,
 // rules/ and search/, so nothing below it imports data/: no cycle.
+// pipeline/ builds army.json from the Army API's files and checks it with
+// data/; only scripts/ and the updater Worker run it, so nothing in the app
+// imports it.
 const BOTTOM = ['rules', 'army', 'search', 'engine', 'results', 'lib', 'i18n'];
 /** @type {Record<string, string[]>} */
 const FORBIDDEN = {
   worker: ['ui'],
   // state/ reads the army through army/, never the search index's builder.
-  state: ['ui', 'search', 'data'],
-  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state', 'data']])),
-  share: ['ui'],
-  matchup: ['ui'],
-  data: ['ui'],
+  state: ['ui', 'search', 'data', 'pipeline'],
+  ...Object.fromEntries(BOTTOM.map((layer) => [layer, ['ui', 'state', 'data', 'pipeline']])),
+  share: ['ui', 'pipeline'],
+  matchup: ['ui', 'pipeline'],
+  data: ['ui', 'pipeline'],
+  pipeline: ['ui'],
 };
 FORBIDDEN.engine = [...FORBIDDEN.engine, 'rules'];
 
@@ -187,13 +191,15 @@ test('layering: specifiers() reads static (one line or several), re-export, dyna
   assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './multi.js', './multi-default.js', './multi-export.js', './e.js', './side.css', './f.js']);
 });
 
-// The updater Worker will import armyInvariants: nothing it loads may need
-// a browser, Vite or Node, or draw (ui/). So the one package it loads is
-// valibot (the schemas); a new one (React, `virtual:`, `node:`...) is
-// checked by hand before it is added here.
-test('layering: data/invariants.js loads only valibot, and no ui/ module', () => {
-  const [files, bare] = importGraph(join(ROOT, 'src', 'data', 'invariants.js'));
-  assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
-  assert.deepEqual(files.filter((f) => layerOf(join(ROOT, f)) === 'ui' || /\.jsx$/.test(f)), []);
-  assert.deepEqual(bare.sort(), ['valibot']);
-});
+// The updater Worker will import buildArmy, and with it armyInvariants:
+// nothing they load may need a browser, Vite or Node, or draw (ui/). So the
+// one package they load is valibot (the schemas); a new one (React,
+// `virtual:`, `node:`...) is checked by hand before it is added here.
+for (const entry of [join('src', 'data', 'invariants.js'), join('src', 'pipeline', 'buildArmy.js')]) {
+  test(`layering: ${entry} loads only valibot, and no ui/ module`, () => {
+    const [files, bare] = importGraph(join(ROOT, entry));
+    assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
+    assert.deepEqual(files.filter((f) => layerOf(join(ROOT, f)) === 'ui' || /\.jsx$/.test(f)), []);
+    assert.deepEqual(bare.sort(), ['valibot']);
+  });
+}

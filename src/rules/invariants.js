@@ -1,7 +1,7 @@
 // Army data invariants that need the rules: what the rules assume of any Army
 // release, checked by running them over every trooper. Each check takes the
 // army and returns the problems it finds (empty: fine); data/invariants.js
-// armyInvariants runs them all, for scripts/fetch-army.mjs and the updater
+// armyInvariants runs them all, for src/pipeline/buildArmy.js and the updater
 // Worker, and a test runs each on the committed army.json. Pure: no Node, no
 // test runner.
 import {SKILL, SKILL_NAME} from '../army/ids.js';

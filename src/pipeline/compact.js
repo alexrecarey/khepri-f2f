@@ -1,6 +1,6 @@
-// Helpers shared by scripts/fetch-army.mjs (the English army.json) and
-// localNames.js (the names in other languages): both read the same Army API
-// files, one language each.
+// Helpers shared by buildArmy.js (the English army.json) and localNames.js
+// (the names in other languages): both read the same Army API files, one
+// language each.
 import {fixName} from '../army/normalize.js';
 
 /** @typedef {import('./raw.js').RawRow} RawRow */

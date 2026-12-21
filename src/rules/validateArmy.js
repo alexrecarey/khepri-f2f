@@ -1,7 +1,7 @@
 // Checks a freshly built army.json against what the calculator understands:
 // every value the rules read is one they know. Returns a list of problems;
 // one of the army invariants (data/invariants.js armyInvariants), so
-// scripts/fetch-army.mjs refuses to write the file if there are any. In src/,
+// src/pipeline/buildArmy.js gives no file to write if there are any. In src/,
 // not scripts/: the updater Worker will check each new Army release with it.
 // When a new Army release trips one of these, either teach the rules about
 // the new value or add it to the matching KNOWN_* list below with a note on

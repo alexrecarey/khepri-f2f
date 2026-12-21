@@ -1,5 +1,5 @@
 // Turns Corvus Belli's Army API encodings into the fields army.json stores.
-// Used by scripts/fetch-army.mjs at build time (and by tests for fixtures);
+// Used by src/pipeline/buildArmy.js at build time (and by tests for fixtures);
 // the app only ever sees the normalized form.
 
 // Names the Army data misspells, fixed wherever a name appears (weapon

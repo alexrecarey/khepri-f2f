@@ -20,7 +20,7 @@
 // fireteam.
 
 /**
- * One army's fireteam chart, as scripts/fetch-army.mjs reads it from the
+ * One army's fireteam chart, as src/pipeline/buildArmy.js reads it from the
  * Army API: its teams, each a list of entries (a unit, how many of it may
  * join, its counts-as comment), the types the army may field (`spec`) and
  * the chart's prose (`desc`, a Core cap).

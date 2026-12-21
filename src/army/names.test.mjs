@@ -221,6 +221,7 @@ const NAME_READS = {
     lines: ['const isFto = (entry) => /\\bFTO\\b/.test(entry.name) || /^\\s*FTO/.test(entry.comment ?? \'\');']},
   'src/army/invariants.js': {why: 'a problem the army invariants report to the maintainer, never shown in the app',
     lines: ['.map((w) => `${u.isc}: ${w.name} (${(w.extra ?? []).join(\', \')}) has more than one ammo extra`);']},
+  'src/pipeline/buildArmy.js': {why: 'builds army.json\'s weapon rows from the Army API\'s', lines: ['name: clean(w.name),']},
   'src/pipeline/compact.js': {why: 'the Army API\'s id -> name tables, which army.json\'s names come from', lines: [
     'if (!map.has(row.id)) map.set(row.id, clean(row.name) ?? String(row.id));',
   ]},

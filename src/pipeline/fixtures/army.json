@@ -1,0 +1,5180 @@
+{
+ "generatedAt": "2026-12-21T11:03:16.695Z",
+ "source": "https://api.corvusbelli.com/army (Corvus Belli, Infinity Army). Unofficial snapshot.",
+ "factions": {
+  "101": {
+   "id": 101,
+   "name": "PanOceania",
+   "slug": "panoceania",
+   "parent": 101,
+   "logo": "https://assets.corvusbelli.net/army/img/logo/factions/panoceania.svg",
+   "version": "7.26351.308"
+  },
+  "501": {
+   "id": 501,
+   "name": "Nomads",
+   "slug": "nomads",
+   "parent": 501,
+   "logo": "https://assets.corvusbelli.net/army/img/logo/factions/nomads.svg",
+   "version": "7.26351.308"
+  }
+ },
+ "units": [
+  {
+   "id": 296,
+   "isc": "Corregidor Alguaciles",
+   "name": "CORREGIDOR ALGUACILES",
+   "slug": "corregidor-alguaciles",
+   "inFactions": [
+    501
+   ],
+   "byFaction": {
+    "501": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Corregidor Alguaciles",
+       "category": "Line Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "CORREGIDOR ALGUACILES",
+         "type": "LI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 14,
+         "bs": 11,
+         "ph": 10,
+         "wip": 13,
+         "arm": 1,
+         "bts": 0,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 5,
+         "skills": [],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "ALGUACIL",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "ALGUACIL",
+         "points": 18,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 5,
+         "name": "ALGUACIL",
+         "points": 15,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 58,
+           "name": "Missile Launcher"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "ALGUACIL",
+         "points": 15,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "name": "ALGUACIL",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": [
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "name": "ALGUACIL",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "ALGUACIL",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 11,
+         "name": "ALGUACIL",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 260,
+           "name": "Commlink",
+           "extra": [
+            "+1"
+           ]
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "corregidor-alguaciles-1-1"
+  },
+  {
+   "id": 1,
+   "isc": "Fusiliers",
+   "name": "FUSILIERS",
+   "slug": "fusiliers",
+   "inFactions": [
+    101
+   ],
+   "byFaction": {
+    "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Fusiliers",
+       "category": "Line Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "FUSILIERS",
+         "type": "LI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 13,
+         "bs": 12,
+         "ph": 10,
+         "wip": 12,
+         "arm": 1,
+         "bts": 0,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 255,
+         "skills": [],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "FUSILIER",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "FUSILIER",
+         "points": 18,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "FUSILIER",
+         "points": 15,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 58,
+           "name": "Missile Launcher"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 5,
+         "name": "FUSILIER",
+         "points": 16,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "FUSILIER",
+         "points": 15,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": [
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "name": "FUSILIER",
+         "points": 10,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 12,
+         "name": "FUSILIER",
+         "points": 12,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 260,
+           "name": "Commlink",
+           "extra": [
+            "+1"
+           ]
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "fusiliers-1-1"
+  },
+  {
+   "id": 1926,
+   "isc": "Indigo Team-Ops",
+   "name": "INDIGO TEAM-OPS",
+   "slug": "indigo-team-ops",
+   "inFactions": [
+    101
+   ],
+   "byFaction": {
+    "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Indigo-1 Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "INDIGO-1 SPEC-OPS",
+         "type": "MI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 13,
+         "bs": 13,
+         "ph": 11,
+         "wip": 12,
+         "arm": 2,
+         "bts": 3,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "Shock"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "INDIGO-1",
+         "points": 23,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "INDIGO-1",
+         "points": 21,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "INDIGO-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": [
+          {
+           "id": 237,
+           "name": "GizmoKit"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "INDIGO-1",
+         "points": 17,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 5,
+         "name": "INDIGO-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "INDIGO-1",
+         "points": 19,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "Indigo Heavy Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "INDIGO HEAVY SPEC-OPS",
+         "type": "HI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 15,
+         "bs": 14,
+         "ph": 12,
+         "wip": 12,
+         "arm": 4,
+         "bts": 3,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 114,
+           "name": "Multispectral Visor L1"
+          },
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "indigo-team-ops-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "INDIGO HEAVY",
+         "points": 40,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "INDIGO HEAVY",
+         "points": 42,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 30,
+           "name": "Feuerbach",
+           "extra": [
+            "PS=4"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "INDIGO HEAVY",
+         "points": 34,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          },
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "INDIGO HEAVY",
+         "points": 36,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "isc": "Blueberry SpecBots",
+       "category": "Support Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "BLUEBERRY SPECBOTS",
+         "type": "REM",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 13,
+         "bs": 11,
+         "ph": 10,
+         "wip": 13,
+         "arm": 0,
+         "bts": 3,
+         "w": 1,
+         "str": true,
+         "s": 1,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 235,
+           "name": "Remote Presence"
+          },
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 113,
+           "name": "360º Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "indigo-team-ops-3-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "BLUEBERRY SPECBOT_1",
+         "points": 6,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "name": "BLUEBERRY SPECBOT_2",
+         "points": 14,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "upgrades": {
+    "chart": [
+     {
+      "label": "MOV 6-4\", Dodge (+3)",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "move0",
+        "q": 15
+       },
+       {
+        "type": "stat",
+        "stat": "move1",
+        "q": 10
+       },
+       {
+        "type": "skill",
+        "id": 40,
+        "name": "Dodge",
+        "extra": [
+         "+3"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "WIP+1",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "wip",
+        "q": 1
+       }
+      ]
+     },
+     {
+      "label": "ARM+1, Dogged",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "arm",
+        "q": 1
+       },
+       {
+        "type": "skill",
+        "id": 85,
+        "name": "Dogged"
+       }
+      ]
+     },
+     {
+      "label": "BTS+3",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "bts",
+        "q": 3
+       }
+      ]
+     },
+     {
+      "label": "Albedo (-3)",
+      "attrs": [
+       {
+        "type": "equip",
+        "id": 183,
+        "name": "Albedo",
+        "extra": [
+         "-3"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "E/M Carbine",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 213,
+        "name": "E/M Carbine"
+       }
+      ]
+     },
+     {
+      "label": "E/Marat",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 23,
+        "name": "E/Marat"
+       }
+      ]
+     },
+     {
+      "label": "Jammer",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 87,
+        "name": "Jammer"
+       }
+      ]
+     },
+     {
+      "label": "Tactical Awareness",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 213,
+        "name": "Tactical Awareness"
+       }
+      ]
+     },
+     {
+      "label": "Multispectral Visor L1",
+      "attrs": [
+       {
+        "type": "equip",
+        "id": 114,
+        "name": "Multispectral Visor L1"
+       }
+      ]
+     }
+    ],
+    "ball": [
+     {
+      "label": "Drop Bears",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 96,
+        "name": "Drop Bears"
+       }
+      ]
+     },
+     {
+      "label": "E/Mitter",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 25,
+        "name": "E/Mitter"
+       }
+      ]
+     },
+     {
+      "label": "ECM: Hacker (-3)",
+      "attrs": [
+       {
+        "type": "equip",
+        "id": 241,
+        "name": "ECM: Hacker",
+        "extra": [
+         "-3"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "WildParrot (Disposable(2))",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 182,
+        "name": "WildParrot",
+        "extra": [
+         "Disposable(2)"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "crest": "indigo-team-ops-1-1"
+  },
+  {
+   "id": 1720,
+   "isc": "Maximus, Optimate and HexaDome Legend",
+   "name": "MAXIMUS, Optimate and HexaDome Legend",
+   "slug": "maximus",
+   "inFactions": [
+    101
+   ],
+   "byFaction": {
+    "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Maximus, Optimate and HexaDome Legend",
+       "category": "Character",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "MAXIMUS, Optimate and HexaDome Legend",
+         "type": "TAG",
+         "move": [
+          15,
+          10
+         ],
+         "cc": 24,
+         "bs": 14,
+         "ph": 13,
+         "wip": 13,
+         "arm": 6,
+         "bts": 6,
+         "w": 4,
+         "str": true,
+         "s": 6,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 240,
+           "name": "CC Attack",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "SR-1"
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+2\""
+           ]
+          },
+          {
+           "id": 39,
+           "name": "Natural Born Warrior"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "ARM"
+           ]
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "POS"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          },
+          {
+           "id": 246,
+           "name": "Transmutation",
+           "extra": [
+            "Escape System -3"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 239,
+           "name": "ECM: Guided",
+           "extra": [
+            "-6"
+           ]
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 82,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 80,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 230,
+           "name": "AP Thunderbolt",
+           "extra": [
+            "+2B"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "MAXIMUS OPTIMATE",
+         "points": 82,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=4"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "Operator Maximus",
+       "category": "Character",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "OPERATOR MAXIMUS",
+         "type": "MI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 22,
+         "bs": 13,
+         "ph": 13,
+         "wip": 13,
+         "arm": 3,
+         "bts": 3,
+         "w": 4,
+         "str": false,
+         "s": 2,
+         "ava": -1,
+         "skills": [
+          {
+           "id": 240,
+           "name": "CC Attack",
+           "extra": [
+            "-6"
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+1\""
+           ]
+          },
+          {
+           "id": 39,
+           "name": "Natural Born Warrior"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "ARM"
+           ]
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          }
+         ],
+         "equip": [],
+         "weapons": [],
+         "crest": "maximus-optimate-and-hexadome-legend-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "OPERATOR MAXIMUS",
+         "points": 82,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "OPERATOR MAXIMUS",
+         "points": 80,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 230,
+           "name": "AP Thunderbolt",
+           "extra": [
+            "+2B"
+           ]
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "OPERATOR MAXIMUS",
+         "points": 82,
+         "swc": "-",
+         "weapons": [
+          {
+           "id": 3,
+           "name": "AP Heavy Machine Gun"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 107,
+           "name": "Heavy Pistol"
+          },
+          {
+           "id": 78,
+           "name": "AP + DA CC Weapon",
+           "extra": [
+            "PS=6"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 119,
+           "name": "Lieutenant"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "maximus-optimate-and-hexadome-legend-null-1"
+  },
+  {
+   "id": 1931,
+   "isc": "Nomads Team-Ops",
+   "name": "NOMADS TEAM-OPS",
+   "slug": "nomads-team-ops",
+   "inFactions": [
+    501
+   ],
+   "byFaction": {
+    "501": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Vortex-1 Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "VORTEX-1 SPEC-OPS",
+         "type": "MI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 14,
+         "bs": 12,
+         "ph": 11,
+         "wip": 13,
+         "arm": 2,
+         "bts": 3,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "Shock"
+           ]
+          },
+          {
+           "id": 28,
+           "name": "Mimetism",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "VORTEX-1",
+         "points": 23,
+         "swc": "1",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "VORTEX-1",
+         "points": 21,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "VORTEX-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": [
+          {
+           "id": 237,
+           "name": "GizmoKit"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "VORTEX-1",
+         "points": 18,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 68,
+           "name": "Panzerfaust"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device",
+           "extra": [
+            "UPGRADE: White Noise"
+           ]
+          }
+         ]
+        },
+        {
+         "id": 5,
+         "name": "VORTEX-1",
+         "points": 18,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 6,
+         "name": "VORTEX-1",
+         "points": 16,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 68,
+           "name": "Panzerfaust"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 64,
+           "name": "Paramedic"
+          }
+         ],
+         "equip": [
+          {
+           "id": 106,
+           "name": "MediKit"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "Vortex HEAVY Spec-Ops",
+       "category": "Veteran Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "VORTEX HEAVY SPEC-OPS",
+         "type": "HI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 18,
+         "bs": 13,
+         "ph": 13,
+         "wip": 13,
+         "arm": 4,
+         "bts": 3,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 241,
+           "name": "ECM: Hacker",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 111,
+           "name": "Deployable Repeater"
+          },
+          {
+           "id": 114,
+           "name": "Multispectral Visor L1"
+          }
+         ],
+         "weapons": [],
+         "crest": "nomads-team-ops-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "VORTEX HEAVY",
+         "points": 42,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 2,
+           "name": "Heavy Machine Gun"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "VORTEX HEAVY",
+         "points": 43,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 36,
+           "name": "MULTI Sniper Rifle",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "VORTEX HEAVY",
+         "points": 35,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 41,
+           "name": "MULTI Rifle"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          }
+         ],
+         "equip": [
+          {
+           "id": 237,
+           "name": "GizmoKit"
+          }
+         ]
+        },
+        {
+         "id": 4,
+         "name": "VORTEX HEAVY",
+         "points": 34,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 68,
+           "name": "Panzerfaust"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device",
+           "extra": [
+            "UPGRADE: White Noise"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "isc": "Marvin SpecBots",
+       "category": "Support Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "MARVIN SPECBOTS",
+         "type": "REM",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 13,
+         "bs": 11,
+         "ph": 10,
+         "wip": 13,
+         "arm": 0,
+         "bts": 3,
+         "w": 1,
+         "str": true,
+         "s": 1,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 235,
+           "name": "Remote Presence"
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 282,
+           "name": "Infinity Team-Ops"
+          },
+          {
+           "id": 28,
+           "name": "Mimetism",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 58,
+           "name": "Terrain",
+           "extra": [
+            "Total"
+           ]
+          }
+         ],
+         "equip": [
+          {
+           "id": 241,
+           "name": "ECM: Hacker",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 113,
+           "name": "360º Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "nomads-team-ops-3-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "MARVIN SPECBOT_1",
+         "points": 6,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [
+          {
+           "id": 63,
+           "name": "Repeater"
+          }
+         ]
+        },
+        {
+         "id": 2,
+         "name": "MARVIN SPECBOT_2",
+         "points": 13,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 57,
+           "name": "Heavy Flamethrower"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "upgrades": {
+    "chart": [
+     {
+      "label": "MOV 6-4\", Dodge (+3)",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "move0",
+        "q": 15
+       },
+       {
+        "type": "stat",
+        "stat": "move1",
+        "q": 10
+       },
+       {
+        "type": "skill",
+        "id": 40,
+        "name": "Dodge",
+        "extra": [
+         "+3"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "BS+1",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "bs",
+        "q": 1
+       }
+      ]
+     },
+     {
+      "label": "WIP+1",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "wip",
+        "q": 1
+       }
+      ]
+     },
+     {
+      "label": "BTS+3",
+      "attrs": [
+       {
+        "type": "stat",
+        "stat": "bts",
+        "q": 3
+       }
+      ]
+     },
+     {
+      "label": "Combat Instinct, Sixth Sense",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 262,
+        "name": "Combat Instinct"
+       },
+       {
+        "type": "skill",
+        "id": 67,
+        "name": "Sixth Sense"
+       }
+      ]
+     },
+     {
+      "label": "Mimetism (-3)",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 28,
+        "name": "Mimetism",
+        "extra": [
+         "-3"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "Minelayer, Crazykoala",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 56,
+        "name": "Minelayer"
+       },
+       {
+        "type": "weapon",
+        "id": 20,
+        "name": "Crazykoala"
+       }
+      ]
+     },
+     {
+      "label": "Regeneration (PH=14)",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 62,
+        "name": "Regeneration",
+        "extra": [
+         "PH=14"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "Tactical Awareness",
+      "attrs": [
+       {
+        "type": "skill",
+        "id": 213,
+        "name": "Tactical Awareness"
+       }
+      ]
+     },
+     {
+      "label": "Multispectral Visor L1",
+      "attrs": [
+       {
+        "type": "equip",
+        "id": 114,
+        "name": "Multispectral Visor L1"
+       }
+      ]
+     }
+    ],
+    "ball": [
+     {
+      "label": "Akrylat-Kanone, Cybermine",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 1,
+        "name": "Akrylat-Kanone"
+       },
+       {
+        "type": "weapon",
+        "id": 174,
+        "name": "Cybermine"
+       }
+      ]
+     },
+     {
+      "label": "FastPanda",
+      "attrs": [
+       {
+        "type": "equip",
+        "id": 240,
+        "name": "FastPanda"
+       }
+      ]
+     },
+     {
+      "label": "E/M Carbine (PS=6)",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 213,
+        "name": "E/M Carbine",
+        "extra": [
+         "PS=6"
+        ]
+       }
+      ]
+     },
+     {
+      "label": "E/M Grenades (+1SD)",
+      "attrs": [
+       {
+        "type": "weapon",
+        "id": 47,
+        "name": "E/M Grenades",
+        "extra": [
+         "+1SD"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "crest": "nomads-team-ops-1-1"
+  },
+  {
+   "id": 1098,
+   "isc": "Puppetactica Company",
+   "name": "PUPPETACTICA Company",
+   "slug": "puppetactica-company",
+   "inFactions": [
+    501
+   ],
+   "byFaction": {
+    "501": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Puppet Masters",
+       "category": "Spec. Trained Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "PUPPET MASTERS",
+         "type": "LI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 13,
+         "bs": 11,
+         "ph": 10,
+         "wip": 14,
+         "arm": 1,
+         "bts": 3,
+         "w": 1,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 207,
+           "name": "Counterintelligence"
+          }
+         ],
+         "equip": [],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "PUPPET MASTERS",
+         "points": 11,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 77,
+           "name": "Submachine Gun"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          },
+          {
+           "id": 196,
+           "name": "Shock Mine"
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "PUPPET MASTERS",
+         "points": 13,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 77,
+           "name": "Submachine Gun"
+          },
+          {
+           "id": 196,
+           "name": "Shock Mine"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          }
+         ],
+         "skills": [
+          {
+           "id": 56,
+           "name": "Minelayer"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "PUPPET MASTERS",
+         "points": 16,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 77,
+           "name": "Submachine Gun"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 5,
+           "name": "CC Weapon"
+          },
+          {
+           "id": 196,
+           "name": "Shock Mine"
+          }
+         ],
+         "skills": [
+          {
+           "id": 1000,
+           "name": "Hacker"
+          }
+         ],
+         "equip": [
+          {
+           "id": 100,
+           "name": "Hacking Device"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "isc": "PuppetBots",
+       "category": null,
+       "profiles": [
+        {
+         "id": 1,
+         "name": "PUPPETBOTS FULL POWER",
+         "type": "REM",
+         "move": [
+          15,
+          10
+         ],
+         "cc": 13,
+         "bs": 12,
+         "ph": 10,
+         "wip": 14,
+         "arm": 1,
+         "bts": 3,
+         "w": 2,
+         "str": true,
+         "s": 1,
+         "ava": 3,
+         "skills": [
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 243,
+           "name": "Peripheral",
+           "extra": [
+            "Control"
+           ]
+          },
+          {
+           "id": 246,
+           "name": "Transmutation",
+           "extra": [
+            "1"
+           ]
+          }
+         ],
+         "equip": [],
+         "weapons": [],
+         "crest": "puppetactica-company-2-1"
+        },
+        {
+         "id": 2,
+         "name": "BATTLE RAVAGED",
+         "type": "REM",
+         "move": [
+          15,
+          10
+         ],
+         "cc": 13,
+         "bs": 11,
+         "ph": 10,
+         "wip": 14,
+         "arm": 0,
+         "bts": 0,
+         "w": 2,
+         "str": true,
+         "s": 1,
+         "ava": -1,
+         "skills": [
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 243,
+           "name": "Peripheral",
+           "extra": [
+            "Control"
+           ]
+          }
+         ],
+         "equip": [],
+         "weapons": [],
+         "crest": "puppetactica-company-2-1"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "PUPPETBOT",
+         "points": 16,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 152,
+           "name": "Red Fury"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "PUPPETBOT",
+         "points": 9,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 26,
+           "name": "Boarding Shotgun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "PUPPETBOT",
+         "points": 14,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 85,
+           "name": "AP Marksman Rifle"
+          },
+          {
+           "id": 71,
+           "name": "PARA CC Weapon",
+           "extra": [
+            "-3"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "Shock"
+           ]
+          }
+         ],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "puppetactica-company-1-1"
+  },
+  {
+   "id": 1848,
+   "isc": "Switchers Gruppa",
+   "name": "SWITCHERS GRUPPA",
+   "slug": "switchers-gruppa",
+   "inFactions": [
+    501
+   ],
+   "byFaction": {
+    "501": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Switchers Gruppa",
+       "category": "Spec. Trained Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "SWITCHERS GRUPPA",
+         "type": "LI",
+         "move": [
+          10,
+          10
+         ],
+         "cc": 15,
+         "bs": 12,
+         "ph": 10,
+         "wip": 13,
+         "arm": 1,
+         "bts": 0,
+         "w": 1,
+         "str": true,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 246,
+           "name": "Transmutation",
+           "extra": [
+            "WIP"
+           ]
+          },
+          {
+           "id": 85,
+           "name": "Dogged"
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          }
+         ],
+         "equip": [],
+         "weapons": []
+        },
+        {
+         "id": 2,
+         "name": "ENHANCED PROFILE",
+         "type": "LI",
+         "move": [
+          15,
+          10
+         ],
+         "cc": 23,
+         "bs": 13,
+         "ph": 14,
+         "wip": 13,
+         "arm": 3,
+         "bts": 3,
+         "w": 1,
+         "str": true,
+         "s": 2,
+         "ava": -1,
+         "skills": [
+          {
+           "id": 20,
+           "name": "Martial Arts L2"
+          },
+          {
+           "id": 84,
+           "name": "Courage"
+          },
+          {
+           "id": 24,
+           "name": "Berserk",
+           "extra": [
+            "+3"
+           ]
+          },
+          {
+           "id": 40,
+           "name": "Dodge",
+           "extra": [
+            "+2\""
+           ]
+          },
+          {
+           "id": 162,
+           "name": "Immunity",
+           "extra": [
+            "BTS"
+           ]
+          },
+          {
+           "id": 85,
+           "name": "Dogged"
+          },
+          {
+           "id": 213,
+           "name": "Tactical Awareness"
+          }
+         ],
+         "equip": [
+          {
+           "id": 117,
+           "name": "X Visor"
+          }
+         ],
+         "weapons": [],
+         "crest": "switchers-gruppa-1-2"
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "SWITCHER FTO",
+         "points": 25,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 33,
+           "name": "Combi Rifle"
+          },
+          {
+           "id": 25,
+           "name": "E/Mitter"
+          },
+          {
+           "id": 175,
+           "name": "Zapper"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 13,
+           "name": "Viral CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [],
+         "fto": true
+        },
+        {
+         "id": 2,
+         "name": "SWITCHER FTO",
+         "points": 27,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 207,
+           "name": "Thunderbolt"
+          },
+          {
+           "id": 213,
+           "name": "E/M Carbine"
+          },
+          {
+           "id": 47,
+           "name": "E/M Grenades"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 13,
+           "name": "Viral CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "+1B"
+           ]
+          }
+         ],
+         "equip": [],
+         "fto": true
+        },
+        {
+         "id": 3,
+         "name": "SWITCHER FTO",
+         "points": 20,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 47,
+           "name": "E/M Grenades"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 13,
+           "name": "Viral CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 59,
+           "name": "Forward Observer"
+          }
+         ],
+         "equip": [],
+         "fto": true
+        },
+        {
+         "id": 4,
+         "name": "SWITCHER",
+         "points": 21,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse",
+           "extra": [
+            "+1B"
+           ]
+          },
+          {
+           "id": 47,
+           "name": "E/M Grenades"
+          },
+          {
+           "id": 150,
+           "name": "Madtraps"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 13,
+           "name": "Viral CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "switchers-gruppa-1-1"
+  },
+  {
+   "id": 1815,
+   "isc": "Team Crux Father-Knights",
+   "name": "Team CRUX FATHER-KNIGHTS",
+   "slug": "team-crux-father-knights",
+   "inFactions": [
+    101
+   ],
+   "byFaction": {
+    "101": {
+     "groups": [
+      {
+       "id": 1,
+       "isc": "Team Crux Father-Knights",
+       "category": "Elite Troops",
+       "profiles": [
+        {
+         "id": 1,
+         "name": "Team CRUX FATHER-KNIGHTS",
+         "type": "HI",
+         "move": [
+          15,
+          5
+         ],
+         "cc": 22,
+         "bs": 14,
+         "ph": 14,
+         "wip": 13,
+         "arm": 5,
+         "bts": 6,
+         "w": 2,
+         "str": false,
+         "s": 2,
+         "ava": 1,
+         "skills": [
+          {
+           "id": 20,
+           "name": "Martial Arts L2"
+          },
+          {
+           "id": 201,
+           "name": "BS Attack",
+           "extra": [
+            "+1SD"
+           ]
+          },
+          {
+           "id": 24,
+           "name": "Berserk"
+          },
+          {
+           "id": 39,
+           "name": "Natural Born Warrior"
+          },
+          {
+           "id": 189,
+           "name": "Specialist Operative"
+          },
+          {
+           "id": 164,
+           "name": "Stealth"
+          },
+          {
+           "id": 83,
+           "name": "Religious Troop"
+          }
+         ],
+         "equip": [
+          {
+           "id": 183,
+           "name": "Albedo",
+           "extra": [
+            "-6"
+           ]
+          }
+         ],
+         "weapons": []
+        }
+       ],
+       "options": [
+        {
+         "id": 1,
+         "name": "CRUX KNIGHT",
+         "points": 47,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 20,
+           "name": "Crazykoala"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 161,
+           "name": "Forward Deployment",
+           "extra": [
+            "+8\""
+           ]
+          },
+          {
+           "id": 238,
+           "name": "Hidden Deployment"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 2,
+         "name": "CRUX KNIGHT",
+         "points": 48,
+         "swc": "0.5",
+         "weapons": [
+          {
+           "id": 214,
+           "name": "AP Submachine Gun"
+          },
+          {
+           "id": 72,
+           "name": "Flash Pulse"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 69,
+           "name": "Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          },
+          {
+           "id": 209,
+           "name": "Armed Turret (Combi R.)"
+          }
+         ],
+         "skills": [
+          {
+           "id": 191,
+           "name": "Surprise Attack",
+           "extra": [
+            "-3"
+           ]
+          },
+          {
+           "id": 161,
+           "name": "Forward Deployment",
+           "extra": [
+            "+8\""
+           ]
+          },
+          {
+           "id": 238,
+           "name": "Hidden Deployment"
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 3,
+         "name": "CRUX KNIGHT",
+         "points": 54,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 169,
+           "name": "MULTI Marksman Rifle",
+           "extra": [
+            "PS=5"
+           ]
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 20,
+           "name": "Crazykoala"
+          },
+          {
+           "id": 189,
+           "name": "MULTI Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 161,
+           "name": "Forward Deployment",
+           "extra": [
+            "+8\""
+           ]
+          }
+         ],
+         "equip": []
+        },
+        {
+         "id": 4,
+         "name": "CRUX KNIGHT FTO",
+         "points": 46,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 169,
+           "name": "MULTI Marksman Rifle",
+           "extra": [
+            "PS=5"
+           ]
+          },
+          {
+           "id": 96,
+           "name": "Drop Bears"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 189,
+           "name": "MULTI Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [],
+         "fto": true
+        },
+        {
+         "id": 5,
+         "name": "CRUX KNIGHT FTO",
+         "points": 49,
+         "swc": "1.5",
+         "weapons": [
+          {
+           "id": 74,
+           "name": "Spitfire"
+          },
+          {
+           "id": 96,
+           "name": "Drop Bears"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 189,
+           "name": "MULTI Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [],
+         "equip": [],
+         "fto": true
+        },
+        {
+         "id": 6,
+         "name": "CRUX KNIGHT FTO",
+         "points": 50,
+         "swc": "0",
+         "weapons": [
+          {
+           "id": 169,
+           "name": "MULTI Marksman Rifle",
+           "extra": [
+            "PS=5"
+           ]
+          },
+          {
+           "id": 96,
+           "name": "Drop Bears"
+          },
+          {
+           "id": 17,
+           "name": "D-Charges"
+          },
+          {
+           "id": 189,
+           "name": "MULTI Pistol"
+          },
+          {
+           "id": 11,
+           "name": "DA CC Weapon",
+           "extra": [
+            "PS=5"
+           ]
+          }
+         ],
+         "skills": [
+          {
+           "id": 251,
+           "name": "Strategic Deployment"
+          }
+         ],
+         "equip": [],
+         "fto": true
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "crest": "team-crux-father-knights-1-1"
+  }
+ ],
+ "weapons": {
+  "1": [
+   {
+    "name": "Akrylat-Kanone",
+    "mode": null,
+    "burst": 1,
+    "dmg": null,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "PARA"
+    ],
+    "save": {
+     "attr": "PH",
+     "mod": -6
+    },
+    "saveRolls": 1,
+    "props": [
+     "Disposable (2)",
+     "State: IMM-A",
+     "Non-lethal"
+    ]
+   }
+  ],
+  "2": [
+   {
+    "name": "Heavy Machine Gun",
+    "mode": null,
+    "burst": 4,
+    "dmg": 5,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "3": [
+   {
+    "name": "AP Heavy Machine Gun",
+    "mode": null,
+    "burst": 4,
+    "dmg": 5,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "5": [
+   {
+    "name": "CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": null,
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "CC"
+    ]
+   }
+  ],
+  "11": [
+   {
+    "name": "DA CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": null,
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel",
+     "CC"
+    ]
+   }
+  ],
+  "13": [
+   {
+    "name": "Viral CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": null,
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "BTS"
+    },
+    "saveRolls": 1,
+    "props": [
+     "CC",
+     "Bioweapon (DA+SHOCK)"
+    ]
+   }
+  ],
+  "17": [
+   {
+    "name": "D-Charges",
+    "mode": "CC Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": null,
+    "ammo": [
+     "AP",
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel",
+     "CC",
+     "Disposable (3)",
+     "Improvised",
+     "[*]"
+    ]
+   },
+   {
+    "name": "D-Charges",
+    "mode": "Demolition Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": null,
+    "ammo": [
+     "AP",
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel",
+     "Disposable (3)",
+     "[*]"
+    ]
+   }
+  ],
+  "20": [
+   {
+    "name": "Crazykoala",
+    "mode": null,
+    "burst": 1,
+    "dmg": 5,
+    "ranges": null,
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Disposable (2)",
+     "Boost",
+     "Perimeter",
+     "Deployable",
+     "[*]"
+    ]
+   }
+  ],
+  "23": [
+   {
+    "name": "E/Marat",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Intuitive Attack",
+     "Non-lethal",
+     "Direct Template (Large Teardrop)",
+     "[**]"
+    ]
+   }
+  ],
+  "25": [
+   {
+    "name": "E/Mitter",
+    "mode": null,
+    "burst": 2,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": 0
+     }
+    ],
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Non-lethal",
+     "[**]"
+    ]
+   }
+  ],
+  "26": [
+   {
+    "name": "Boarding Shotgun",
+    "mode": null,
+    "burst": 2,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 6
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "30": [
+   {
+    "name": "Feuerbach",
+    "mode": "Burst Mode",
+    "burst": 2,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": 0
+     }
+    ],
+    "ammo": [
+     "AP",
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel"
+    ]
+   },
+   {
+    "name": "Feuerbach",
+    "mode": "Explosive Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": 0
+     }
+    ],
+    "ammo": [
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel"
+    ]
+   }
+  ],
+  "33": [
+   {
+    "name": "Combi Rifle",
+    "mode": null,
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 40,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "36": [
+   {
+    "name": "MULTI Sniper Rifle",
+    "mode": "Anti-Materiel Mode",
+    "burst": 2,
+    "dmg": 5,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 120,
+      "mod": 3
+     },
+     {
+      "to": 240,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel"
+    ]
+   },
+   {
+    "name": "MULTI Sniper Rifle",
+    "mode": "AP Mode",
+    "burst": 2,
+    "dmg": 5,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 120,
+      "mod": 3
+     },
+     {
+      "to": 240,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": []
+   },
+   {
+    "name": "MULTI Sniper Rifle",
+    "mode": "Shock Mode",
+    "burst": 2,
+    "dmg": 5,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 120,
+      "mod": 3
+     },
+     {
+      "to": 240,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "41": [
+   {
+    "name": "MULTI Rifle",
+    "mode": "Anti-Materiel Mode",
+    "burst": 1,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 40,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel"
+    ]
+   },
+   {
+    "name": "MULTI Rifle",
+    "mode": "AP Mode",
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 40,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   },
+   {
+    "name": "MULTI Rifle",
+    "mode": "Shock Mode",
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 40,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "47": [
+   {
+    "name": "E/M Grenades",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Speculative Attack",
+     "BS Weapon (PH)",
+     "Impact Template (Circular)",
+     "Non-lethal",
+     "[**]"
+    ]
+   }
+  ],
+  "57": [
+   {
+    "name": "Heavy Flamethrower",
+    "mode": null,
+    "burst": 1,
+    "dmg": 6,
+    "ranges": null,
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Intuitive Attack",
+     "Direct Template (Large Teardrop)",
+     "Continuous Damage"
+    ]
+   }
+  ],
+  "58": [
+   {
+    "name": "Missile Launcher",
+    "mode": "Blast Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 0
+     },
+     {
+      "to": 100,
+      "mod": 3
+     },
+     {
+      "to": 240,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel",
+     "Impact Template (Circular)"
+    ]
+   },
+   {
+    "name": "Missile Launcher",
+    "mode": "Hit Mode",
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 0
+     },
+     {
+      "to": 100,
+      "mod": 3
+     },
+     {
+      "to": 240,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP",
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel"
+    ]
+   }
+  ],
+  "68": [
+   {
+    "name": "Panzerfaust",
+    "mode": null,
+    "burst": 1,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     }
+    ],
+    "ammo": [
+     "AP",
+     "Exp"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 3,
+    "props": [
+     "Anti-materiel",
+     "Disposable (2)"
+    ]
+   }
+  ],
+  "69": [
+   {
+    "name": "Pistol",
+    "mode": null,
+    "burst": 2,
+    "dmg": 9,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "71": [
+   {
+    "name": "PARA CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": null,
+    "ranges": null,
+    "ammo": [
+     "PARA"
+    ],
+    "save": {
+     "attr": "PH",
+     "mod": -6
+    },
+    "saveRolls": 1,
+    "props": [
+     "CC",
+     "Non-lethal",
+     "State: IMM-A"
+    ]
+   }
+  ],
+  "72": [
+   {
+    "name": "Flash Pulse",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": -3
+     },
+     {
+      "to": 240,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Stun"
+    ],
+    "save": {
+     "attr": "BTS"
+    },
+    "saveRolls": 1,
+    "props": [
+     "BS Weapon (WIP)",
+     "State: Stunned",
+     "Non-lethal"
+    ]
+   }
+  ],
+  "74": [
+   {
+    "name": "Spitfire",
+    "mode": null,
+    "burst": 4,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "77": [
+   {
+    "name": "Submachine Gun",
+    "mode": null,
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -3
+     },
+     {
+      "to": 80,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "78": [
+   {
+    "name": "AP + DA CC Weapon",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": null,
+    "ammo": [
+     "AP",
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel",
+     "CC"
+    ]
+   }
+  ],
+  "85": [
+   {
+    "name": "AP Marksman Rifle",
+    "mode": null,
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 100,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "87": [
+   {
+    "name": "Jammer",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "BTS"
+    },
+    "saveRolls": 1,
+    "props": [
+     "BS Weapon (WIP)",
+     "Comms. Attack",
+     "Intuitive Attack",
+     "Disposable (2)",
+     "State: Isolated",
+     "Non-lethal",
+     "No LoF",
+     "Zone of Control"
+    ]
+   }
+  ],
+  "96": [
+   {
+    "name": "Drop Bears",
+    "mode": "BS Mode",
+    "burst": 1,
+    "dmg": null,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": -3
+     }
+    ],
+    "ammo": null,
+    "save": null,
+    "saveRolls": 1,
+    "props": [
+     "BS Weapon (PH)",
+     "Throwing Weapon",
+     "Speculative Attack",
+     "Disposable (3)",
+     "Targetless",
+     "[*]"
+    ]
+   },
+   {
+    "name": "Drop Bears",
+    "mode": "Deployable Mode",
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Intuitive Attack",
+     "Disposable (3)",
+     "Direct Template (Small Teardrop)",
+     "Deployable",
+     "[*]"
+    ]
+   }
+  ],
+  "107": [
+   {
+    "name": "Heavy Pistol",
+    "mode": null,
+    "burst": 2,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "150": [
+   {
+    "name": "Madtraps",
+    "mode": null,
+    "burst": 1,
+    "dmg": null,
+    "ranges": null,
+    "ammo": [
+     "PARA"
+    ],
+    "save": {
+     "attr": "PH",
+     "mod": -6
+    },
+    "saveRolls": 1,
+    "props": [
+     "Disposable (2)",
+     "Boost",
+     "Non-lethal",
+     "Perimeter",
+     "Deployable",
+     "[*]"
+    ]
+   }
+  ],
+  "152": [
+   {
+    "name": "Red Fury",
+    "mode": null,
+    "burst": 4,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 100,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "169": [
+   {
+    "name": "MULTI Marksman Rifle",
+    "mode": "Anti-Material Mode",
+    "burst": 1,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 100,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel"
+    ]
+   },
+   {
+    "name": "MULTI Marksman Rifle",
+    "mode": "AP Mode",
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 100,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   },
+   {
+    "name": "MULTI Marksman Rifle",
+    "mode": "Shock Mode",
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 60,
+      "mod": 3
+     },
+     {
+      "to": 100,
+      "mod": -3
+     },
+     {
+      "to": 120,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "174": [
+   {
+    "name": "Cybermine",
+    "mode": null,
+    "burst": 1,
+    "dmg": 5,
+    "ranges": null,
+    "ammo": null,
+    "save": {
+     "attr": "BTS"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Comms. Attack",
+     "Intuitive Attack",
+     "Concealed",
+     "Disposable (3)",
+     "Non-lethal",
+     "Direct Template (Small Teardrop)",
+     "Deployable",
+     "State: Stunned / Immbolized-B",
+     "[*]"
+    ]
+   }
+  ],
+  "175": [
+   {
+    "name": "Zapper",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Intuitive Attack",
+     "Non-lethal",
+     "Direct Template (Small Teardrop)",
+     "[**]"
+    ]
+   }
+  ],
+  "182": [
+   {
+    "name": "WildParrot",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Intuitive Attack",
+     "Disposable (1)",
+     "Direct Template (Small Teardrop)",
+     "Deployable",
+     "Perimeter",
+     "[*]"
+    ]
+   }
+  ],
+  "189": [
+   {
+    "name": "MULTI Pistol",
+    "mode": "Anti-Material Mode",
+    "burst": 1,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel"
+    ]
+   },
+   {
+    "name": "MULTI Pistol",
+    "mode": "AP Mode",
+    "burst": 2,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": []
+   },
+   {
+    "name": "MULTI Pistol",
+    "mode": "Shock Mode",
+    "burst": 2,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "193": [
+   {
+    "name": "Tactical Bow",
+    "mode": null,
+    "burst": 1,
+    "dmg": 8,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "DA"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 2,
+    "props": [
+     "Anti-materiel",
+     "Silent (-6)"
+    ]
+   }
+  ],
+  "196": [
+   {
+    "name": "Shock Mine",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "Shock"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": [
+     "Intuitive Attack",
+     "Concealed",
+     "Disposable (3)",
+     "Direct Template (Small Teardrop)",
+     "Deployable",
+     "[*]"
+    ]
+   }
+  ],
+  "199": [
+   {
+    "name": "AP Mine",
+    "mode": null,
+    "burst": 1,
+    "dmg": 7,
+    "ranges": null,
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Intuitive Attack",
+     "Concealed",
+     "Disposable (3)",
+     "Direct Template (Small Teardrop)",
+     "Deployable",
+     "[*]"
+    ]
+   }
+  ],
+  "207": [
+   {
+    "name": "Thunderbolt",
+    "mode": null,
+    "burst": 2,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": 0
+     }
+    ],
+    "ammo": [
+     "N"
+    ],
+    "save": {
+     "attr": "ARM"
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ],
+  "213": [
+   {
+    "name": "E/M Carbine",
+    "mode": null,
+    "burst": 2,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 40,
+      "mod": 3
+     },
+     {
+      "to": 80,
+      "mod": -3
+     },
+     {
+      "to": 100,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "E/M"
+    ],
+    "save": {
+     "attr": "BTS",
+     "halved": true
+    },
+    "saveRolls": 2,
+    "props": [
+     "Non-lethal",
+     "[**]"
+    ]
+   }
+  ],
+  "214": [
+   {
+    "name": "AP Submachine Gun",
+    "mode": null,
+    "burst": 3,
+    "dmg": 7,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": 3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 60,
+      "mod": -3
+     },
+     {
+      "to": 80,
+      "mod": -6
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": [
+     "Suppressive Fire"
+    ]
+   }
+  ],
+  "230": [
+   {
+    "name": "AP Thunderbolt",
+    "mode": null,
+    "burst": 2,
+    "dmg": 6,
+    "ranges": [
+     {
+      "to": 20,
+      "mod": -3
+     },
+     {
+      "to": 40,
+      "mod": 0
+     },
+     {
+      "to": 80,
+      "mod": 3
+     },
+     {
+      "to": 120,
+      "mod": 0
+     }
+    ],
+    "ammo": [
+     "AP"
+    ],
+    "save": {
+     "attr": "ARM",
+     "halved": true
+    },
+    "saveRolls": 1,
+    "props": []
+   }
+  ]
+ }
+}
