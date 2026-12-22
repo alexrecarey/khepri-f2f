@@ -656,7 +656,7 @@
  */
 /**
  * The search index, built from army.json (search/buildIndex.js) at build time
- * and shipped per language (search/index.json).
+ * and shipped per language (search/indexes.js, vite.config.js).
  * @typedef {object} SearchIndex
  * @property {number} version
  * @property {{id: number, name: string, sectorials: number[]}[]} factions the vanilla factions, each with the sectorials folded into it

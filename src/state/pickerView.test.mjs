@@ -1,16 +1,18 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {groupLoadouts, loadoutCharts, loadoutLabel, loadoutTag, mainWeapon, orderLoadouts, profileGroups, reachGroup, statLine, unitDetail, weaponChart} from './pickerView.js';
 import {createSearch} from '../search/search.js';
 import {lieutenantTwins} from '../search/buildIndex.js';
+import {searchIndex} from '../search/indexes.js';
 import {SKILL} from '../army/ids.js';
 import {army} from '../army/testArmy.mjs';
 
 /** @typedef {import('../types.js').ProfileHit} ProfileHit */
 /** @typedef {import('../types.js').OptionRow} OptionRow */
 
+// The English index the build ships (search/indexes.js).
+const index = searchIndex(army, 'en');
 const idOf = (name) => Number(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === name));
 
 test('loadouts group by how far their best weapon reaches', () => {
@@ -68,10 +70,8 @@ test('unit detail of one profile group: a Team-Ops HI, not its first (MI) group'
   assert.equal(unitDetail(army, jsa.id, null, heavy.id)?.profiles[0].name, heavy.profiles[0].name);
 });
 
-test('Swiss Guard: SWC loadouts first (longer reach first), main gun is the farthest-reaching weapon', async () => {
-  const {createSearch: createSearcher} = await import('../search/search.js');
-  const index = JSON.parse(readFileSync(new URL('../search/index.json', import.meta.url), 'utf8'));
-  const searcher = createSearcher(index);
+test('Swiss Guard: SWC loadouts first (longer reach first), main gun is the farthest-reaching weapon', () => {
+  const searcher = createSearch(index);
   const swiss = army.units.find((u) => u.isc === 'Swiss Guard');
   assert.ok(swiss);
   const hits = orderLoadouts(army, searcher.unitRows(swiss.id, 101));
@@ -97,7 +97,7 @@ test('Lieutenant: twins of a plain loadout are dropped, the skill is never a tag
 });
 
 test('a unit with several profile groups: one section each, shared kit once, rows keep what differs', () => {
-  const searcher = createSearch(JSON.parse(readFileSync(new URL('../search/index.json', import.meta.url), 'utf8')));
+  const searcher = createSearch(index);
   // A Spec-Ops and its SpecBots: one listed unit, a section per profile group.
   const kaizoku = searcher.search({query: 'kaizoku spec ops'}).units.find((u) => u.short === 'Kaizoku Spec-Ops');
   assert.ok(kaizoku);
@@ -135,7 +135,7 @@ test('a unit with several profile groups: one section each, shared kit once, row
 // A Team-Ops trooper listed on its own: its loadouts are all named after it
 // ("TREITAK-1"), so each row says its skills, as its profile section did.
 test("loadout labels: a Team-Ops trooper's skills, another unit's own loadout name", () => {
-  const searcher = createSearch(JSON.parse(readFileSync(new URL('../search/index.json', import.meta.url), 'utf8')));
+  const searcher = createSearch(index);
   const morat = army.units.find((u) => u.slug === 'morat-team-ops');
   assert.ok(morat);
   // Its MI: the Spec-Ops of the same name is a unit of its own.

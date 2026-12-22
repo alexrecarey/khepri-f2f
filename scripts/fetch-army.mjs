@@ -11,8 +11,9 @@
 // compact, normalize, check the army invariants, other languages' names
 // (it asks for their download only once English has passed).
 // Any problem stops it with the list of what to look at, and nothing is
-// written. yarn fetch-army then rebuilds the search indexes and runs
-// scripts/crests/sync.mjs, which uploads any new unit crests to R2.
+// written. yarn fetch-army then runs scripts/crests/sync.mjs, which uploads
+// any new unit crests to R2. The search indexes are not written here: the
+// build makes them from army.json (src/search/indexes.js, vite.config.js).
 //
 // The API rejects requests without an `Origin: https://infinityuniverse.com`
 // header, which browsers cannot set, so this runs as a build-time script and

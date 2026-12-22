@@ -8,16 +8,14 @@
     "dev:named": "portless",
     "build": "vite build",
     "check-build": "node scripts/check-build.mjs",
-    "check-search-index": "node scripts/build-search-index.mjs && git diff --exit-code src/search/ && test -z \"$(git status --porcelain src/search/)\"",
     "preview": "vite preview",
-    "fetch-army": "node --no-warnings scripts/fetch-army.mjs && node scripts/build-search-index.mjs && node scripts/crests/sync.mjs",
+    "fetch-army": "node --no-warnings scripts/fetch-army.mjs && node scripts/crests/sync.mjs",
     "crests": "node scripts/crests/sync.mjs",
     "build:engine": "bash scripts/build-engine.sh",
     "test": "yarn typecheck && yarn test:js && yarn test:engine",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json",
     "test:js": "node --test $(find src worker -name '*.test.mjs')",
     "test:engine": "cd engine-rs && cargo test --locked --quiet",
-    "build-search-index": "node scripts/build-search-index.mjs",
     "search-eval": "node scripts/search-eval.mjs"
   },
   "dependencies": {
