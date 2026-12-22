@@ -48,8 +48,9 @@ src/share/     the share card a matchup link unfurls into (card.js): worked out 
                the Worker from the app's address (worker/setupCard.js, the same
                view, engine and headline as the app) and drawn by worker/card.js;
                a zone rule (scripts/cloudflare/) sends only link-preview bots there
-src/search/    trooper search: build-time index (index.json) and the typo-tolerant
-               matcher; `yarn search-eval` scores it (docs/plans/search.md)
+src/search/    trooper search: the index, built from the army data at build time
+               (indexes.js, not committed), and the typo-tolerant matcher;
+               `yarn search-eval` scores it (docs/plans/search.md)
 src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
@@ -114,7 +115,8 @@ same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever
 read the English data; names are display. The app ships the army as a
 language-neutral core plus the names of the player's language
 (`src/army/localize.js`; the English names are split out of army.json at
-build time), and one search index per language (`src/search/index*.json`).
+build time), and one search index per language, also built at build time
+(`src/search/indexes.js`, `virtual:search-index-<lang>` in vite.config.js).
 The language follows the browser unless picked in Settings, and so does the
 rest of the copy (`src/i18n`, docs/i18n.md).
 

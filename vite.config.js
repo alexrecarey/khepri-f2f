@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
 import { splitNames } from './src/army/localize.js'
+import { searchIndex } from './src/search/indexes.js'
 
 // Shown in the menu and About: which build and which army data this is.
 // CI sets GITHUB_SHA (.github/workflows/deploy.yml); locally, ask git.
@@ -23,23 +24,51 @@ const armyDate = () => {
 // army.json -> `virtual:army-core` (rules, no names) and
 // `virtual:army-names-en`, split at build time (src/army/localize.js) so the
 // pipeline keeps writing one English file. Other languages' names files are
-// written by fetch-army next to it.
+// written by fetch-army next to it. And `virtual:search-index-<lang>`, each
+// language's search index (src/search/indexes.js), built from the same files
+// here rather than committed: the build makes everything from the army data.
 const ARMY_JSON = fileURLToPath(new URL('./src/army/army.json', import.meta.url))
+/** @param {string} lang */
+const namesJson = (lang) => fileURLToPath(new URL(`./src/army/names.${lang}.json`, import.meta.url))
 const ARMY_MODULES = { 'virtual:army-core': 'core', 'virtual:army-names-en': 'names' }
+const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
 function armyModules() {
+  let army = null
   let split = null
+  /** @type {Map<string, string>} */
+  const indexes = new Map()
+  const readArmy = () => (army ??= JSON.parse(readFileSync(ARMY_JSON, 'utf8')))
+  // The index as a JS object literal, as Vite's JSON plugin wrote the
+  // committed index.json: smaller once minified than a JSON.parse string.
+  const searchModule = (lang) => {
+    if (!indexes.has(lang)) {
+      const names = lang === 'en' ? undefined : JSON.parse(readFileSync(namesJson(lang), 'utf8'))
+      indexes.set(lang, `export default ${JSON.stringify(searchIndex(readArmy(), lang, names))}`)
+    }
+    return indexes.get(lang)
+  }
   return {
     name: 'army-modules',
-    resolveId: (id) => (id in ARMY_MODULES ? `\0${id}` : null),
+    resolveId: (id) => (id in ARMY_MODULES || SEARCH_INDEX.test(id) ? `\0${id}` : null),
     load(id) {
-      const part = id.startsWith('\0') ? ARMY_MODULES[id.slice(1)] : null
+      if (!id.startsWith('\0')) return null
+      const lang = SEARCH_INDEX.exec(id.slice(1))?.[1]
+      if (lang) {
+        this.addWatchFile(ARMY_JSON)
+        if (lang !== 'en') this.addWatchFile(namesJson(lang))
+        return searchModule(lang)
+      }
+      const part = ARMY_MODULES[id.slice(1)]
       if (!part) return null
       this.addWatchFile(ARMY_JSON)
-      split ??= splitNames(JSON.parse(readFileSync(ARMY_JSON, 'utf8')))
+      split ??= splitNames(readArmy())
       // JSON.parse of a string literal parses faster than the same object as JS.
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(split[part]))})`
     },
-    watchChange(id) { if (id === ARMY_JSON) split = null },
+    watchChange(id) {
+      if (id === ARMY_JSON) { army = null; split = null; indexes.clear() }
+      else if (/names\.[a-z]+\.json$/.test(id)) indexes.clear()
+    },
   }
 }
 
@@ -49,8 +78,7 @@ function armyModules() {
 const LANG_CHUNKS = [
   [/army-names-en$/, 'lang-names.en'],
   [/names\.([a-z]+)\.json$/, 'lang-names.$1'],
-  [/search\/index\.json$/, 'lang-search.en'],
-  [/search\/index\.([a-z]+)\.json$/, 'lang-search.$1'],
+  [/search-index-([a-z]+)$/, 'lang-search.$1'],
 ]
 const chunkFileNames = (chunk) => {
   for (const [re, name] of LANG_CHUNKS) {

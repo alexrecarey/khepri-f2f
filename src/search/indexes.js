@@ -1,7 +1,9 @@
 // The search index of one language, from army.json and that language's names
-// file: what the picker searches (useTrooperSearch). Pure, so whatever holds
-// the army can call it: scripts/build-search-index.mjs, `yarn search-eval`
-// and the tests today.
+// file: what the picker searches (useTrooperSearch). Not committed: the build
+// makes it (vite.config.js armyModules, `virtual:search-index-<lang>`), and
+// the tests and `yarn search-eval` call it on the army they read. Pure, so
+// whatever holds the army (the build today, the updater Worker later) can
+// call it too.
 import {splitNames, withNames} from '../army/localize.js';
 import {translator} from '../i18n/index.js';
 import en from '../i18n/en.js';

@@ -226,11 +226,12 @@ contributor PRs (#117, #118).
 - Bug fixes come with a test that fails without the fix.
 - A refactor pins the behaviour first (a "Tests: pin ..." commit that passes
   before and after) and shows in the PR that nothing changed.
-- Generated files have a CI check in `.github/workflows/test.yml`:
-  regenerated and diffed (`src/search/index*.json`: `yarn
-  check-search-index`), or validated (`src/army/army.json`:
-  `src/army/pipeline.test.mjs`). A PR that adds a generated file adds its
-  check.
+- What the build can make from committed files is made by the build, not
+  committed (the search indexes: `vite.config.js` `armyModules`,
+  `src/search/indexes.js`), so it can't go stale. A generated file that is
+  committed has a CI check in `.github/workflows/test.yml` that validates it
+  (`src/army/army.json`: `src/army/pipeline.test.mjs`). A PR that adds a
+  generated file adds its check.
 - `yarn test:js` and `yarn build` pass before every commit.
 
 ## Comments

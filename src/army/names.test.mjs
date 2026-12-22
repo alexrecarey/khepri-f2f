@@ -18,11 +18,13 @@ import {withModeLabels} from '../rules/weaponModes.js';
 import {W, bsAttack} from '../rules/testMatchups.mjs';
 import {option} from '../rules/testFixtures.mjs';
 import {matchupView} from '../state/matchupView.js';
+import {searchIndex} from '../search/indexes.js';
 import {EMPTY_SIDE} from '../state/schema.js';
 
 /** @typedef {import('../types.js').WeaponEntry} WeaponEntry */
 
-const es = withNames(splitNames(army).core, JSON.parse(readFileSync(new URL('./names.es.json', import.meta.url), 'utf8')), 'es');
+const namesEs = JSON.parse(readFileSync(new URL('./names.es.json', import.meta.url), 'utf8'));
+const es = withNames(splitNames(army).core, namesEs, 'es');
 const tEs = translator(esMessages, 'es', es.terms);
 
 // The loadout weapon `id` with `extra`, as fired, from the English or
@@ -129,22 +131,21 @@ test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one
 });
 
 test('the picker names every loadout\'s weapons as its side card does, in English and Spanish', () => {
-  // The shipped indexes (yarn build-search-index), every row: each weapon
+  // The indexes the build ships (search/indexes.js), every row: each weapon
   // the side card offers is in the picker's list under the same name.
-  for (const [file, data, t] of /** @type {const} */ ([['index.json', army, tEn], ['index.es.json', es, tEs]])) {
-    /** @type {import('../types.js').SearchIndex} */
-    const index = JSON.parse(readFileSync(new URL(`../search/${file}`, import.meta.url), 'utf8'));
+  for (const [lang, data, t, names] of /** @type {const} */ ([['en', army, tEn, undefined], ['es', es, tEs, namesEs]])) {
+    const index = searchIndex(army, lang, names);
     let named = 0;
     for (const row of index.rows) {
       const shown = new Set(row.weapons.map((at) => index.weapons[at].shown));
       const r = resolveSelection(data, {unitId: row.unitId, factionId: Object.values(row.factions)[0], groupId: row.groupId, optionId: row.optionId});
       for (const w of [...(r?.weapons ?? []), ...(r?.ccWeapons ?? [])]) {
         if (typeof w.id !== 'number') continue; // Forward Observer: a skill, not a loadout weapon
-        assert.ok(shown.has(weaponName(w, t)), `${file} ${row.unit} ${weaponName(w, t)} not in ${[...shown].join(', ')}`);
+        assert.ok(shown.has(weaponName(w, t)), `${lang} ${row.unit} ${weaponName(w, t)} not in ${[...shown].join(', ')}`);
         named++;
       }
     }
-    assert.ok(named > 5000, `${file}: ${named}`);
+    assert.ok(named > 5000, `${lang}: ${named}`);
   }
 });
 

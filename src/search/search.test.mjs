@@ -4,20 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildIndex} from './buildIndex.js';
 import {searchIndex} from './indexes.js';
 import {createSearch, TIER} from './search.js';
 import {prefixDistance, soundKey, words, indexWords} from './text.js';
 import {buildCorpus} from './eval/corpus.js';
 import {score} from './eval/score.js';
-import {splitNames, withNames} from '../army/localize.js';
 import {army} from '../army/testArmy.mjs';
-import {translator, tEn} from '../i18n/index.js';
-import esMessages from '../i18n/es.js';
 import {findRowProblems} from '../data/invariants.js';
 
 const hard = JSON.parse(readFileSync(new URL('./eval/hard-cases.json', import.meta.url), 'utf8'));
-const index = buildIndex(army, tEn);
+// The indexes the build ships (indexes.js), built here from army.json.
+const index = searchIndex(army, 'en');
 const searcher = createSearch(index);
 const PANO = 101;
 const YUJING = 201;
@@ -57,16 +54,6 @@ test('index: one row per loadout, sectorials folded into their vanilla', () => {
   const row = index.rows.find((r) => r.unitId === iguana.id);
   assert.ok(row);
   assert.equal(row.factions[401], 403);
-});
-
-test('the committed index files are up to date with army.json', () => {
-  const committed = readFileSync(new URL('./index.json', import.meta.url), 'utf8');
-  assert.equal(committed, JSON.stringify(index), 'run: yarn build-search-index');
-  // Byte for byte what searchIndex builds, in each language.
-  assert.equal(committed, JSON.stringify(searchIndex(army, 'en')));
-  const committedEs = readFileSync(new URL('./index.es.json', import.meta.url), 'utf8');
-  const namesEs = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));
-  assert.equal(committedEs, JSON.stringify(searchIndex(army, 'es', namesEs)), 'run: yarn build-search-index');
 });
 
 test('unit and weapon together: "fus ml"', () => {
@@ -128,8 +115,7 @@ test('scoreboard: generated typos and hard cases', () => {
 
 // Spanish: the same floors over the Spanish names, and its own hard cases.
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-const esArmy = withNames(splitNames(army).core, read('../army/names.es.json'), 'es');
-const esIndex = buildIndex(esArmy, translator(esMessages, 'es', esArmy.terms));
+const esIndex = searchIndex(army, 'es', read('../army/names.es.json'));
 const esSearcher = createSearch(esIndex);
 
 test('scoreboard in Spanish: generated typos and hard cases', () => {

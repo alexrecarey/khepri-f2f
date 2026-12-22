@@ -22,8 +22,8 @@ linear scan over it.
 
 ## 1. Build a search index at build time
 
-A script (`scripts/build-search-index.mjs`, run with the army pipeline) writes
-`src/search/index.json`, a few hundred KB, that the picker loads instead of the full army file:
+The build (`src/search/indexes.js`, called by vite.config.js; at first a script that wrote
+`src/search/index.json`) makes an index, a few hundred KB, that the picker loads instead of the full army file:
 
 - `factions`: the 10 vanilla factions (`parent === id`), id → name.
 - `units`: id, display name, unit type (LI, MI, HI, TAG, REM, SK, WB, VH), the vanilla factions it

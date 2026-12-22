@@ -1,7 +1,7 @@
 // army.json -> the search index: one row per loadout the picker can list, each
-// with the words it can be found by. Runs at build time
-// (scripts/build-search-index.mjs) so the app loads a small JSON file instead
-// of the whole army; tests call it directly on army.json.
+// with the words it can be found by. Runs at build time, per language
+// (indexes.js searchIndex) so the app loads a small chunk instead of the whole
+// army; tests call it directly on army.json.
 import {SKILL} from '../army/ids.js';
 import {rootFaction} from '../army/factions.js';
 import {loadoutWeaponName, shortIsc, titleCase} from '../army/names.js';

@@ -4,20 +4,16 @@
 //   yarn search-eval --misses     plus every query that missed the top 5
 //   yarn search-eval --lang es    the Spanish index and its hard cases
 import {readFileSync} from 'node:fs';
-import {splitNames, withNames} from '../src/army/localize.js';
-import {buildIndex} from '../src/search/buildIndex.js';
-import {translator} from '../src/i18n/index.js';
+import {searchIndex} from '../src/search/indexes.js';
 import {createSearch} from '../src/search/search.js';
 import {buildCorpus} from '../src/search/eval/corpus.js';
 import {score} from '../src/search/eval/score.js';
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const lang = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : 'en';
-const english = read('../src/army/army.json');
-const army = lang === 'en' ? english : withNames(splitNames(english).core, read(`../src/army/names.${lang}.json`), lang);
 const hard = read(`../src/search/eval/hard-cases${lang === 'en' ? '' : `.${lang}`}.json`);
-const messages = (await import(`../src/i18n/${lang}.js`)).default;
-const index = buildIndex(army, translator(messages, lang, army.terms));
+// The index the build ships for this language (src/search/indexes.js).
+const index = searchIndex(read('../src/army/army.json'), lang, lang === 'en' ? undefined : read(`../src/army/names.${lang}.json`));
 const searcher = createSearch(index);
 
 const pct = (a, n) => `${((100 * a) / n).toFixed(1)}%`.padStart(6);
