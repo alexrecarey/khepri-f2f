@@ -9,7 +9,7 @@ import path from 'node:path';
 import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
 import {r2Store} from './r2.mjs';
 import {armyData, openArmySource} from './source.mjs';
-import {copyKeys, dirStore} from './store.mjs';
+import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
 
 const KEY = {CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id', ARMY_R2_SECRET_ACCESS_KEY: 'secret'};
 
@@ -81,6 +81,22 @@ test('copyKeys copies what the folder lacks or holds wrong, a whole file at a ti
   const wrong = {get: async () => 'tampered'};
   await assert.rejects(copyKeys(wrong, to, ['raw/d.json'], check), /raw\/d\.json: not the file the manifest names/);
   assert.equal(await to.has('raw/d.json'), false);
+});
+
+test('eachAtOnce, after a failure, starts nothing more and rejects once the runs under way have ended', async () => {
+  /** @type {string[]} */
+  const log = [];
+  /** @type {() => void} */
+  let release = () => {};
+  const slow = new Promise((/** @type {(v?: unknown) => void} */ r) => { release = r; });
+  const done = eachAtOnce([1, 2, 3, 4], 2, async (i) => {
+    log.push(`start ${i}`);
+    if (i === 1) { await slow; log.push('end 1'); return; }
+    throw new Error(`run ${i} failed`);
+  });
+  setTimeout(release, 10);
+  await assert.rejects(done, /^Error: run 2 failed$/);
+  assert.deepEqual(log, ['start 1', 'start 2', 'end 1']);
 });
 
 // The cut of a real download the pipeline's tests use: three armies, so the

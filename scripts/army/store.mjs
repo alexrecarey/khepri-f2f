@@ -66,6 +66,8 @@ export async function copyKeys(from, to, keys, check) {
 
 /**
  * `run` on each item, up to `n` at once; rejects with the first failure.
+ * After a failure no item is started, and it rejects once the runs under way
+ * have ended: nothing is still writing (or uploading) when the caller hears.
  * @template T
  * @param {T[]} items
  * @param {number} n
@@ -73,8 +75,17 @@ export async function copyKeys(from, to, keys, check) {
  */
 export async function eachAtOnce(items, n, run) {
   const queue = [...items];
+  /** @type {{error: unknown} | undefined} */
+  let failed;
   const worker = async () => {
-    while (queue.length > 0) await run(/** @type {T} */ (queue.shift()));
+    while (queue.length > 0 && !failed) {
+      try {
+        await run(/** @type {T} */ (queue.shift()));
+      } catch (error) {
+        failed ??= {error};
+      }
+    }
   };
   await Promise.all(Array.from({length: n}, worker));
+  if (failed) throw failed.error;
 }
