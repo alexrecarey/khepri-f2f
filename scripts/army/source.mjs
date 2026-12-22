@@ -3,26 +3,33 @@
 //
 //   r2        the snapshot live.json names in the R2 bucket khepri-army
 //             (scripts/army/r2.mjs: needs its key in the environment),
-//             copied to .cache/army and built by this build (buildSnapshot).
-//             What production builds: deploy.yml sets it, so a production
-//             build without R2 fails instead of shipping other data.
+//             copied to .cache/army-r2 and built by this build
+//             (buildSnapshot). What production builds: deploy.yml sets it,
+//             so a production build without R2 fails instead of shipping
+//             other data.
 //   fixture   src/army/army.json and names.es.json as committed: the
 //             tests' data, frozen, updated only on purpose
-//             (yarn fetch-army --fixture)
+//             (yarn fetch-army --fixture). test.yml sets it.
 //   <folder>  the snapshot that folder's live.json names, built by this
-//             build: .cache/army after yarn fetch-army, or after a build
-//             from R2, to build offline
+//             build: .cache/army after yarn fetch-army, or .cache/army-r2
+//             (R2's, as the last build from R2 copied it), to build offline
 //
-// Unset: r2 when the environment has the R2 key, else the fixture (with a
-// warning): PR previews and the tests' build work before the key exists,
-// and in a fork, which gets no secrets.
+// Unset: r2 when the environment has the R2 key. Without it, the fixture
+// (with a warning) only for the dev server and PR previews (PREVIEW=1),
+// which work before the key exists and in a fork, which gets no secrets.
+// Any other build stops: a production build (Workers Builds, a forgotten
+// variable) never ships the fixture by default.
+//
+// A build from R2 copies into .cache/army-r2, not .cache/army: there
+// live.json is what fetch-army last checked, which --offline and --publish
+// act on, and a build must not move it to whatever R2 holds.
 // Opening a source reads only what says which data it is (the date the app
 // shows); its files are built when the first module asks for them.
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {r2Credentials, r2Store} from './r2.mjs';
 import {builtReport} from './report.mjs';
-import {CACHE, ROOT, copyKeys, dirStore} from './store.mjs';
+import {R2_COPY, ROOT, copyKeys, dirStore} from './store.mjs';
 
 const FIXTURE = path.join(ROOT, 'src', 'army');
 // The pipeline is imported only when a snapshot is read, by a URL
@@ -59,7 +66,8 @@ async function openFixture(warning) {
 /**
  * @param {Pick<import('./store.mjs').Store, 'name' | 'get'>} store
  * @param {import('./store.mjs').Store} [copy] where to copy the snapshot
- *   before it is built, from a store that is far away
+ *   before it is built, from a store that is far away: its files, checked
+ *   against the manifest, then the manifest and its own live.json
  * @returns {Promise<OpenSource>}
  */
 async function openSnapshot(store, copy) {
@@ -87,30 +95,51 @@ async function openSnapshot(store, copy) {
   };
 }
 
+const KEY_NAMES = 'CLOUDFLARE_ACCOUNT_ID, ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY (scripts/army/r2.mjs)';
+
 /**
  * Which data ARMY_DATA asks for ('r2', 'fixture' or a folder), and why the
  * fixture when it was not asked for.
  * @param {Record<string, string | undefined>} env
+ * @param {{serve?: boolean}} [how] serve: the dev server (vite, vite preview)
  * @returns {{data: string, warning?: string}}
  */
-export function armyData(env) {
+export function armyData(env, {serve = false} = {}) {
   const credentials = r2Credentials(env);
-  if (env.ARMY_DATA === 'r2' && !credentials) {
-    throw new Error('ARMY_DATA=r2 needs CLOUDFLARE_ACCOUNT_ID, ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY (scripts/army/r2.mjs)');
-  }
+  if (env.ARMY_DATA === 'r2' && !credentials) throw new Error(`ARMY_DATA=r2 needs ${KEY_NAMES}`);
   if (env.ARMY_DATA) return {data: env.ARMY_DATA};
   if (credentials) return {data: 'r2'};
-  return {data: 'fixture', warning: 'No R2 key in the environment: the app is built from the tests\' fixture, not the live Army data (scripts/army/source.mjs)'};
+  if (serve || env.PREVIEW === '1') {
+    return {data: 'fixture', warning: 'No R2 key in the environment: the app is built from the tests\' fixture, not the live Army data (scripts/army/source.mjs)'};
+  }
+  throw new Error(`No army data for this build: ARMY_DATA is unset and the environment has no R2 key. Production needs ${KEY_NAMES}; ` +
+    'ARMY_DATA=fixture builds from the tests\' fixture, ARMY_DATA=.cache/army from fetch-army\'s snapshot (scripts/army/source.mjs)');
 }
+
+// What to try when R2 can't be reached (offline, say).
+const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, as the last build from R2 copied it), ' +
+  'ARMY_DATA=.cache/army (fetch-army\'s) or ARMY_DATA=fixture.';
+
+/**
+ * @typedef {object} SourceIO for the tests
+ * @property {(credentials: NonNullable<ReturnType<typeof r2Credentials>>) => Pick<import('./store.mjs').Store, 'name' | 'get'>} [r2]
+ *   the bucket (r2Store)
+ * @property {string} [r2Copy] where a build from R2 copies its snapshot (R2_COPY)
+ */
 
 /**
  * The source ARMY_DATA names, opened.
  * @param {Record<string, string | undefined>} env
+ * @param {{serve?: boolean} & SourceIO} [how] serve: the dev server (armyData)
  * @returns {Promise<OpenSource>}
  */
-export async function openArmySource(env) {
-  const {data, warning} = armyData(env);
+export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY} = {}) {
+  const {data, warning} = armyData(env, {serve});
   if (data === 'fixture') return openFixture(warning);
-  if (data === 'r2') return openSnapshot(r2Store(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env))), dirStore(CACHE));
-  return openSnapshot(dirStore(path.resolve(ROOT, data)));
+  if (data !== 'r2') return openSnapshot(dirStore(path.resolve(ROOT, data)));
+  const bucket = r2(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env)));
+  const offline = (/** @type {Error} */ e) => {
+    throw e.name === 'R2Unreachable' ? Object.assign(new Error(`${e.message}\n${OFFLINE}`), {name: e.name}) : e;
+  };
+  return openSnapshot({...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy));
 }

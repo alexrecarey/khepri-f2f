@@ -58,11 +58,16 @@ const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
 function armyModules() {
-  const source = lazyOnce(() => openArmySource(process.env))
+  // The dev server may build from the fixture without being asked; a build
+  // may not (scripts/army/source.mjs armyData). Known in config(), the
+  // first hook, before anything opens the source.
+  let serve = false
+  const source = lazyOnce(() => openArmySource(process.env, {serve}))
   const armyData = lazyOnce(async () => loadArmyData(await source()))
   return {
     name: 'army-modules',
-    async config() {
+    async config(_, {command}) {
+      serve = command === 'serve'
       return {define: {__ARMY_DATE__: JSON.stringify((await source()).date)}}
     },
     async configResolved(config) {

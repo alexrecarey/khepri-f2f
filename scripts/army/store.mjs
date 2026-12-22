@@ -1,13 +1,15 @@
 // Where Army snapshots are kept (src/pipeline/snapshot.js has the keys): a
-// folder holding the same keys as the R2 bucket (scripts/army/r2.mjs), by
-// default .cache/army (not committed), which scripts/fetch-army.mjs
-// downloads into and a build from R2 copies its snapshot to.
+// folder holding the same keys as the R2 bucket (scripts/army/r2.mjs), not
+// committed: .cache/army, which scripts/fetch-army.mjs downloads into, and
+// .cache/army-r2, which a build from R2 copies its snapshot to
+// (scripts/army/source.mjs says why two).
 import {access, mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const CACHE = path.join(ROOT, '.cache', 'army');
+export const R2_COPY = path.join(ROOT, '.cache', 'army-r2');
 
 /**
  * @typedef {object} Store
