@@ -8,7 +8,8 @@
 //                                  names again, or --offline <id> that one
 //   ... --publish                  and upload it to R2 (khepri-army) and make
 //                                  it live: production's next deploy builds
-//                                  from it (wrangler, as you: `wrangler login`).
+//                                  from it (scripts/army/publish.mjs; wrangler,
+//                                  as you: `wrangler login`).
 //                                  Only from origin's main, unchanged: its
 //                                  code is what builds production
 //   ... --publish --force-branch   from another commit (one that builds the
@@ -43,9 +44,9 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import {LANGUAGES} from '../src/pipeline/buildArmy.js';
 import {LIVE, buildSnapshot, liveSnapshot, makeManifest, openSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../src/pipeline/snapshot.js';
-import {ARMY_BUCKET} from './army/r2.mjs';
+import {checkOnMain, publish, wranglerBucket} from './army/publish.mjs';
 import {builtReport} from './army/report.mjs';
-import {CACHE, ROOT, dirStore, eachAtOnce} from './army/store.mjs';
+import {CACHE, ROOT, dirStore} from './army/store.mjs';
 import {WRANGLER} from './crests/config.mjs';
 
 const API = 'https://api.corvusbelli.com/army';
@@ -102,67 +103,19 @@ async function cached() {
 }
 
 const run = promisify(execFile);
-const r2Object = (/** @type {string[]} */ args) => run('npx', ['--yes', WRANGLER, 'r2', 'object', ...args, '--remote'],
+// `wrangler r2 object <args> --remote` and git, in this checkout.
+const r2Object = (/** @type {string[]} */ a) => run('npx', ['--yes', WRANGLER, 'r2', 'object', ...a, '--remote'],
   {cwd: ROOT, maxBuffer: 16 << 20});
-
-// The manifest R2 holds for snapshot `id`, or null when it has none
-// (wrangler says "The specified key does not exist", code 10007).
-async function publishedManifest(/** @type {string} */ id) {
-  try {
-    return JSON.parse((await r2Object(['get', `${ARMY_BUCKET}/${snapshotKey(id, 'manifest')}`, '--pipe'])).stdout);
-  } catch (e) {
-    const {stdout = '', stderr = '', message} = /** @type {Error & {stdout?: string, stderr?: string}} */ (e);
-    if (/does not exist|10007|NoSuchKey/i.test(`${stdout}${stderr}${message}`)) return null;
-    throw e;
-  }
-}
-
-// The same files: the same languages, armies and hashes.
-const sameFiles = (/** @type {import('../src/pipeline/snapshot.js').Manifest} */ a, /** @type {typeof a} */ b) =>
-  JSON.stringify(Object.entries(a.files).sort()) === JSON.stringify(Object.entries(b.files ?? {}).sort());
-
-// The snapshot's files to R2, a few at a time, then its manifest, then
-// live.json: a build never finds live.json naming a snapshot that isn't whole.
-// A snapshot never changes once written: one R2 already holds is only made
-// live again (a rollback), and one it holds with other files is refused.
-async function publish({id, manifest}) {
-  const put = (/** @type {string} */ key) => r2Object(['put', `${ARMY_BUCKET}/${key}`,
-    '--file', path.join(CACHE, key), '--content-type', 'application/json']);
-  const published = await publishedManifest(id);
-  if (published && !sameFiles(manifest, published)) {
-    throw new Error(`R2 ${ARMY_BUCKET} already holds a snapshot ${id} with other files: snapshots never change. Download a new one (yarn fetch-army).`);
-  }
-  if (!published) {
-    await eachAtOnce(snapshotPaths(manifest).map((p) => snapshotKey(id, p)), 6, async (key) => { await put(key); });
-    await put(snapshotKey(id, 'manifest'));
-  }
-  await put(LIVE);
-  console.log(`${published ? 'Made' : 'Published'} snapshot ${id} live in R2 ${ARMY_BUCKET}: production builds from it on its next deploy`);
-}
-
-// --publish checks the snapshot with this checkout's code, but production
-// builds it with main's: unless they are the same, the check proves
-// nothing about production. Asked before anything is downloaded.
-async function checkOnMain() {
-  const git = async (/** @type {string[]} */ a) => (await run('git', a, {cwd: ROOT})).stdout.trim();
-  const head = await git(['rev-parse', 'HEAD']);
-  const main = (await git(['ls-remote', 'origin', 'refs/heads/main'])).split(/\s/)[0];
-  const changed = await git(['status', '--porcelain', '--untracked-files=no']);
-  if (head === main && !changed) return;
-  if (forceBranch) {
-    console.warn(`--force-branch: publishing with the code of ${head.slice(0, 7)}${changed ? ' and local changes' : ''}, not origin's main (${main.slice(0, 7)})`);
-    return;
-  }
-  throw new Error(`--publish checks the snapshot with this checkout's code, and production builds it with main's: HEAD is ${head.slice(0, 7)}` +
-    `${changed ? ', with local changes,' : ''} and origin's main ${main.slice(0, 7)}. Run it from main (git fetch && git switch --detach origin/main), ` +
-    'or add --force-branch if this commit builds the snapshot as main does.');
-}
+const git = (/** @type {string[]} */ a) => run('git', a, {cwd: ROOT});
 
 async function main() {
   // The build never keeps the mercenary pool: a snapshot checked with it
   // is not what production would build.
   if (publishing && mercs) throw new Error('--publish checks the snapshot as the build makes it: drop --mercs');
-  if (publishing) await checkOnMain();
+  if (publishing) {
+    const warning = await checkOnMain(git, forceBranch);
+    if (warning) console.warn(warning);
+  }
   const snapshot = offline >= 0 ? await cached() : await download();
   const built = await buildSnapshot(cache.get, snapshot, {mercs});
   for (const line of built.log) console.log(line);
@@ -175,7 +128,7 @@ async function main() {
   }
   await cache.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
   console.log(`Snapshot ${snapshot.id} builds: ${built.army.units.length} units, ${Object.keys(built.army.weapons).length} weapons; ${cache.name}/${LIVE} names it`);
-  if (publishing) await publish(snapshot);
+  if (publishing) console.log(await publish(snapshot, wranglerBucket(r2Object, CACHE)));
   if (!fixture) return;
   for (const [name, text] of Object.entries(built.files)) {
     const file = path.join(OUT, name);
