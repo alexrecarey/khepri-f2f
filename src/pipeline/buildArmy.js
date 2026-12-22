@@ -1,8 +1,9 @@
 // The Army data pipeline, pure: buildArmy turns Corvus Belli's Army API files
 // (src/pipeline/raw.js) into army.json and the names files, as values and as
-// the text written to src/army/. scripts/fetch-army.mjs downloads the
-// files and writes the result; the updater Worker (to come) will do the same
-// from R2. So nothing here reads the network, the disk, the clock or the
+// text. Every build runs it on a snapshot of those files
+// (src/pipeline/snapshot.js, vite.config.js); scripts/fetch-army.mjs
+// downloads one and checks it, and the updater Worker (to come) will do the
+// same from R2. So nothing here reads the network, the disk, the clock or the
 // process (src/layering.test.mjs checks what it loads).
 //
 // Steps:
@@ -306,7 +307,8 @@ export function armyNames(lang, en, local, army) {
 }
 
 /**
- * What goes in src/army/, by file name, as fetch-army has always written it.
+ * The files, by name, as fetch-army has always written them to src/army/
+ * (now the test fixture) and the build ships them.
  * @param {import('../types.js').Army} army
  * @param {Record<string, import('../types.js').NamesFile>} names by language
  * @returns {Record<string, string>}

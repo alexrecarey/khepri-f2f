@@ -21,7 +21,9 @@
     {"binding": "CRESTS", "bucket_name": "khepri-crests"}
   ],
   // The share card's fonts (worker/card.js) are bundled as bytes; the army
-  // data as text, parsed only when a preview needs it (worker/preview.js).
+  // data as text, parsed only when a preview needs it (worker/preview.js):
+  // the army.json `yarn build` writes (vite.config.js), the same the app's
+  // data came from.
   "rules": [{"type": "Data", "globs": ["**/*.ttf"]}, {"type": "Text", "globs": ["**/army.json"]}],
   "workers_dev": true,
   "preview_urls": true,

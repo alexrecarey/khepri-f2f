@@ -28,9 +28,9 @@ const FORBIDDEN = {
 };
 FORBIDDEN.engine = [...FORBIDDEN.engine, 'rules'];
 // pipeline/ builds army.json from the Army API's files and checks it with
-// data/. Only scripts/fetch-army.mjs and the updater Worker (to come, with
-// its own entry) run it: no other layer imports it, the entry files and
-// ui/ included. Nor does worker/, the site's Worker: it serves the app and
+// data/. Only scripts/ (fetch-army, and the build's data source that
+// vite.config.js loads) and the updater Worker (to come, with its own entry)
+// run it: no other layer imports it, the entry files and ui/ included. Nor does worker/, the site's Worker: it serves the app and
 // the cards, and a 128 MB isolate has no room for the pipeline besides.
 const forbiddenFrom = (layer) => [...(FORBIDDEN[layer] ?? ['ui']), ...(layer === 'pipeline' ? [] : ['pipeline'])];
 

@@ -164,7 +164,7 @@ test('buildSnapshot never writes to the snapshot it builds', async () => {
   assert.deepEqual(await buildSnapshot(get, deepFreeze(structuredClone(snapshot))), await buildSnapshot(get, snapshot));
 });
 
-// The build makes each language's search index from army.json and its names
+// The build makes each language's search index from the army and its names
 // file (vite.config.js armyModules), never writing to either.
 test('searchIndex never writes to the army or the names', () => {
   const names = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));

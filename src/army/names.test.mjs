@@ -131,8 +131,9 @@ test('a MULTI weapon with the loadout\'s AP: every mode is "AP MULTI Rifle", one
 });
 
 test('the picker names every loadout\'s weapons as its side card does, in English and Spanish', () => {
-  // The indexes the build ships (search/indexes.js), every row: each weapon
-  // the side card offers is in the picker's list under the same name.
+  // The indexes as the build makes them (search/indexes.js), here from the
+  // test fixture, every row: each weapon the side card offers is in the
+  // picker's list under the same name.
   for (const [lang, data, t, names] of /** @type {const} */ ([['en', army, tEn, undefined], ['es', es, tEs, namesEs]])) {
     const index = searchIndex(army, lang, names);
     let named = 0;

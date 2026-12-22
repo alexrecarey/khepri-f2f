@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# The Worker's army.json, written by the build (vite.config.js)
+dist-worker
 dev-dist
 *.local
 

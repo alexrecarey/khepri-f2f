@@ -2,44 +2,50 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
+import { openArmySource } from './scripts/army/source.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
-// Shown in the menu and About: which build and which army data this is.
-// CI sets GITHUB_SHA (.github/workflows/deploy.yml); locally, ask git.
+// Shown in the menu and About: which build this is (armyModules below adds
+// which army data). CI sets GITHUB_SHA (.github/workflows/deploy.yml);
+// locally, ask git.
 const commit = () => {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7)
   try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return 'dev' }
 }
-const armyDate = () => {
-  try {
-    const head = readFileSync(new URL('./src/army/army.json', import.meta.url), 'utf8').slice(0, 300)
-    return /"generatedAt"\s*:\s*"([^"]+)"/.exec(head)?.[1]?.slice(0, 10) ?? null
-  } catch { return null }
-}
 
 // The army data the app ships: army.json and each other language's names
-// file. Read once per build (or dev server), on the first module that needs
-// it, and shared; a failed read is forgotten, so the next module asks again.
+// file, from where ARMY_DATA says (scripts/army/source.mjs: the committed
+// fixture, or a snapshot of Corvus Belli's files built here). Opened once,
+// when the config is read: that says which data it is (the date About
+// shows). Built once per build (or dev server), on the first module that
+// needs it, and shared; a failure is forgotten, so the next module asks again.
 // src/army/localize.js and src/search/indexes.js are imported only then, by
 // a URL the config's bundler can't follow: they and the app's copy they read
 // (src/i18n/en.js...) stay out of this config, so editing them hot-updates
 // the page instead of restarting the dev server.
 /** @param {string} file */
 const SRC = (file) => new URL(`./src/${file}`, import.meta.url)
-async function loadArmyData() {
-  const read = async (file) => JSON.parse(await readFile(SRC(`army/${file}`), 'utf8'))
-  const [{splitNames}, {searchIndex}, army] = await Promise.all([
+/** @param {import('./scripts/army/source.mjs').OpenSource} source */
+async function loadArmyData(source) {
+  const [{splitNames}, {searchIndex}, files] = await Promise.all([
     /** @type {Promise<typeof import('./src/army/localize.js')>} */ (import(SRC('army/localize.js').href)),
     /** @type {Promise<typeof import('./src/search/indexes.js')>} */ (import(SRC('search/indexes.js').href)),
-    read('army.json'),
+    source.files(),
   ])
+  /** @type {import('./src/types.js').Army} */
+  const army = JSON.parse(files['army.json'])
   /** @type {Record<string, import('./src/types.js').NamesFile>} */
-  const names = {es: await read('names.es.json')}
-  return {army, names, split: splitNames(army), searchIndex}
+  const names = Object.fromEntries(Object.entries(files).flatMap(([file, text]) => {
+    const lang = /^names\.([a-z]+)\.json$/.exec(file)?.[1]
+    return lang ? [[lang, JSON.parse(text)]] : []
+  }))
+  return {files, army, names, split: splitNames(army), searchIndex}
 }
+// The Worker's copy of army.json (worker/preview.js imports it): outside
+// dist/, whose every file is served.
+const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 
 // The army data -> `virtual:army-core` (rules, no names) and
 // `virtual:army-names-<lang>`: the English names split out of army.json at
@@ -52,9 +58,16 @@ const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
 function armyModules() {
-  const armyData = lazyOnce(loadArmyData)
+  const source = lazyOnce(() => openArmySource(process.env))
+  const armyData = lazyOnce(async () => loadArmyData(await source()))
   return {
     name: 'army-modules',
+    async config() {
+      return {define: {__ARMY_DATE__: JSON.stringify((await source()).date)}}
+    },
+    async configResolved(config) {
+      config.logger.info(`Army data: ${(await source()).label}`)
+    },
     // Another language's names file keeps a .json id: Vite's JSON plugin
     // compiles it, as it did when the app imported the file itself.
     resolveId: (id) => {
@@ -83,6 +96,11 @@ function armyModules() {
       // speed wins over the larger chunk (unlike the search index above).
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(lang ? data.split.names : data.split.core))})`
     },
+    // `vite build` only: the Worker's army.json, the same text the app's came from.
+    async writeBundle() {
+      await mkdir(new URL('.', WORKER_ARMY), {recursive: true})
+      await writeFile(WORKER_ARMY, (await armyData()).files['army.json'])
+    },
   }
 }
 
@@ -106,7 +124,6 @@ const chunkFileNames = (chunk) => {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(commit()),
-    __ARMY_DATE__: JSON.stringify(armyDate()),
     // PR preview builds keep the dev tools (src/devTools.js); deploy.yml sets it.
     __PREVIEW__: JSON.stringify(process.env.PREVIEW === '1'),
   },

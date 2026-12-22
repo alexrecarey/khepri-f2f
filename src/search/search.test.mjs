@@ -13,7 +13,7 @@ import {army} from '../army/testArmy.mjs';
 import {findRowProblems} from '../data/invariants.js';
 
 const hard = JSON.parse(readFileSync(new URL('./eval/hard-cases.json', import.meta.url), 'utf8'));
-// The indexes the build ships (indexes.js), built here from army.json.
+// The index as the build makes it (indexes.js), here from the test fixture.
 const index = searchIndex(army, 'en');
 const searcher = createSearch(index);
 const PANO = 101;
