@@ -15,8 +15,14 @@
  */
 /** @type {(entry: UnitEntry, change: Change, armies: string) => string} */
 const unitLine = (entry, _change, armies) => `${entry.unit} (${armies})`;
+// A loadout's target is "NAME|pts · SWC · kit" (changelog.js loadoutLabel):
+// its first bar parts the name from the rest, as the changelog page reads it.
+const targetText = (/** @type {string | null} */ target) => {
+  const bar = target?.indexOf('|') ?? -1;
+  return target === null ? '' : bar < 0 ? target : `${target.slice(0, bar)}, ${target.slice(bar + 1)}`;
+};
 /** @type {(entry: UnitEntry, change: Change, armies: string) => string} */
-const targetLine = (entry, change, armies) => `${entry.unit} (${armies}): ${change.target?.replace('|', ', ')}`;
+const targetLine = (entry, change, armies) => `${entry.unit} (${armies}): ${targetText(change.target)}`;
 /** @type {(entry: UnitEntry, change: Change, armies: string) => string} */
 const changeLine = (entry, change, armies) => `${targetLine(entry, change, armies)}: ${change.text}`;
 /** @type {UnitGroup[]} */
