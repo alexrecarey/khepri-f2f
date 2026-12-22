@@ -226,7 +226,7 @@ contributor PRs (#117, #118).
 - Bug fixes come with a test that fails without the fix.
 - A refactor pins the behaviour first (a "Tests: pin ..." commit that passes
   before and after) and shows in the PR that nothing changed.
-- What the build can make from committed files is made by the build, not
+- What the build can make from the army data is made by the build, not
   committed (the search indexes: `vite.config.js` `armyModules`,
   `src/search/indexes.js`), so it can't go stale. A generated file that is
   committed has a CI check in `.github/workflows/test.yml` that validates it
