@@ -27,12 +27,8 @@ declare module 'virtual:army-names-en' {
 }
 
 // vite.config.js armyModules(): each language's search index, built from the
-// army data (src/search/indexes.js). A new language is listed here too.
-declare module 'virtual:search-index-en' {
-  const index: import('./types.js').SearchIndex;
-  export default index;
-}
-declare module 'virtual:search-index-es' {
+// army data (src/search/indexes.js).
+declare module 'virtual:search-index-*' {
   const index: import('./types.js').SearchIndex;
   export default index;
 }
