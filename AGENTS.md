@@ -31,7 +31,8 @@ GAME_RULES.md.
 - `yarn fetch-army` — download the Army files as a snapshot and check it
   (README "Updating the Army data"; `--offline`, `--publish`, `--fixture`).
   Needs network access to api.corvusbelli.com. `yarn crests` is a separate
-  step: it uploads new unit crests to R2.
+  step: it uploads the live data's new unit crests to R2, and the crests
+  workflow runs it daily.
 - The app's army data is built from a snapshot of the Army files: the live
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
@@ -49,7 +50,8 @@ GAME_RULES.md.
   that merge is the release. Never commit to `main` directly. An Army data
   release is not a merge: Alex publishes a snapshot to R2
   (`yarn fetch-army --publish`, from a checkout of main) and the next
-  deploy of main ships it; `yarn crests` then uploads any new crests.
+  deploy of main ships it; the crests workflow uploads any new crests
+  within a day.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.
@@ -269,8 +271,10 @@ contributor PRs (#117, #118).
 Cloudflare Workers (`wrangler.jsonc`, `worker/index.js`): the build as static
 assets plus the unit crests from the R2 bucket `khepri-crests` at
 `/crests/<slug>` (SVG, or a lossless WebP for the few over 60 KB). `yarn
-crests` keeps R2 in step with army.json (`scripts/crests/sync.mjs`; needs
-`wrangler login` and ImageMagick). `infinitythecalculator.com` is a custom
+crests` keeps R2 in step with the army data a build reads, R2's live
+snapshot (`scripts/crests/sync.mjs`; needs `wrangler login`, the army data's
+read key or `ARMY_DATA`, and ImageMagick); `.github/workflows/crests.yml`
+runs it daily. `infinitythecalculator.com` is a custom
 domain on that Worker; `www` 301s to the apex (a redirect rule on the
 Cloudflare zone). `n4.infinitythecalculator.com` is the frozen N4 edition: the separate static
 Worker `khepri-f2f-n4`, deployed by hand from branch `n4` (`cloudflare/`).

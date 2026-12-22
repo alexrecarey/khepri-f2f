@@ -124,14 +124,16 @@ any other commit unless given `--force-branch`):
 ```
 yarn fetch-army --offline <id> --publish   # or --publish on a new download
 gh workflow run deploy.yml --ref main      # production rebuilds from it
-yarn crests                                # any new unit crests to R2 (see below)
+gh workflow run crests.yml                 # its new unit crests to R2 now (see below)
 npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
 ```
 
-`yarn crests` syncs the crests of `src/army/army.json`, the tests' fixture,
-not of what is live: for a release that adds units, write the fixture from
-the snapshot first (`yarn fetch-army --offline <id> --fixture`, then
-`yarn crests`), or its new units keep their faction's crest until it is.
+`yarn crests` syncs the crests of the army data a build reads: R2's live
+snapshot when the environment has its read key, or what `ARMY_DATA` names
+(`ARMY_DATA=fixture yarn crests --dry-run` for the tests' fixture). The
+crests workflow (`.github/workflows/crests.yml`) runs it on R2's live
+snapshot every day at 07:00 UTC, so a release's new units have their crests
+within a day without that step; until then they show their faction's.
 
 `--publish` uploads the snapshot to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the last line

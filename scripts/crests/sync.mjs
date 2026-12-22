@@ -1,18 +1,21 @@
 #!/usr/bin/env node
-// Keeps the R2 bucket of unit crests in step with army.json. Each crest is
+// Keeps the R2 bucket of unit crests in step with the army data: the
+// crests it names (plan.mjs), read from the data a build reads (R2's live
+// snapshot when the environment has its key; ARMY_DATA=fixture for the
+// tests' fixture, scripts/army/source.mjs). Each crest is
 // Corvus Belli's SVG, made smaller where CB's file is wasteful (optimize.mjs)
 // and checked to look the same (verify.mjs), stored under CB's own file name:
 // <slug>.svg. The few still over WEBP_OVER_BYTES are stored as <slug>.webp
 // instead (raster.mjs), never both. The app's Worker serves whichever exists
 // at /crests/<slug>, so the app never needs to know which it is.
 //
-//   yarn crests                    upload crests army.json names that R2
-//                                  doesn't have yet (usually: nothing), and
+//   yarn crests                    upload crests the army data names that
+//                                  R2 doesn't have yet (usually: nothing), and
 //                                  redo any stored in the wrong format for
 //                                  WEBP_OVER_BYTES (e.g. after changing it)
 //   yarn crests --check-changes    also ask CB (headers only) whether any
 //                                  crest changed since it was uploaded, and
-//                                  redo those (the weekly crests workflow)
+//                                  redo those (the crests workflow, Mondays)
 //   yarn crests --force            redo every crest
 //   yarn crests --force a-1-1 b-2-1   redo just these
 //   --dry-run                      say what would be done, change nothing
@@ -24,17 +27,18 @@
 // file, so a run with nothing to do makes one request.
 //
 // Auth: wrangler's (`wrangler login` locally; CLOUDFLARE_API_TOKEN and
-// CLOUDFLARE_ACCOUNT_ID in CI, a token with R2 edit).
+// CLOUDFLARE_ACCOUNT_ID in CI, a token with R2 edit), and the army data's
+// read key (ARMY_R2_ACCESS_KEY_ID, ARMY_R2_SECRET_ACCESS_KEY).
 
 import {execFile} from 'node:child_process';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {crestSlugs} from '../../src/army/crests.js';
-import {CREST_BUCKET, CREST_CACHE_CONTROL, WEBP_OVER_BYTES, WRANGLER} from './config.mjs';
+import {CREST_BUCKET, CREST_CACHE_CONTROL, WRANGLER} from './config.mjs';
 import {crestCandidates} from './optimize.mjs';
+import {crestPlan, formatFor, wantedCrests} from './plan.mjs';
 import {crestWebp} from './raster.mjs';
 import {MAX_DIFF, crestDiff} from './verify.mjs';
 
@@ -82,9 +86,6 @@ async function remove(key) {
     if (!/does not exist|NoSuchKey|10007/.test(String(e.stderr ?? e.message))) throw e;
   });
 }
-
-// What a crest of this optimized size is served as.
-const formatFor = (bytes) => (bytes > WEBP_OVER_BYTES ? 'webp' : 'svg');
 
 // CB's validators for a crest, from a HEAD request.
 async function sourceHead(slug) {
@@ -138,26 +139,11 @@ async function firstCandidate(source) {
 }
 
 async function main() {
-  const army = JSON.parse(await readFile(path.join(ROOT, 'src', 'army', 'army.json'), 'utf8'));
-  const wanted = [...crestSlugs(army)].sort();
+  const {label, slugs: wanted} = await wantedCrests(process.env);
+  console.log(`Army data: ${label}`);
   const manifest = await readManifest();
   const have = manifest.crests;
-
-  const todo = new Map();   // slug -> why
-  const unknown = named.filter((s) => !wanted.includes(s));
-  if (unknown.length) throw new Error(`not crests army.json names: ${unknown.join(', ')}`);
-  if (named.length && !force) throw new Error('slugs only mean something with --force (yarn crests --force a-1-1 b-2-1)');
-  if (force) for (const s of named.length ? named : wanted) todo.set(s, 'forced');
-  for (const s of wanted) if (!have[s] && !todo.has(s)) todo.set(s, 'missing');
-  // Stored as the other format than its size calls for (entries from before
-  // WebPs have no format: they are SVGs). A rejected WebP stays an SVG on
-  // purpose, so it isn't redone every run.
-  for (const s of wanted) {
-    const e = have[s];
-    if (e && !todo.has(s) && (e.format ?? 'svg') !== formatFor(e.bytes) && !e.notes?.some((n) => n.startsWith('webp rejected'))) {
-      todo.set(s, `as ${formatFor(e.bytes)}`);
-    }
-  }
+  const todo = crestPlan(wanted, have, {force, named});
   if (checkChanges) {
     await pool(wanted.filter((s) => have[s] && !todo.has(s)), 16, async (s) => {
       const head = await sourceHead(s).catch(() => null);
