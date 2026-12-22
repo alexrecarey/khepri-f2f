@@ -1,0 +1,26 @@
+// What a buildArmy run says, as fetch-army prints it and the build fails
+// with: the problems that stopped the files, then the warnings.
+
+/**
+ * @param {import('../../src/pipeline/buildArmy.js').BuiltArmy} built
+ * @returns {{errors: string[], warnings: string[]}} `errors` is empty when the files were written
+ */
+export function builtReport(built) {
+  const errors = [];
+  const warnings = built.unresolved.length > 0 ? [`Unresolved names: ${built.unresolved.join(', ')}`] : [];
+  const list = (items) => items.map((p) => `  - ${p}`);
+  if (built.problems.length > 0) {
+    errors.push(`${built.problems.length} problem(s) the calculator can't take yet:`, ...list(built.problems),
+      'For each one, teach the rules about it, or list a new value as known in src/rules/validateArmy.js.');
+  }
+  // A check that threw on this release: the data may be fine, the check can't tell.
+  if (built.failed.length > 0) {
+    errors.push(`${built.failed.length} check(s) could not run on this release:`, ...list(built.failed),
+      'Fix each check for the release\'s new shape.');
+  }
+  for (const [lang, {problems, warnings: kept}] of Object.entries(built.languages)) {
+    if (kept.length > 0) warnings.push(`${lang} names, kept in English for now:`, ...list(kept));
+    if (problems.length > 0) errors.push(`${problems.length} problem(s) with the ${lang} names:`, ...list(problems));
+  }
+  return {errors: built.files ? [] : errors, warnings};
+}

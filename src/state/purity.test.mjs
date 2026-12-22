@@ -1,8 +1,8 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names, the army invariants, the army data pipeline and the search
-// indexes run on deep-frozen inputs, where a write throws.
+// weapon names, the army invariants, the army data pipeline (and on a
+// snapshot) and the search indexes run on deep-frozen inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -18,6 +18,7 @@ import {loadoutWeaponName, loadoutWeaponNameMsg, weaponName, weaponNameMsg} from
 import {tEn} from '../i18n/index.js';
 import {armyInvariants} from '../data/invariants.js';
 import {armyNames, buildArmy, compactArmy} from '../pipeline/buildArmy.js';
+import {buildSnapshot} from '../pipeline/snapshot.js';
 import {searchIndex} from '../search/indexes.js';
 
 const army = deepFreeze(loaded);
@@ -148,6 +149,19 @@ test('buildArmy never writes to the files it reads', async () => {
   const names = (r) => armyNames('es', r.en, r.es, compactArmy(r.en, options).army);
   assert.deepEqual(await build(deepFreeze(raw)), await build(raw));
   assert.deepEqual(names(deepFreeze(raw)), names(raw));
+});
+
+// The same files as a snapshot holds them (pipeline/snapshot.js): the
+// snapshot and its manifest are never written to either.
+test('buildSnapshot never writes to the snapshot it builds', async () => {
+  const raw = JSON.parse(readFileSync(new URL('../pipeline/fixtures/raw.json', import.meta.url), 'utf8'));
+  const manifest = {fetchedAt: '2026-12-21T00:00:00.000Z', languages: ['en', 'es'], factions: [101, 104, 501]};
+  const get = async (key) => {
+    const [, lang, file] = /\/(?:infinity|units)\/([a-z]+)\/(\w+)\.json$/.exec(key) ?? [];
+    return JSON.stringify(file === 'metadata' ? raw[lang].metadata : raw[lang].factions[file]);
+  };
+  const snapshot = {id: '20261221T000000Z', manifest};
+  assert.deepEqual(await buildSnapshot(get, deepFreeze(structuredClone(snapshot))), await buildSnapshot(get, snapshot));
 });
 
 // The build makes each language's search index from army.json and its names

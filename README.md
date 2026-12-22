@@ -106,9 +106,10 @@ Roll columns, "BS=12" loadout skills; see `src/army/normalize.js`) and checks th
 (at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
 Anything new stops the script with a list to look at: teach the rules about
 it, or mark it as known. A check that throws on a release (a shape it doesn't
-expect) is listed apart, by name: fix the check. Raw downloads
-are kept in `.cache/army`, so `yarn fetch-army --offline` rebuilds after a
-code change without hitting the API.
+expect) is listed apart, by name: fix the check. Each download is kept
+as it came, as a snapshot in `.cache/army/raw/<id>/` (`src/pipeline/snapshot.js`),
+so `yarn fetch-army --offline` rebuilds after a code change without hitting
+the API.
 
 It also downloads the Spanish files and writes `src/army/names.es.json`: the
 same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever

@@ -192,11 +192,12 @@ test('layering: specifiers() reads static (one line or several), re-export, dyna
   assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './multi.js', './multi-default.js', './multi-export.js', './e.js', './side.css', './f.js']);
 });
 
-// The updater Worker will import buildArmy, and with it armyInvariants:
+// The updater Worker will import buildArmy (and read snapshots with it), and
+// with it armyInvariants:
 // nothing they load may need a browser, Vite or Node, or draw (ui/). So the
 // one package they load is valibot (the schemas); a new one (React,
 // `virtual:`, `node:`...) is checked by hand before it is added here.
-for (const entry of [join('src', 'data', 'invariants.js'), join('src', 'pipeline', 'buildArmy.js')]) {
+for (const entry of [join('src', 'data', 'invariants.js'), join('src', 'pipeline', 'buildArmy.js'), join('src', 'pipeline', 'snapshot.js')]) {
   test(`layering: ${entry} loads only valibot, and no ui/ module`, () => {
     const [files, bare] = importGraph(join(ROOT, entry));
     assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
