@@ -9,12 +9,15 @@ name: deploy
 # get no secrets, so no preview. The army data is the live snapshot in the
 # R2 bucket khepri-army (scripts/army/source.mjs), read with the secrets
 # ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY (an R2 token: Object
-# Read on khepri-army only). After `yarn fetch-army --publish`, re-run the
-# latest deploy of main to ship the new data.
+# Read on khepri-army only). After `yarn fetch-army --publish`, run this
+# workflow on main (Actions -> deploy -> Run workflow, or
+# `gh workflow run deploy.yml --ref main`) to ship the new data: it
+# rebuilds main from the live snapshot, whenever it is run.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,10 +31,15 @@ env:
   WRANGLER: wrangler@4.149.0   # scripts/crests/config.mjs WRANGLER
 
 jobs:
+  # Production is main, pushed or run by hand; a PR from this repo gets a
+  # preview. A manual run on another branch does nothing.
   deploy:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
+      PRODUCTION: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -51,10 +59,11 @@ jobs:
       # Production: upload crests army.json names that R2 doesn't have yet
       # (usually none; one request). Still src/army/army.json, the tests'
       # fixture, not the live snapshot's army: a unit new since the fixture
-      # shows its faction's crest until the sync reads the live data. A failure doesn't block the deploy:
-      # the app shows the faction crest for a missing one.
+      # shows its faction's crest until the sync reads the live data. A
+      # failure doesn't block the deploy: the app shows the faction crest
+      # for a missing one.
       - name: Crests
-        if: github.event_name == 'push' && hashFiles('scripts/crests/sync.mjs') != ''
+        if: env.PRODUCTION == 'true' && hashFiles('scripts/crests/sync.mjs') != ''
         continue-on-error: true
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
@@ -67,18 +76,22 @@ jobs:
           # Production builds only from R2's live data: without the key it
           # fails, and the site stays as it was. A preview takes R2's data
           # when the key is there, else the tests' fixture (with a warning).
-          ARMY_DATA: ${{ github.event_name == 'push' && 'r2' || '' }}
+          ARMY_DATA: ${{ env.PRODUCTION == 'true' && 'r2' || '' }}
           ARMY_R2_ACCESS_KEY_ID: ${{ secrets.ARMY_R2_ACCESS_KEY_ID }}
           ARMY_R2_SECRET_ACCESS_KEY: ${{ secrets.ARMY_R2_SECRET_ACCESS_KEY }}
 
+      # The version's message says which code and which army data: the
+      # snapshot the build copied from R2 (scripts/army/source.mjs).
       - name: Deploy production
-        if: github.event_name == 'push'
-        run: npx --yes "$WRANGLER" deploy --message "${GITHUB_SHA::7}"
+        if: env.PRODUCTION == 'true'
+        run: |
+          army=$(node -p "require('./.cache/army-r2/live.json').snapshot")
+          npx --yes "$WRANGLER" deploy --message "${GITHUB_SHA::7} army ${army}"
 
       # The zone rule that sends link-preview bots asking for / to /s
       # (scripts/cloudflare/preview-rule.mjs). Usually "already up to date".
       - name: Link-preview rule
-        if: github.event_name == 'push'
+        if: env.PRODUCTION == 'true'
         continue-on-error: true
         run: node scripts/cloudflare/preview-rule.mjs
 

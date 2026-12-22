@@ -8,10 +8,11 @@ import { openArmySource } from './scripts/army/source.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
 // Shown in the menu and About: which build this is (armyModules below adds
-// which army data). CI sets GITHUB_SHA (.github/workflows/deploy.yml);
-// locally, ask git.
+// which army data). CI sets GITHUB_SHA (.github/workflows/deploy.yml),
+// Workers Builds WORKERS_CI_COMMIT_SHA; locally, ask git.
 const commit = () => {
-  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7)
+  const sha = process.env.GITHUB_SHA || process.env.WORKERS_CI_COMMIT_SHA
+  if (sha) return sha.slice(0, 7)
   try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return 'dev' }
 }
 
