@@ -63,7 +63,7 @@ async function openFixture(warning) {
  * @returns {Promise<OpenSource>}
  */
 async function openSnapshot(store, copy) {
-  const {LIVE, buildSnapshot, liveSnapshot, snapshotKey, snapshotPaths} = await pipeline();
+  const {LIVE, buildSnapshot, checkFile, liveSnapshot, snapshotKey, snapshotPaths} = await pipeline();
   const snapshot = await liveSnapshot(store.get);
   return {
     label: `snapshot ${snapshot.id} (${store.name})`,
@@ -71,8 +71,11 @@ async function openSnapshot(store, copy) {
     files: async () => {
       let local = store;
       if (copy) {
-        const keys = [...snapshotPaths(snapshot.manifest), 'manifest'].map((p) => snapshotKey(snapshot.id, p));
-        await copyKeys(store, copy, keys);
+        // Each file checked against the manifest, which goes last.
+        const paths = new Map(snapshotPaths(snapshot.manifest).map((p) => [snapshotKey(snapshot.id, p), p]));
+        await copyKeys(store, copy, [...paths.keys()], (key, text) => checkFile(snapshot, /** @type {string} */ (paths.get(key)), text));
+        const manifest = snapshotKey(snapshot.id, 'manifest');
+        await copy.put(manifest, await store.get(manifest));
         await copy.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
         local = copy;
       }

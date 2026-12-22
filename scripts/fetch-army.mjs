@@ -36,7 +36,7 @@ import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {LANGUAGES} from '../src/pipeline/buildArmy.js';
-import {LIVE, buildSnapshot, liveSnapshot, openSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../src/pipeline/snapshot.js';
+import {LIVE, buildSnapshot, liveSnapshot, makeManifest, openSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../src/pipeline/snapshot.js';
 import {ARMY_BUCKET} from './army/r2.mjs';
 import {builtReport} from './army/report.mjs';
 import {CACHE, ROOT, dirStore, eachAtOnce} from './army/store.mjs';
@@ -70,7 +70,8 @@ const publishing = args.includes('--publish');
 const cache = dirStore(CACHE);
 
 // Every file of a new snapshot, one at a time, as the API sends it; the
-// manifest last, so a snapshot with a manifest is whole.
+// manifest last, with each file's hash, so a snapshot with a manifest is
+// whole.
 async function download() {
   const fetchedAt = new Date().toISOString();
   const id = snapshotId(fetchedAt);
@@ -81,9 +82,10 @@ async function download() {
     if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
     await cache.put(snapshotKey(id, apiPath), await res.text());
   }
-  await cache.put(snapshotKey(id, 'manifest'), `${JSON.stringify(manifest, null, 1)}\n`);
+  const full = await makeManifest(cache.get, manifest);
+  await cache.put(snapshotKey(id, 'manifest'), `${JSON.stringify(full, null, 1)}\n`);
   console.log(`Downloaded snapshot ${id} into ${cache.name}`);
-  return {id, manifest};
+  return {id, manifest: full};
 }
 
 // The snapshot --offline names: <id>, or the one live.json names.
@@ -92,16 +94,43 @@ async function cached() {
   return !id || id.startsWith('--') ? liveSnapshot(cache.get) : openSnapshot(cache.get, id);
 }
 
+const run = promisify(execFile);
+const r2Object = (/** @type {string[]} */ args) => run('npx', ['--yes', WRANGLER, 'r2', 'object', ...args, '--remote'],
+  {cwd: ROOT, maxBuffer: 16 << 20});
+
+// The manifest R2 holds for snapshot `id`, or null when it has none
+// (wrangler says "The specified key does not exist", code 10007).
+async function publishedManifest(/** @type {string} */ id) {
+  try {
+    return JSON.parse((await r2Object(['get', `${ARMY_BUCKET}/${snapshotKey(id, 'manifest')}`, '--pipe'])).stdout);
+  } catch (e) {
+    const {stdout = '', stderr = '', message} = /** @type {Error & {stdout?: string, stderr?: string}} */ (e);
+    if (/does not exist|10007|NoSuchKey/i.test(`${stdout}${stderr}${message}`)) return null;
+    throw e;
+  }
+}
+
+// The same files: the same languages, armies and hashes.
+const sameFiles = (/** @type {import('../src/pipeline/snapshot.js').Manifest} */ a, /** @type {typeof a} */ b) =>
+  JSON.stringify(Object.entries(a.files).sort()) === JSON.stringify(Object.entries(b.files ?? {}).sort());
+
 // The snapshot's files to R2, a few at a time, then its manifest, then
 // live.json: a build never finds live.json naming a snapshot that isn't whole.
+// A snapshot never changes once written: one R2 already holds is only made
+// live again (a rollback), and one it holds with other files is refused.
 async function publish({id, manifest}) {
-  const run = promisify(execFile);
-  const put = (/** @type {string} */ key) => run('npx', ['--yes', WRANGLER, 'r2', 'object', 'put', `${ARMY_BUCKET}/${key}`,
-    '--file', path.join(CACHE, key), '--content-type', 'application/json', '--remote'], {cwd: ROOT});
-  await eachAtOnce(snapshotPaths(manifest).map((p) => snapshotKey(id, p)), 6, async (key) => { await put(key); });
-  await put(snapshotKey(id, 'manifest'));
+  const put = (/** @type {string} */ key) => r2Object(['put', `${ARMY_BUCKET}/${key}`,
+    '--file', path.join(CACHE, key), '--content-type', 'application/json']);
+  const published = await publishedManifest(id);
+  if (published && !sameFiles(manifest, published)) {
+    throw new Error(`R2 ${ARMY_BUCKET} already holds a snapshot ${id} with other files: snapshots never change. Download a new one (yarn fetch-army).`);
+  }
+  if (!published) {
+    await eachAtOnce(snapshotPaths(manifest).map((p) => snapshotKey(id, p)), 6, async (key) => { await put(key); });
+    await put(snapshotKey(id, 'manifest'));
+  }
   await put(LIVE);
-  console.log(`Published snapshot ${id} to R2 ${ARMY_BUCKET}: production builds from it on its next deploy`);
+  console.log(`${published ? 'Made' : 'Published'} snapshot ${id} live in R2 ${ARMY_BUCKET}: production builds from it on its next deploy`);
 }
 
 async function main() {

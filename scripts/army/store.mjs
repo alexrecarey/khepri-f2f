@@ -43,16 +43,22 @@ export const dirStore = (dir) => ({
 });
 
 /**
- * Copies `keys` from one store to another, a few at a time, skipping those
- * `to` already has: snapshot files never change once written, so a copy is
- * as good as the original.
+ * Copies `keys` from one store to another, a few at a time, each checked
+ * with `check` (which rejects a text that isn't the key's: a snapshot's
+ * manifest hashes). One `to` already has is kept only when it passes: a
+ * snapshot file never changes once written, so a good copy is as good as the
+ * original, but a file cut short or edited by hand is fetched again.
  * @param {Pick<Store, 'get'>} from
  * @param {Store} to
  * @param {string[]} keys
+ * @param {(key: string, text: string) => Promise<void>} check
  */
-export async function copyKeys(from, to, keys) {
+export async function copyKeys(from, to, keys, check) {
   await eachAtOnce(keys, 8, async (key) => {
-    if (!(await to.has(key))) await to.put(key, await from.get(key));
+    if (await to.has(key) && await check(key, await to.get(key)).then(() => true, () => false)) return;
+    const text = await from.get(key);
+    await check(key, text);
+    await to.put(key, text);
   });
 }
 

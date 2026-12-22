@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readFile, readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {LIVE, factionPath, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
+import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
 import {armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore} from './store.mjs';
 
@@ -37,18 +37,27 @@ test('the fixture is army.json and names.es.json as committed, dated by army.jso
   assert.equal(files['army.json'], army);
 });
 
-test('copyKeys copies what the folder lacks, a whole file at a time, and leaves what it has', async () => {
+test('copyKeys copies what the folder lacks or holds wrong, a whole file at a time, and leaves what it holds right', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'army-store-'));
   const to = dirStore(dir);
-  await to.put('raw/a/x.json', 'kept');
+  await to.put('raw/a/x.json', 'from raw/a/x.json');
+  await to.put('raw/a/w.json', 'cut sho');
   const asked = [];
   const from = {get: async (/** @type {string} */ key) => (asked.push(key), `from ${key}`)};
-  await copyKeys(from, to, ['raw/a/x.json', 'raw/a/y.json', 'raw/b/z.json']);
-  assert.deepEqual(asked.sort(), ['raw/a/y.json', 'raw/b/z.json']);
-  assert.equal(await to.get('raw/a/x.json'), 'kept');
+  // What the manifest would say: each key's text is `from <key>`.
+  const check = async (/** @type {string} */ key, /** @type {string} */ text) => {
+    if (text !== `from ${key}`) throw new Error(`${key}: not the file the manifest names`);
+  };
+  await copyKeys(from, to, ['raw/a/x.json', 'raw/a/w.json', 'raw/a/y.json', 'raw/b/z.json'], check);
+  assert.deepEqual(asked.sort(), ['raw/a/w.json', 'raw/a/y.json', 'raw/b/z.json']);
+  assert.equal(await to.get('raw/a/w.json'), 'from raw/a/w.json');
   assert.equal(await to.get('raw/b/z.json'), 'from raw/b/z.json');
-  assert.deepEqual(await readdir(path.join(dir, 'raw', 'a')), ['x.json', 'y.json'], 'no .part file left');
+  assert.deepEqual(await readdir(path.join(dir, 'raw', 'a')), ['w.json', 'x.json', 'y.json'], 'no .part file left');
   await assert.rejects(to.get('raw/c.json'), /raw\/c\.json is not in /);
+  // A source that sends the wrong file: nothing is written for it.
+  const wrong = {get: async () => 'tampered'};
+  await assert.rejects(copyKeys(wrong, to, ['raw/d.json'], check), /raw\/d\.json: not the file the manifest names/);
+  assert.equal(await to.has('raw/d.json'), false);
 });
 
 // The cut of a real download the pipeline's tests use: three armies, so the
@@ -58,12 +67,12 @@ test('a snapshot folder is built by the build, and one that doesn\'t build stops
   const dir = await mkdtemp(path.join(tmpdir(), 'army-snapshot-'));
   const store = dirStore(dir);
   const id = '20261221T111622Z';
-  const manifest = {fetchedAt: '2026-12-21T11:16:22.403Z', languages: ['en', 'es'], factions: [101, 104, 501]};
-  for (const lang of manifest.languages) {
+  const base = {fetchedAt: '2026-12-21T11:16:22.403Z', languages: ['en', 'es'], factions: [101, 104, 501]};
+  for (const lang of base.languages) {
     await store.put(snapshotKey(id, metadataPath(lang)), JSON.stringify(raw[lang].metadata));
-    for (const f of manifest.factions) await store.put(snapshotKey(id, factionPath(lang, f)), JSON.stringify(raw[lang].factions[f]));
+    for (const f of base.factions) await store.put(snapshotKey(id, factionPath(lang, f)), JSON.stringify(raw[lang].factions[f]));
   }
-  await store.put(snapshotKey(id, 'manifest'), JSON.stringify(manifest));
+  await store.put(snapshotKey(id, 'manifest'), JSON.stringify(await makeManifest(store.get, base)));
   await store.put(LIVE, JSON.stringify({snapshot: id}));
   const source = await openArmySource({...KEY, ARMY_DATA: dir});
   assert.equal(source.date, '2026-12-21');
