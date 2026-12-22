@@ -30,9 +30,10 @@
 // run of the deploy workflow on main (`gh workflow run deploy.yml --ref
 // main`, .github/workflows/deploy.yml).
 // The crests are a separate step: `yarn crests` (scripts/crests/sync.mjs)
-// uploads any new unit crests to R2, those of src/army/army.json (the
-// fixture's, so after --fixture). It isn't chained here: yarn hands a
-// script's arguments to its last command, which would then get --publish.
+// uploads the new unit crests of the live snapshot to R2, and the crests
+// workflow runs it daily, so after --publish they follow within a day. It
+// isn't chained here: yarn hands a script's arguments to its last command,
+// which would then get --publish.
 // --mercs keeps the mercenary pool every faction file carries (buildArmy).
 //
 // The API rejects requests without an `Origin: https://infinityuniverse.com`
