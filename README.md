@@ -118,7 +118,9 @@ checks it again after a code change without hitting the API, and
 `--publish` also uploads it to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the next deploy
 of main (a push, or re-running the last deploy) ships it. `--fixture` also
-writes its army.json and names files to `src/army/`.
+writes its army.json and names files to `src/army/`. The unit crests are a
+separate step, `yarn crests` (`scripts/crests/sync.mjs`), which uploads any
+crest R2 doesn't have yet.
 
 Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the
 live snapshot in R2 when the environment has the bucket's read key (copied

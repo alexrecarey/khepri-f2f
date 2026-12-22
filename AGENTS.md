@@ -26,7 +26,10 @@ GAME_RULES.md.
 - `yarn build:engine` — rebuild src/engine/wasm/ from engine-rs/ (rustup + wasm-pack); commit the output.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
 - `yarn dev` — dev server
-- `scripts/fetch-army.mjs` needs network access to api.corvusbelli.com.
+- `yarn fetch-army` — download the Army files as a snapshot and check it
+  (README "Updating the Army data"; `--offline`, `--publish`, `--fixture`).
+  Needs network access to api.corvusbelli.com. `yarn crests` is a separate
+  step: it uploads new unit crests to R2.
 - The app's army data is built from a snapshot of the Army files: the live
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
@@ -41,7 +44,8 @@ GAME_RULES.md.
 - `main` is production (infinitythecalculator.com). Alex merges each PR, and
   that merge is the release. Never commit to `main` directly. An Army data
   release is not a merge: Alex publishes a snapshot to R2
-  (`yarn fetch-army --publish`) and the next deploy of main ships it.
+  (`yarn fetch-army --publish`, from a checkout of main) and the next
+  deploy of main ships it; `yarn crests` then uploads any new crests.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.

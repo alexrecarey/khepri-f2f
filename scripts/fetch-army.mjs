@@ -22,8 +22,10 @@
 // will once it is published. Until the updater Worker does it, --publish is
 // how a new Army release goes live; deploying is then a push to main or a
 // re-run of the last deploy (.github/workflows/deploy.yml).
-// yarn fetch-army then runs scripts/crests/sync.mjs, which uploads any new
-// unit crests to R2 (of src/army/army.json: the fixture's, unless --fixture).
+// The crests are a separate step: `yarn crests` (scripts/crests/sync.mjs)
+// uploads any new unit crests to R2, those of src/army/army.json (the
+// fixture's, so after --fixture). It isn't chained here: yarn hands a
+// script's arguments to its last command, which would then get --publish.
 // --mercs keeps the mercenary pool every faction file carries (buildArmy).
 //
 // The API rejects requests without an `Origin: https://infinityuniverse.com`
