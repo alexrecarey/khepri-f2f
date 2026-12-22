@@ -66,7 +66,9 @@ function armyModules() {
       return {define: {__ARMY_DATE__: JSON.stringify((await source()).date)}}
     },
     async configResolved(config) {
-      config.logger.info(`Army data: ${(await source()).label}`)
+      const {label, warning} = await source()
+      config.logger.info(`Army data: ${label}`)
+      if (warning) config.logger.warn(warning)
     },
     // Another language's names file keeps a .json id: Vite's JSON plugin
     // compiles it, as it did when the app imported the file itself.
