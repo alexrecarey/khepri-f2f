@@ -68,26 +68,35 @@ async function openFixture(warning) {
  * @param {import('./store.mjs').Store} [copy] where to copy the snapshot
  *   before it is built, from a store that is far away: its files, checked
  *   against the manifest, then the manifest and its own live.json
+ * @param {Build} [build] buildSnapshot, for the tests
  * @returns {Promise<OpenSource>}
  */
-async function openSnapshot(store, copy) {
+async function openSnapshot(store, copy, build) {
   const {LIVE, buildSnapshot, checkFile, liveSnapshot, snapshotKey, snapshotPaths} = await pipeline();
-  const snapshot = await liveSnapshot(store.get);
+  // What was read to open it (live.json, the manifest), kept to copy.
+  /** @type {Map<string, string>} */
+  const read = new Map();
+  const snapshot = await liveSnapshot(async (key) => {
+    const text = await store.get(key);
+    read.set(key, text);
+    return text;
+  });
   return {
     label: `snapshot ${snapshot.id} (${store.name})`,
     date: snapshot.manifest.fetchedAt.slice(0, 10),
     files: async () => {
       let local = store;
       if (copy) {
-        // Each file checked against the manifest, which goes last.
+        // Each file checked against the manifest, which goes last: the text
+        // the snapshot was opened with, not a second read.
         const paths = new Map(snapshotPaths(snapshot.manifest).map((p) => [snapshotKey(snapshot.id, p), p]));
         await copyKeys(store, copy, [...paths.keys()], (key, text) => checkFile(snapshot, /** @type {string} */ (paths.get(key)), text));
         const manifest = snapshotKey(snapshot.id, 'manifest');
-        await copy.put(manifest, await store.get(manifest));
+        await copy.put(manifest, /** @type {string} */ (read.get(manifest)));
         await copy.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
         local = copy;
       }
-      const built = await buildSnapshot(local.get, snapshot);
+      const built = await (build ?? buildSnapshot)(local.get, snapshot);
       const {errors} = builtReport(built);
       if (errors.length > 0 || !built.files) throw new Error(`Army snapshot ${snapshot.id} doesn't build:\n${errors.join('\n')}`);
       return built.files;
@@ -125,7 +134,9 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
  * @property {(credentials: NonNullable<ReturnType<typeof r2Credentials>>) => Pick<import('./store.mjs').Store, 'name' | 'get'>} [r2]
  *   the bucket (r2Store)
  * @property {string} [r2Copy] where a build from R2 copies its snapshot (R2_COPY)
+ * @property {Build} [build] what builds a snapshot (buildSnapshot)
  */
+/** @typedef {typeof import('../../src/pipeline/snapshot.js').buildSnapshot} Build */
 
 /**
  * The source ARMY_DATA names, opened.
@@ -133,13 +144,13 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
  * @param {{serve?: boolean} & SourceIO} [how] serve: the dev server (armyData)
  * @returns {Promise<OpenSource>}
  */
-export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY} = {}) {
+export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY, build} = {}) {
   const {data, warning} = armyData(env, {serve});
   if (data === 'fixture') return openFixture(warning);
-  if (data !== 'r2') return openSnapshot(dirStore(path.resolve(ROOT, data)));
+  if (data !== 'r2') return openSnapshot(dirStore(path.resolve(ROOT, data)), undefined, build);
   const bucket = r2(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env)));
   const offline = (/** @type {Error} */ e) => {
     throw e.name === 'R2Unreachable' ? Object.assign(new Error(`${e.message}\n${OFFLINE}`), {name: e.name}) : e;
   };
-  return openSnapshot({...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy));
+  return openSnapshot({...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy), build);
 }

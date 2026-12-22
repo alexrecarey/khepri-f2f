@@ -132,7 +132,7 @@ test('a snapshot folder is built by the build, and one that doesn\'t build stops
  * @param {import('node:test').TestContext} t
  * @param {Map<string, string>} bucket
  */
-async function fromR2(t, bucket, {down = false} = {}) {
+async function fromR2(t, bucket, {down = false, build = /** @type {import('./source.mjs').SourceIO['build']} */ (undefined)} = {}) {
   const copy = await tempDir(t);
   /** @type {string[]} */
   const asked = [];
@@ -144,7 +144,7 @@ async function fromR2(t, bucket, {down = false} = {}) {
     return text == null ? new Response('<Error><Code>NoSuchKey</Code></Error>', {status: 404}) : new Response(text);
   });
   const r2 = (/** @type {Parameters<typeof r2Store>[0]} */ credentials) => r2Store(credentials, {fetch: fetchFn, wait: async () => {}});
-  return {open: () => openArmySource(KEY, {r2, r2Copy: copy}), copy, asked};
+  return {open: () => openArmySource(KEY, {r2, r2Copy: copy, build}), copy, asked};
 }
 
 test('a build from R2 copies the live snapshot to its own folder, checked, with its manifest and live.json, then builds it', async (t) => {
@@ -155,11 +155,34 @@ test('a build from R2 copies the live snapshot to its own folder, checked, with 
   await assert.rejects(source.files(), DOESNT_BUILD);
   const copy = dirStore(r2.copy);
   for (const [key, text] of snapshot) assert.equal(await copy.get(key), key === LIVE ? `${JSON.stringify({snapshot: ID})}\n` : text, key);
-  // Once more: R2 is asked only for live.json and the manifest (opened, then
-  // copied); every file is in the folder already, and right.
+  // Once more: R2 is asked only for live.json and the manifest, once each
+  // (the manifest copied is the one read to open it); every file is in the
+  // folder already, and right.
   r2.asked.length = 0;
   await assert.rejects((await r2.open()).files(), DOESNT_BUILD);
-  assert.deepEqual(r2.asked.sort(), [LIVE, snapshotKey(ID, 'manifest'), snapshotKey(ID, 'manifest')].sort());
+  assert.deepEqual(r2.asked, [LIVE, snapshotKey(ID, 'manifest')]);
+});
+
+// The cut above never builds, so the files a build returns are checked with
+// a build that passes: it reads the copy, not R2.
+test('a build from R2 that passes returns the files the build made, from the copy', async (t) => {
+  const EN = snapshotKey(ID, metadataPath('en'));
+  /** @type {string[]} */
+  const built = [];
+  const r2 = await fromR2(t, snapshot, {
+    build: async (get, {id}) => {
+      built.push(id);
+      const army = await get(EN);
+      return /** @type {import('../../src/pipeline/buildArmy.js').BuiltArmy} */ (
+        /** @type {unknown} */ ({files: {'army.json': army, 'names.es.json': '{}'}, problems: [], failed: [], languages: {}, unresolved: [], log: []}));
+    },
+  });
+  const files = await (await r2.open()).files();
+  assert.deepEqual(files, {'army.json': snapshot.get(EN), 'names.es.json': '{}'});
+  assert.deepEqual(built, [ID]);
+  // R2 was asked for each file once, to copy it; the build read the copy.
+  assert.equal(r2.asked.filter((k) => k === EN).length, 1);
+  assert.equal(await dirStore(r2.copy).get(LIVE), `${JSON.stringify({snapshot: ID})}\n`);
 });
 
 test('a file in R2 that isn\'t the one its manifest names stops the build, and isn\'t copied', async (t) => {
