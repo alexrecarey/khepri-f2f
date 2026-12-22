@@ -124,9 +124,14 @@ any other commit unless given `--force-branch`):
 ```
 yarn fetch-army --offline <id> --publish   # or --publish on a new download
 gh workflow run deploy.yml --ref main      # production rebuilds from it
-yarn crests                                # any new unit crests to R2
+yarn crests                                # any new unit crests to R2 (see below)
 npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
 ```
+
+`yarn crests` syncs the crests of `src/army/army.json`, the tests' fixture,
+not of what is live: for a release that adds units, write the fixture from
+the snapshot first (`yarn fetch-army --offline <id> --fixture`, then
+`yarn crests`), or its new units keep their faction's crest until it is.
 
 `--publish` uploads the snapshot to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the last line
@@ -137,7 +142,8 @@ older snapshot again, which only moves `live.json`, then deploying:
 `.cache/army`). The bucket is private: never turn on its public access or
 r2.dev URL.
 
-`wrangler dev` and `wrangler deploy` need a `yarn build` first: the Worker
+`wrangler dev` and `wrangler deploy` need a build first (locally,
+`ARMY_DATA=fixture yarn build`): the Worker
 bundles the `dist-worker/army.json` the build writes.
 
 Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the

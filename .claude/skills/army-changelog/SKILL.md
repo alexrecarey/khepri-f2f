@@ -15,7 +15,9 @@ by profile or loadout. "Copy as text" gives Markdown for forums and Discord.
 Work in the scratchpad; `S` below is a scratchpad folder, `K` is this skill's
 folder (`.claude/skills/army-changelog`).
 
-1. **Pick the two snapshots.** New = `src/army/army.json` after `yarn fetch-army`.
+1. **Pick the two snapshots.** New = `src/army/army.json` after `yarn fetch-army --fixture`
+   (or `yarn fetch-army --offline <id> --fixture` for a snapshot already downloaded):
+   without `--fixture`, fetch-army doesn't write it.
    Old = the version before the update, usually `git show main:src/army/army.json > $S/army.old.json`
    (on main after the update merged: `git show <commit before it>:src/army/army.json`).
    Check `generatedAt` in both so you are not diffing a file against itself.

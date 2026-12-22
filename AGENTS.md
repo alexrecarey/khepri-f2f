@@ -254,7 +254,7 @@ contributor PRs (#117, #118).
   committed has a CI check in `.github/workflows/test.yml` that validates it
   (the tests' fixture `src/army/army.json`: `src/army/pipeline.test.mjs`).
   A PR that adds a generated file adds its check.
-- `yarn test:js` and `yarn build` pass before every commit.
+- `yarn test:js` and `ARMY_DATA=fixture yarn build` pass before every commit.
 
 ## Comments
 - Short files, short "why" comments. Keep them when refactoring; adapt the

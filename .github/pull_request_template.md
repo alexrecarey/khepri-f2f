@@ -32,7 +32,7 @@
 - [ ] `yarn typecheck`
 - [ ] `yarn test:js` (layering with no new exemption)
 - [ ] `yarn test:engine` (if engine-rs/ changed)
-- [ ] `yarn build`
+- [ ] `ARMY_DATA=fixture yarn build`
 - [ ] Commits squashed: no caches, binaries or add-then-delete files
 - [ ] Preview: <!-- URL and short hash from scripts/preview-url.sh -->
 
