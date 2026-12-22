@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Prints the largest fireteam each unit can join (src/army/fireteams.js), from
-// the raw Army downloads that fetch-army keeps.
+// the Army snapshot fetch-army keeps (its live.json).
 //
-//   node scripts/fireteam-report.mjs [cacheDir]     (default .cache/army)
-import {readFile, readdir} from 'node:fs/promises';
+//   node scripts/fireteam-report.mjs [snapshots dir]     (default .cache/army)
 import path from 'node:path';
 import {fireteamLimits} from '../src/army/fireteams.js';
 import {fixName} from '../src/army/normalize.js';
+import {liveSnapshot, snapshotLanguage} from '../src/pipeline/snapshot.js';
+import {CACHE, dirStore} from './army/store.mjs';
 
-const dir = process.argv[2] ?? '.cache/army';
-const files = (await readdir(dir)).filter((f) => /^units_en_\d+\.json$/.test(f));
-const armies = await Promise.all(files.map(async (f) => JSON.parse(await readFile(path.join(dir, f), 'utf8'))));
+const {get} = dirStore(process.argv[2] ? path.resolve(process.argv[2]) : CACHE);
+const armies = Object.values((await snapshotLanguage(get, await liveSnapshot(get), 'en')).factions);
 
 const names = {};
-for (const army of armies) for (const u of army.units ?? []) names[u.slug] ??= fixName(u.isc.replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim());
+for (const army of armies) for (const u of army.units ?? []) names[u.slug] ??= fixName((u.isc ?? '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim());
 
 const limits = fireteamLimits(armies.map((a) => a.fireteamChart));
 const lines = [];
