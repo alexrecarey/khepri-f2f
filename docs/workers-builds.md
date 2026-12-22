@@ -11,8 +11,9 @@ deleted with the move; git has it). The tests stay in GitHub Actions
 | any other branch of this repo | `yarn build:preview`, then `yarn deploy:preview` | the branch's Preview, `https://<branch>-khepri-f2f.alex-985.workers.dev` (`/` becomes `-`) |
 
 A fork's branches aren't built: no preview, as before. Each build is a
-check run on its commit, "Workers Builds: khepri-f2f", and a comment on its
-PR; `scripts/preview-url.sh` waits for the check run and prints the URL.
+check run on its commit, "Workers Builds: khepri-f2f" (the name as
+observed), and a comment on its PR; `scripts/preview-url.sh` waits for the
+check run and prints the URL.
 
 - `build:production` sets `ARMY_DATA=r2`: R2's live snapshot or nothing.
   Without the key the build stops and the site stays as it was
@@ -44,6 +45,12 @@ them, secrets left out.
 | Build cache, API token | on; the generated build token | the same |
 | Deploy hook | one on `main`; its URL is a secret (the owner's, and the updater Worker's) | none |
 
+Each Preview keeps its own copy of the Previews settings, taken when it
+was made: a later change (a command, a variable, a rotated R2 key) reaches
+only new Previews, unless it is sent through the Builds API with
+`?patch_existing_previews=true`. For an existing branch, either patch that
+way or delete the branch, so its Preview goes, and push it again.
+
 Node comes from `.nvmrc` (24.21.0) and yarn from `packageManager` in
 package.json (3.3.0; the image's default is yarn 4). Builds installs the
 packages with it before the build command.
@@ -70,14 +77,23 @@ token has no zone permissions, and the rule almost never changes.
   branch, named after it, at `<preview>-<worker>.<subdomain>.workers.dev`,
   always its latest deploy, plus a URL per deploy. Previews don't inherit
   production bindings, and wrangler stops without a `previews` block
-  (wrangler.jsonc has one). 500 Previews per Worker; past that the oldest
-  goes: [Previews](https://developers.cloudflare.com/workers/previews/),
+  (wrangler.jsonc has one). Each Preview copies `previews_base_config` when
+  it is made; changes reach existing ones only with
+  `?patch_existing_previews=true` ([Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/)):
+  [Previews](https://developers.cloudflare.com/workers/previews/),
   [configuration](https://developers.cloudflare.com/workers/previews/configuration/).
-- Each build posts a check run, "Workers Builds: <worker>", whose details
-  link is the build in the dashboard (`.../previews/<preview>/builds/<id>`
-  for a Preview), and a PR comment with the deploy's URL. A build that watch
-  paths skip posts no check run. Logs are in the dashboard only:
+- On Workers Paid, this account's plan: 500 Previews per Worker, past that
+  the least recently deployed goes; 6 builds at once across the account,
+  the rest queued. A queued build can outlast `preview-url.sh`'s 10-minute
+  wait: it then gives up with `(Workers Builds: queued)`; run it again later:
+  [limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+- Each build posts a check run and a PR comment with the deploy's URL; a
+  build that watch paths skip posts neither. Logs are in the dashboard only:
   [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/).
+  Not documented, observed in December 2026: the check run is named
+  "Workers Builds: <worker>" and its details link is the build in the
+  dashboard, `.../previews/<preview>/builds/<id>` for a Preview, which
+  `scripts/preview-url.mjs` reads the Preview's name from.
 - A deploy hook is a URL that builds one branch on a POST, with no other
   credential; at most 10 builds a minute; a POST while one is queued returns
   that build: [deploy hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
@@ -109,14 +125,25 @@ branch (`cf builds create --branch <not main>` deploys it to production).
    that commit prints `https://builds-smoke-khepri-f2f.alex-985.workers.dev`;
    there the app loads, About shows the commit and the live data's date,
    `?debug=touch` works, `/crests/<slug>` is an image and `/s?<setup>` is
-   the card. Then delete the branch (`git push origin :builds-smoke`).
+   the card. If a setting was wrong: fix it, then delete the branch
+   (`git push origin :builds-smoke`, which deletes its Preview, made with
+   the old settings) and push it again, or patch the Preview through the
+   Builds API with `?patch_existing_previews=true` (Settings above).
+   Otherwise keep the branch until step 4: it holds the PR's head commit,
+   so `preview-url.sh` on the PR's branch may pick its build, whose URL
+   answers 404 once the branch and its Preview are deleted. Delete it
+   after step 4.
 3. **Merge** this PR (rebase). *Passes when* the push to main runs `test`
    and no `deploy` in Actions, and Builds starts a production build.
 4. **Production.** *Passes when* that build is green; the Worker's newest
    deployment (dashboard > Deployments) has the message `<main sha7> army
    <id>`, the id `npx wrangler@4.149.0 r2 object get khepri-army/live.json
    --pipe --remote` names; infinitythecalculator.com shows the commit in
-   About, no dev tools, crests, and link previews.
+   About, no dev tools, crests, and link previews. *If the build fails*,
+   nothing was deployed: the site still runs deploy.yml's last version.
+   Fix the setting the log points at and retry the build from its page
+   in the dashboard. Roll back to GitHub Actions (below) only if it can't
+   be fixed.
 5. **Deploy hook.** Create it: Settings > Builds > Deploy Hooks, branch
    `main` (or `cf builds deploy-hooks create`); keep its URL as a secret.
    POST to it once. *Passes when* the answer has a `build_uuid`, the build

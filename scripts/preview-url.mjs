@@ -1,7 +1,8 @@
 // Waits for the Workers Builds preview of the pushed HEAD commit and prints
 // its URL (scripts/preview-url.sh runs this). Workers Builds builds every
 // branch pushed to this repo (not a fork's) and reports each build as a
-// GitHub check run on the commit (docs/workers-builds.md). The run's details
+// GitHub check run on the commit (docs/workers-builds.md). The run's name
+// and details link are as observed in December 2026, not documented: the
 // link is the build in the dashboard, which names the branch's Preview:
 //   .../workers/services/view/khepri-f2f/production/previews/<preview>/builds/<id>
 // and the Preview's URL is https://<preview>-khepri-f2f.alex-985.workers.dev,
@@ -51,7 +52,10 @@ export function commitPreview(runs) {
     return {fail: `the preview build ended ${run.conclusion} (the log, for the Cloudflare account's members: ${run.details_url})`};
   }
   const preview = PREVIEW.exec(run.details_url ?? '')?.[1];
-  return preview ? {url: previewUrl(preview)} : {fail: `this build made no Preview (main's production build?): ${run.details_url}`};
+  return preview ? {url: previewUrl(preview)} : {
+    fail: `this build made no Preview (main's production build?), or the check run's link no longer has the shape this reads ` +
+      `(.../previews/<preview>/builds/<id>; the PR's Cloudflare comment has the URL): ${run.details_url}`,
+  };
 }
 
 const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,7 +93,7 @@ async function main() {
     if ('url' in found) return answering(found.url);
     if (found.wait !== said) console.error(`${sha.slice(0, 7)}: ${(said = found.wait)}`);
   }
-  throw new Error(`no preview for ${sha} after 10 minutes (${said}); Workers Builds builds the branches of ${REPO}, not a fork's`);
+  throw new Error(`no preview for ${sha} after ${POLLS * POLL_MS / 60_000} minutes (${said}); Workers Builds builds the branches of ${REPO}, not a fork's`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
