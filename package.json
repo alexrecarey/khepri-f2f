@@ -14,7 +14,7 @@
     "build:engine": "bash scripts/build-engine.sh",
     "test": "yarn typecheck && yarn test:js && yarn test:engine",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tests.json",
-    "test:js": "node --test $(find src worker -name '*.test.mjs')",
+    "test:js": "node --test $(find src worker scripts -name '*.test.mjs')",
     "test:engine": "cd engine-rs && cargo test --locked --quiet",
     "search-eval": "node scripts/search-eval.mjs"
   },

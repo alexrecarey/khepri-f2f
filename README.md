@@ -115,12 +115,18 @@ expect) is listed apart, by name: fix the check. When it passes,
 `.cache/army/live.json` names the snapshot, `yarn fetch-army --offline`
 checks it again after a code change without hitting the API, and
 `ARMY_DATA=.cache/army yarn build` (or `yarn dev`) builds the app from it.
-`--fixture` also writes its army.json and names files to `src/army/`.
+`--publish` also uploads it to the R2 bucket `khepri-army` and makes it
+live (`live.json`), with wrangler as whoever is logged in; the next deploy
+of main (a push, or re-running the last deploy) ships it. `--fixture` also
+writes its army.json and names files to `src/army/`.
 
 Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the
-fixture by default, or a folder of snapshots (`.cache/army`). The data's
-date (About) is the snapshot's fetch time, which is also army.json's
-`generatedAt`: the same snapshot always builds the same app.
+live snapshot in R2 when the environment has the bucket's read key (copied
+to `.cache/army`, so `ARMY_DATA=.cache/army` builds it again offline), a
+folder of snapshots, or else the fixture, with a warning. Production
+(deploy.yml) asks for R2 and fails without it. The data's date (About) is
+the snapshot's fetch time, which is also army.json's `generatedAt`: the
+same snapshot always builds the same app.
 
 The Spanish files give `names.es.json`: the
 same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever

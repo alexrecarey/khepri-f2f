@@ -6,6 +6,9 @@
 //                                  language, into .cache/army/raw/<id>/
 //   yarn fetch-army --offline      check the snapshot .cache/army/live.json
 //                                  names again, or --offline <id> that one
+//   ... --publish                  and upload it to R2 (khepri-army) and make
+//                                  it live: production's next deploy builds
+//                                  from it (wrangler, as you: `wrangler login`)
 //   ... --fixture                  and write its army.json and names files to
 //                                  src/army/: the tests' fixture, updated
 //                                  only on purpose
@@ -15,7 +18,10 @@
 // compact, normalize, check the army invariants, other languages' names.
 // Any problem stops it with the list of what to look at, and nothing is
 // written. When it passes, .cache/army/live.json names the snapshot, and
-// `ARMY_DATA=.cache/army yarn build` builds the app from it.
+// `ARMY_DATA=.cache/army yarn build` builds the app from it, as production
+// will once it is published. Until the updater Worker does it, --publish is
+// how a new Army release goes live; deploying is then a push to main or a
+// re-run of the last deploy (.github/workflows/deploy.yml).
 // yarn fetch-army then runs scripts/crests/sync.mjs, which uploads any new
 // unit crests to R2 (of src/army/army.json: the fixture's, unless --fixture).
 // --mercs keeps the mercenary pool every faction file carries (buildArmy).
@@ -23,12 +29,16 @@
 // The API rejects requests without an `Origin: https://infinityuniverse.com`
 // header, which browsers cannot set, so this runs as a script.
 
+import {execFile} from 'node:child_process';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {promisify} from 'node:util';
 import {LANGUAGES} from '../src/pipeline/buildArmy.js';
 import {LIVE, buildSnapshot, liveSnapshot, openSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../src/pipeline/snapshot.js';
+import {ARMY_BUCKET} from './army/r2.mjs';
 import {builtReport} from './army/report.mjs';
-import {CACHE, ROOT, dirStore} from './army/store.mjs';
+import {CACHE, ROOT, dirStore, eachAtOnce} from './army/store.mjs';
+import {WRANGLER} from './crests/config.mjs';
 
 const API = 'https://api.corvusbelli.com/army';
 const HEADERS = {Origin: 'https://infinityuniverse.com', Accept: 'application/json'};
@@ -54,6 +64,7 @@ const args = process.argv.slice(2);
 const offline = args.indexOf('--offline');
 const mercs = args.includes('--mercs');
 const fixture = args.includes('--fixture');
+const publishing = args.includes('--publish');
 const cache = dirStore(CACHE);
 
 // Every file of a new snapshot, one at a time, as the API sends it; the
@@ -79,7 +90,22 @@ async function cached() {
   return !id || id.startsWith('--') ? liveSnapshot(cache.get) : openSnapshot(cache.get, id);
 }
 
+// The snapshot's files to R2, a few at a time, then its manifest, then
+// live.json: a build never finds live.json naming a snapshot that isn't whole.
+async function publish({id, manifest}) {
+  const run = promisify(execFile);
+  const put = (/** @type {string} */ key) => run('npx', ['--yes', WRANGLER, 'r2', 'object', 'put', `${ARMY_BUCKET}/${key}`,
+    '--file', path.join(CACHE, key), '--content-type', 'application/json', '--remote'], {cwd: ROOT});
+  await eachAtOnce(snapshotPaths(manifest).map((p) => snapshotKey(id, p)), 6, async (key) => { await put(key); });
+  await put(snapshotKey(id, 'manifest'));
+  await put(LIVE);
+  console.log(`Published snapshot ${id} to R2 ${ARMY_BUCKET}: production builds from it on its next deploy`);
+}
+
 async function main() {
+  // The build never keeps the mercenary pool: a snapshot checked with it
+  // is not what production would build.
+  if (publishing && mercs) throw new Error('--publish checks the snapshot as the build makes it: drop --mercs');
   const snapshot = offline >= 0 ? await cached() : await download();
   const built = await buildSnapshot(cache.get, snapshot, {mercs});
   for (const line of built.log) console.log(line);
@@ -91,6 +117,7 @@ async function main() {
   }
   await cache.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
   console.log(`Snapshot ${snapshot.id} builds: ${built.army.units.length} units, ${Object.keys(built.army.weapons).length} weapons; ${cache.name}/${LIVE} names it`);
+  if (publishing) await publish(snapshot);
   if (!fixture) return;
   for (const [name, text] of Object.entries(built.files)) {
     const file = path.join(OUT, name);

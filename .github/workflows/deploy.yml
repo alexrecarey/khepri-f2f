@@ -6,7 +6,11 @@ name: deploy
 # Needs the repo secrets CLOUDFLARE_API_TOKEN (Workers Scripts Edit, Workers
 # R2 Storage Edit, Account Settings Read; Zone Read and Zone Transform Rules
 # Edit for the link-preview rule) and CLOUDFLARE_ACCOUNT_ID; PRs from forks
-# get no secrets, so no preview.
+# get no secrets, so no preview. The army data is the live snapshot in the
+# R2 bucket khepri-army (scripts/army/source.mjs), read with the secrets
+# ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY (an R2 token: Object
+# Read on khepri-army only). After `yarn fetch-army --publish`, re-run the
+# latest deploy of main to ship the new data.
 on:
   push:
     branches: [main]
@@ -45,7 +49,9 @@ jobs:
       - run: yarn install --immutable
 
       # Production: upload crests army.json names that R2 doesn't have yet
-      # (usually none; one request). A failure doesn't block the deploy:
+      # (usually none; one request). Still src/army/army.json, the tests'
+      # fixture, not the live snapshot's army: a unit new since the fixture
+      # shows its faction's crest until the sync reads the live data. A failure doesn't block the deploy:
       # the app shows the faction crest for a missing one.
       - name: Crests
         if: github.event_name == 'push' && hashFiles('scripts/crests/sync.mjs') != ''
@@ -58,6 +64,12 @@ jobs:
         run: yarn build
         env:
           PREVIEW: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # Production builds only from R2's live data: without the key it
+          # fails, and the site stays as it was. A preview takes R2's data
+          # when the key is there, else the tests' fixture (with a warning).
+          ARMY_DATA: ${{ github.event_name == 'push' && 'r2' || '' }}
+          ARMY_R2_ACCESS_KEY_ID: ${{ secrets.ARMY_R2_ACCESS_KEY_ID }}
+          ARMY_R2_SECRET_ACCESS_KEY: ${{ secrets.ARMY_R2_SECRET_ACCESS_KEY }}
 
       - name: Deploy production
         if: github.event_name == 'push'
