@@ -61,6 +61,9 @@ export const ManifestSchema = v.object({
 });
 const MetadataSchema = v.looseObject({factions: v.array(v.unknown()), weapons: v.array(v.unknown())});
 const FactionSchema = v.looseObject({version: v.string(), units: v.array(v.unknown())});
+// A file's envelope, by its API path: a language's metadata holds the
+// tables, an army's file its units.
+const envelope = (/** @type {string} */ path) => (path.startsWith('infinity/') ? MetadataSchema : FactionSchema);
 
 /** @typedef {v.InferOutput<typeof ManifestSchema>} Manifest */
 /** @typedef {v.InferOutput<typeof FileSchema>} SnapshotFile */
@@ -80,6 +83,13 @@ export async function fileDigest(text) {
 }
 
 /**
+ * Whether two manifest records are the same file: its hash and its size.
+ * @param {SnapshotFile} a
+ * @param {SnapshotFile | undefined} b
+ */
+export const sameFile = (a, b) => a.sha256 === b?.sha256 && a.bytes === b.bytes;
+
+/**
  * Rejects unless `text` is the file the snapshot's manifest records at `path`.
  * @param {Snapshot} snapshot
  * @param {string} path an API path (snapshotPaths)
@@ -89,7 +99,7 @@ export async function checkFile({id, manifest}, path, text) {
   const want = manifest.files[path];
   if (!want) throw new Error(`${snapshotKey(id, path)}: not in the snapshot's manifest`);
   const got = await fileDigest(text);
-  if (got.sha256 !== want.sha256 || got.bytes !== want.bytes) {
+  if (!sameFile(got, want)) {
     throw new Error(`${snapshotKey(id, path)}: not the file the manifest names (${got.bytes} bytes, sha256 ${got.sha256}; the manifest has ${want.bytes} bytes, sha256 ${want.sha256})`);
   }
 }
@@ -113,6 +123,18 @@ function parse(key, text, schema) {
     throw new Error(`${key}: ${result.issues.map((i) => [v.getDotPath(i), i.message].filter(Boolean).join(': ')).join('; ')}`);
   }
   return result.output;
+}
+
+/**
+ * Throws unless `text`, the API's file at `path` (to be stored under `key`),
+ * is JSON with its envelope: a download checks each file before keeping it
+ * (armyApi.js), and a build each file it reads.
+ * @param {string} key
+ * @param {string} path
+ * @param {string} text
+ */
+export function checkEnvelope(key, path, text) {
+  parse(key, text, envelope(path));
 }
 
 /**
@@ -159,18 +181,17 @@ export async function makeManifest(get, manifest) {
 }
 
 /**
- * A file of the snapshot, checked against its manifest, read with `schema`.
- * @template {v.GenericSchema} S
+ * A file of the snapshot, checked against its manifest, read with its
+ * envelope.
  * @param {Get} get
  * @param {Snapshot} snapshot
  * @param {string} path
- * @param {S} schema
  */
-async function readFile(get, snapshot, path, schema) {
+async function readFile(get, snapshot, path) {
   const key = snapshotKey(snapshot.id, path);
   const text = await get(key);
   await checkFile(snapshot, path, text);
-  return parse(key, text, schema);
+  return parse(key, text, envelope(path));
 }
 
 /**
@@ -183,11 +204,11 @@ async function readFile(get, snapshot, path, schema) {
 export async function snapshotLanguage(get, snapshot, lang) {
   const {id, manifest} = snapshot;
   if (!manifest.languages.includes(lang)) throw new Error(`Snapshot ${id} has no ${lang} files`);
-  const metadata = /** @type {import('./raw.js').RawMetadata} */ (await readFile(get, snapshot, metadataPath(lang), MetadataSchema));
+  const metadata = /** @type {import('./raw.js').RawMetadata} */ (await readFile(get, snapshot, metadataPath(lang)));
   /** @type {Record<string, import('./raw.js').RawFaction>} */
   const factions = {};
   for (const faction of manifest.factions) {
-    factions[faction] = /** @type {import('./raw.js').RawFaction} */ (await readFile(get, snapshot, factionPath(lang, faction), FactionSchema));
+    factions[faction] = /** @type {import('./raw.js').RawFaction} */ (await readFile(get, snapshot, factionPath(lang, faction)));
   }
   return {metadata, factions};
 }
