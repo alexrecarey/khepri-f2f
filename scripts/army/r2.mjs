@@ -70,9 +70,14 @@ export function signV4({method, url, headers, payloadHash, now}, {accessKeyId, s
   return {...send, authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`};
 }
 
-// R2's error code and message, from its XML: never the whole body.
-const errorDetail = (/** @type {string} */ body) =>
-  ['Code', 'Message'].map((tag) => new RegExp(`<${tag}>([^<]{0,200})</${tag}>`).exec(body)?.[1]).filter(Boolean).join(': ');
+// R2's error code and message, from its XML, each cut to DETAIL_CHARS: never
+// the whole body.
+const DETAIL_CHARS = 200;
+const errorDetail = (/** @type {string} */ body) => ['Code', 'Message']
+  .map((tag) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(body)?.[1])
+  .filter(Boolean)
+  .map((s) => (/** @type {string} */ (s).length > DETAIL_CHARS ? `${/** @type {string} */ (s).slice(0, DETAIL_CHARS)}…` : s))
+  .join(': ');
 
 /**
  * The bucket khepri-army as a store that reads (scripts/army/store.mjs).
