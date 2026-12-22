@@ -1,8 +1,8 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names, the army invariants and the army data pipeline run on
-// deep-frozen inputs, where a write throws.
+// weapon names, the army invariants, the army data pipeline and the search
+// indexes run on deep-frozen inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -18,6 +18,7 @@ import {loadoutWeaponName, loadoutWeaponNameMsg, weaponName, weaponNameMsg} from
 import {tEn} from '../i18n/index.js';
 import {armyInvariants} from '../data/invariants.js';
 import {armyNames, buildArmy, compactArmy} from '../pipeline/buildArmy.js';
+import {searchIndex} from '../search/indexes.js';
 
 const army = deepFreeze(loaded);
 const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1', ftSize: 3};
@@ -147,4 +148,12 @@ test('buildArmy never writes to the files it reads', async () => {
   const names = (r) => armyNames('es', r.en, r.es, compactArmy(r.en, options).army);
   assert.deepEqual(await build(deepFreeze(raw)), await build(raw));
   assert.deepEqual(names(deepFreeze(raw)), names(raw));
+});
+
+// The build makes each language's search index from army.json and its names
+// file (vite.config.js armyModules), never writing to either.
+test('searchIndex never writes to the army or the names', () => {
+  const names = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));
+  assert.deepEqual(searchIndex(army, 'en'), searchIndex(loaded, 'en'));
+  assert.deepEqual(searchIndex(army, 'es', deepFreeze(structuredClone(names))), searchIndex(loaded, 'es', names));
 });
