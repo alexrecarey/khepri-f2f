@@ -7,6 +7,7 @@ import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
+import {deployMessage} from '../cloudflare/deploy.mjs';
 import {r2Store} from './r2.mjs';
 import {armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
@@ -55,6 +56,7 @@ test('the fixture is army.json and names.es.json as committed, dated by army.jso
   const army = await readFile(new URL('../../src/army/army.json', import.meta.url), 'utf8');
   assert.equal(source.date, JSON.parse(army).generatedAt.slice(0, 10));
   assert.equal(source.warning, undefined);
+  assert.deepEqual(source.builtFrom, {data: 'fixture'});
   const files = await source.files();
   assert.deepEqual(Object.keys(files), ['army.json', 'names.es.json']);
   assert.equal(files['army.json'], army);
@@ -123,6 +125,7 @@ test('a snapshot folder is built by the build, and one that doesn\'t build stops
   const source = await openArmySource({...KEY, ARMY_DATA: dir});
   assert.equal(source.date, '2026-12-21');
   assert.match(source.label, /^snapshot 20261221T111622Z \(/);
+  assert.deepEqual(source.builtFrom, {data: dir, snapshot: ID});
   await assert.rejects(source.files(), DOESNT_BUILD);
 });
 
@@ -177,8 +180,12 @@ test('a build from R2 that passes returns the files the build made, from the cop
         /** @type {unknown} */ ({files: {'army.json': army, 'names.es.json': '{}'}, problems: [], failed: [], languages: {}, unresolved: [], log: []}));
     },
   });
-  const files = await (await r2.open()).files();
+  const source = await r2.open();
+  const files = await source.files();
   assert.deepEqual(files, {'army.json': snapshot.get(EN), 'names.es.json': '{}'});
+  // What the build records (vite.config.js), and production deploys it.
+  assert.deepEqual(source.builtFrom, {data: 'r2', snapshot: ID});
+  assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(source.builtFrom)), '3c8e386 army 20261221T111622Z');
   assert.deepEqual(built, [ID]);
   // R2 was asked for each file once, to copy it; the build read the copy.
   assert.equal(r2.asked.filter((k) => k === EN).length, 1);

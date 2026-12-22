@@ -25,6 +25,10 @@
 // act on, and a build must not move it to whatever R2 holds.
 // Opening a source reads only what says which data it is (the date the app
 // shows); its files are built when the first module asks for them.
+//
+// A build records which data it built (BUILT_FROM, vite.config.js) beside
+// its output, and the deploy reads it (scripts/cloudflare/deploy.mjs):
+// production deploys only a build from R2, whatever is in .cache.
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {r2Credentials, r2Store} from './r2.mjs';
@@ -32,6 +36,8 @@ import {builtReport} from './report.mjs';
 import {R2_COPY, ROOT, copyKeys, dirStore} from './store.mjs';
 
 const FIXTURE = path.join(ROOT, 'src', 'army');
+// Outside dist/, whose every file is served; rewritten by each build.
+export const BUILT_FROM = path.join(ROOT, 'dist-worker', 'army-source.json');
 // The pipeline is imported only when a snapshot is read, by a URL
 // vite.config.js's bundler can't follow, so that it and the rules it checks
 // with stay out of the config: editing them doesn't restart the dev server.
@@ -43,8 +49,15 @@ const pipeline = () => /** @type {Promise<typeof import('../../src/pipeline/snap
  * @property {string} label which data this is, for the build's log
  * @property {string} date the data's date, YYYY-MM-DD (About)
  * @property {string} [warning] why this may not be production's data
+ * @property {BuiltFrom} builtFrom what the build records (BUILT_FROM)
  * @property {() => Promise<Record<string, string>>} files army.json and each
  *   other language's names file, by file name (buildArmy armyFiles)
+ */
+
+/**
+ * @typedef {object} BuiltFrom which army data a build built
+ * @property {string} data ARMY_DATA's answer: 'r2', 'fixture' or a folder (armyData)
+ * @property {string} [snapshot] the snapshot's id, for all but the fixture
  */
 
 /**
@@ -59,11 +72,13 @@ async function openFixture(warning) {
     label: `the test fixture (src/army/army.json) of ${generatedAt}`,
     date: generatedAt.slice(0, 10),
     warning,
+    builtFrom: {data: 'fixture'},
     files: async () => ({'army.json': army, 'names.es.json': await read('names.es.json')}),
   };
 }
 
 /**
+ * @param {string} data ARMY_DATA's answer, for builtFrom
  * @param {Pick<import('./store.mjs').Store, 'name' | 'get'>} store
  * @param {import('./store.mjs').Store} [copy] where to copy the snapshot
  *   before it is built, from a store that is far away: its files, checked
@@ -71,7 +86,7 @@ async function openFixture(warning) {
  * @param {Build} [build] buildSnapshot, for the tests
  * @returns {Promise<OpenSource>}
  */
-async function openSnapshot(store, copy, build) {
+async function openSnapshot(data, store, copy, build) {
   const {LIVE, buildSnapshot, checkFile, liveSnapshot, snapshotKey, snapshotPaths} = await pipeline();
   // What was read to open it (live.json, the manifest), kept to copy.
   /** @type {Map<string, string>} */
@@ -84,6 +99,7 @@ async function openSnapshot(store, copy, build) {
   return {
     label: `snapshot ${snapshot.id} (${store.name})`,
     date: snapshot.manifest.fetchedAt.slice(0, 10),
+    builtFrom: {data, snapshot: snapshot.id},
     files: async () => {
       let local = store;
       if (copy) {
@@ -147,10 +163,10 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
 export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY, build} = {}) {
   const {data, warning} = armyData(env, {serve});
   if (data === 'fixture') return openFixture(warning);
-  if (data !== 'r2') return openSnapshot(dirStore(path.resolve(ROOT, data)), undefined, build);
+  if (data !== 'r2') return openSnapshot(data, dirStore(path.resolve(ROOT, data)), undefined, build);
   const bucket = r2(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env)));
   const offline = (/** @type {Error} */ e) => {
     throw e.name === 'R2Unreachable' ? Object.assign(new Error(`${e.message}\n${OFFLINE}`), {name: e.name}) : e;
   };
-  return openSnapshot({...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy), build);
+  return openSnapshot(data, {...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy), build);
 }
