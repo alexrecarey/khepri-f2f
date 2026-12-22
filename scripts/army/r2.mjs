@@ -4,7 +4,7 @@
 // same code runs in GitHub Actions, in Workers Builds and on a laptop: all
 // it needs is the environment.
 //
-//   CLOUDFLARE_ACCOUNT_ID       the account (deploy.yml already has it)
+//   CLOUDFLARE_ACCOUNT_ID       the account (a Workers Builds variable)
 //   ARMY_R2_ACCESS_KEY_ID       an R2 token's access key: Object Read only,
 //   ARMY_R2_SECRET_ACCESS_KEY   on khepri-army only
 //

@@ -1,8 +1,8 @@
 // Infinity the Calculator on Cloudflare Workers: the Vite build as static
 // assets (index.html for unknown paths, so the app's own URLs work) plus
-// worker/index.js for the unit crests in R2. Deployed by
-// .github/workflows/deploy.yml: main -> production, a PR -> a preview
-// version at https://pr-<n>-khepri-f2f.<account>.workers.dev.
+// worker/index.js for the unit crests in R2. Deployed by Workers Builds
+// (docs/workers-builds.md): main -> production, any other branch -> its
+// Preview at https://<branch>-khepri-f2f.<account>.workers.dev.
 {
   "name": "khepri-f2f",
   "main": "worker/index.js",
@@ -26,6 +26,13 @@
   // data came from.
   "rules": [{"type": "Data", "globs": ["**/*.ttf"]}, {"type": "Text", "globs": ["**/army.json"]}],
   "workers_dev": true,
+  // Previews on workers.dev. A Preview doesn't inherit the bindings above
+  // (wrangler preview stops without this block): it reads the same crests,
+  // which the Worker only ever reads.
   "preview_urls": true,
+  "previews": {
+    // scripts/crests/config.mjs CREST_BUCKET
+    "r2_buckets": [{"binding": "CRESTS", "bucket_name": "khepri-crests"}]
+  },
   "observability": {"enabled": true}
 }

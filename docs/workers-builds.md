@@ -1,0 +1,137 @@
+# Deploys: Workers Builds
+
+Cloudflare's own builder, Workers Builds, deploys the site from this
+repository. Before it, GitHub Actions did (`.github/workflows/deploy.yml`,
+deleted with the move; git has it). The tests stay in GitHub Actions
+(`test.yml`).
+
+| A push to | Workers Builds runs | What it deploys |
+| --- | --- | --- |
+| `main`, or main's deploy hook | `yarn build:production`, then `yarn deploy:production` | production, infinitythecalculator.com |
+| any other branch of this repo | `yarn build:preview`, then `yarn deploy:preview` | the branch's Preview, `https://<branch>-khepri-f2f.alex-985.workers.dev` (`/` becomes `-`) |
+
+A fork's branches aren't built: no preview, as before. Each build is a
+check run on its commit, "Workers Builds: khepri-f2f", and a comment on its
+PR; `scripts/preview-url.sh` waits for the check run and prints the URL.
+
+- `build:production` sets `ARMY_DATA=r2`: R2's live snapshot or nothing.
+  Without the key the build stops and the site stays as it was
+  (`scripts/army/source.mjs`).
+- `build:preview` sets `PREVIEW=1`: the dev tools, and R2's data with the
+  key, else the tests' fixture with a warning.
+- `deploy:production` / `deploy:preview` run `wrangler deploy` / `wrangler
+  preview` (the version `scripts/crests/config.mjs` pins) with the message
+  `<sha7> army <snapshot>`; production refuses a build that didn't copy R2's
+  snapshot (`scripts/cloudflare/deploy.mjs`).
+
+## Settings
+
+They live in Cloudflare (Worker khepri-f2f > Settings > Build), not in the
+repo. This is what they must be; `cf builds workers get <worker tag>` shows
+them, secrets left out.
+
+| Setting | Production | Previews (Previews Base) |
+| --- | --- | --- |
+| Repository, branch | alexrecarey/khepri-f2f, `main` | every other branch: preview builds on |
+| Build command | `yarn build:production` | `yarn build:preview` |
+| Deploy / Preview command | `yarn deploy:production` | `yarn deploy:preview` |
+| Root directory | `/` | `/` |
+| Build variables | `CLOUDFLARE_ACCOUNT_ID`; secrets `ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY` (the read-only key on khepri-army the GitHub secrets hold) | the same three, so previews show the live data as before |
+| Build watch paths | include `*`, exclude nothing: every commit gets a build, which preview-url.sh waits for | the same |
+| Build cache, API token | on; the generated build token | the same |
+| Deploy hook | one on `main`; its URL is a secret (the owner's, and the updater Worker's) | none |
+
+Node comes from `.nvmrc` (24.21.0) and yarn from `packageManager` in
+package.json (3.3.0; the image's default is yarn 4). Builds installs the
+packages with it before the build command.
+
+To ship new army data after `yarn fetch-army --publish`: `curl -fsS -X POST
+"$DEPLOY_HOOK"` (main's hook) rebuilds production from the live snapshot.
+The link-preview rule on the zone is applied by hand after a change to
+`scripts/cloudflare/preview-rule.json`: `CLOUDFLARE_API_TOKEN=<a zone token>
+node scripts/cloudflare/preview-rule.mjs` (`--check` prints it). The build
+token has no zone permissions, and the rule almost never changes.
+
+## What Cloudflare's docs say (read 2026-12-22)
+
+- Production and previews have their own build command, deploy command and
+  variables (`production_settings`, `previews_base_config`):
+  [Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/),
+  [configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+  Builds sets `WORKERS_CI_COMMIT_SHA` and `WORKERS_CI_BRANCH`.
+- Node from `.nvmrc` or `NODE_VERSION`; yarn from `packageManager` or
+  `YARN_VERSION`, default 4.18.1; Ubuntu 24.04, no ImageMagick (the crests
+  stay in GitHub Actions):
+  [build image](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/).
+- A preview build runs `wrangler preview` (4.135.0 or later): a Preview per
+  branch, named after it, at `<preview>-<worker>.<subdomain>.workers.dev`,
+  always its latest deploy, plus a URL per deploy. Previews don't inherit
+  production bindings, and wrangler stops without a `previews` block
+  (wrangler.jsonc has one). 500 Previews per Worker; past that the oldest
+  goes: [Previews](https://developers.cloudflare.com/workers/previews/),
+  [configuration](https://developers.cloudflare.com/workers/previews/configuration/).
+- Each build posts a check run, "Workers Builds: <worker>", whose details
+  link is the build in the dashboard (`.../previews/<preview>/builds/<id>`
+  for a Preview), and a PR comment with the deploy's URL. A build that watch
+  paths skip posts no check run. Logs are in the dashboard only:
+  [GitHub integration](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/).
+- A deploy hook is a URL that builds one branch on a POST, with no other
+  credential; at most 10 builds a minute; a POST while one is queued returns
+  that build: [deploy hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
+- The build cache keeps the package manager's global cache; yarn 3 keeps
+  packages in the project (`.yarn/cache`), so each build downloads them:
+  [build caching](https://developers.cloudflare.com/workers/ci-cd/builds/build-caching/).
+  A build has 20 minutes; builds and logs are kept 90 days.
+
+## Cutover (once; delete this section after it)
+
+Never both systems deploying main, and production never down. Until this
+PR merges, main has no `build:production` script: a Builds production build
+of main fails at that command and deploys nothing, while deploy.yml keeps
+deploying main. After the merge, main has no deploy.yml. Merge no other PR
+between steps 1 and 3, and never start a production build of another
+branch (`cf builds create --branch <not main>` deploys it to production).
+
+1. **Connect.** Install Cloudflare's GitHub app with access to this repo,
+   then connect the Worker with the settings above, no deploy hook yet.
+   *Passes when* `cf builds workers get <tag>` shows the commands above and
+   `previews_enabled: true`, and any build of main so far failed and
+   deployed nothing (at the install, on yarn 4, or at `yarn
+   build:production`, which main doesn't have yet). Other PRs' branches fail
+   their preview build the same way until they are rebased: expected.
+2. **Preview.** Push this PR's head to a scratch branch: `git push origin
+   <head sha>:refs/heads/builds-smoke`. *Passes when* its check run is green;
+   the log shows `yarn@3.3.0` and `nodejs@24.21.0`, `Army data: snapshot
+   <id>` and the message `<sha7> army <id>`; `scripts/preview-url.sh` at
+   that commit prints `https://builds-smoke-khepri-f2f.alex-985.workers.dev`;
+   there the app loads, About shows the commit and the live data's date,
+   `?debug=touch` works, `/crests/<slug>` is an image and `/s?<setup>` is
+   the card. Then delete the branch (`git push origin :builds-smoke`).
+3. **Merge** this PR (rebase). *Passes when* the push to main runs `test`
+   and no `deploy` in Actions, and Builds starts a production build.
+4. **Production.** *Passes when* that build is green; the Worker's newest
+   deployment (dashboard > Deployments) has the message `<main sha7> army
+   <id>`, the id `npx wrangler@4.149.0 r2 object get khepri-army/live.json
+   --pipe --remote` names; infinitythecalculator.com shows the commit in
+   About, no dev tools, crests, and link previews.
+5. **Deploy hook.** Create it: Settings > Builds > Deploy Hooks, branch
+   `main` (or `cf builds deploy-hooks create`); keep its URL as a secret.
+   POST to it once. *Passes when* the answer has a `build_uuid`, the build
+   list says it came from the hook, and it deploys main again, same message.
+6. **Next PR.** *Passes when* `scripts/preview-url.sh` on its branch prints
+   its Preview URL.
+
+The GitHub secrets stay: the crests workflow and the rollback use them. The
+old `pr-<N>` preview aliases stay on old versions, harmless.
+
+## Rollback
+
+- Before the merge: disconnect Builds (Settings > Build > Disconnect).
+  Nothing else changed: deploy.yml still deploys main.
+- A bad production deploy: dashboard > Deployments > Rollback to the
+  previous version (or `npx wrangler@4.149.0 rollback`). No build needed.
+- Back to GitHub Actions: disconnect Builds first, so the two never both
+  deploy main. Then revert this PR's commits on a branch (deploy.yml and
+  the old preview-url.sh come back) and merge it: the push to main runs
+  deploy.yml, which deploys main with the repo secrets. *Passes when* that
+  run is green and the newest deployment's message is its `<sha7> army <id>`.

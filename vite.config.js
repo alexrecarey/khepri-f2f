@@ -8,8 +8,8 @@ import { openArmySource } from './scripts/army/source.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
 // Shown in the menu and About: which build this is (armyModules below adds
-// which army data). CI sets GITHUB_SHA (.github/workflows/deploy.yml),
-// Workers Builds WORKERS_CI_COMMIT_SHA; locally, ask git.
+// which army data). Workers Builds sets WORKERS_CI_COMMIT_SHA, GitHub
+// Actions GITHUB_SHA (test.yml); locally, ask git.
 const commit = () => {
   const sha = process.env.GITHUB_SHA || process.env.WORKERS_CI_COMMIT_SHA
   if (sha) return sha.slice(0, 7)
@@ -134,7 +134,7 @@ const chunkFileNames = (chunk) => {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(commit()),
-    // PR preview builds keep the dev tools (src/devTools.js); deploy.yml sets it.
+    // Preview builds keep the dev tools (src/devTools.js); yarn build:preview sets it.
     __PREVIEW__: JSON.stringify(process.env.PREVIEW === '1'),
   },
   plugins: [

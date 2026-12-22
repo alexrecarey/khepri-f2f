@@ -25,6 +25,9 @@ GAME_RULES.md.
 - `yarn build` — production build (CI runs this too). It needs to be told
   its army data: the R2 key, or `ARMY_DATA` (`ARMY_DATA=fixture yarn build`
   for the tests' data); `yarn dev` falls back to the fixture by itself
+- `yarn build:production` / `yarn build:preview`, then `yarn deploy:production` /
+  `yarn deploy:preview` — what Workers Builds runs for main and for every other
+  branch (docs/workers-builds.md); the production build reads only R2
 - `yarn build:engine` — rebuild src/engine/wasm/ from engine-rs/ (rustup + wasm-pack); commit the output.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
 - `yarn dev` — dev server
@@ -86,15 +89,17 @@ Alex tests on Cloudflare preview deploys, not on a local machine. So for any
 change, without being asked:
 
 1. Work on a feature branch (never commit to `main`), commit and push.
-2. Open a PR (a draft is fine) if the branch has none; previews are only
-   built for PRs, whatever their base (`.github/workflows/deploy.yml`).
-   A push to `main` deploys production.
+2. Open a PR (a draft is fine) if the branch has none. Workers Builds builds
+   a preview of every branch pushed to this repo (not a fork's) and comments
+   it on the PR; a push to `main` deploys production (docs/workers-builds.md).
 3. Run `scripts/preview-url.sh` after each push. It waits for the preview of
    the pushed commit and prints the URL.
 4. End your reply with that URL and the short commit hash it was built from.
-   The URL is stable per PR (`https://pr-<PR#>-khepri-f2f.alex-985.workers.dev`)
-   but only shows your change once the script succeeds for that commit.
-   If the build fails, say so and link the workflow run instead.
+   The URL is stable per branch
+   (`https://<branch>-khepri-f2f.alex-985.workers.dev`, `/` as `-`) but only
+   shows your change once the script succeeds for that commit. If the build
+   fails, say so and give the link the script prints (the build's log in
+   the Cloudflare dashboard).
 
 # Code quality rules
 
@@ -268,8 +273,10 @@ contributor PRs (#117, #118).
 
 ## Hosting
 
-Cloudflare Workers (`wrangler.jsonc`, `worker/index.js`): the build as static
-assets plus the unit crests from the R2 bucket `khepri-crests` at
+Cloudflare Workers (`wrangler.jsonc`, `worker/index.js`), deployed by
+Workers Builds from main, and to a Preview from every other branch
+(docs/workers-builds.md: its settings, the deploy hook, rollback): the
+build as static assets plus the unit crests from the R2 bucket `khepri-crests` at
 `/crests/<slug>` (SVG, or a lossless WebP for the few over 60 KB). `yarn
 crests` keeps R2 in step with the army data a build reads, R2's live
 snapshot (`scripts/crests/sync.mjs`; needs `wrangler login`, the army data's
@@ -281,8 +288,8 @@ Worker `khepri-f2f-n4`, deployed by hand from branch `n4` (`cloudflare/`).
 DNS is on Cloudflare; nothing is on Netlify any more. Link previews: a URL
 rewrite rule on the zone sends link-preview bots asking for `/?<setup>` to
 `/s`, where the Worker works out the matchup's card
-(`scripts/cloudflare/preview-rule.mjs`, applied by the deploy workflow on
-main; it doesn't exist on workers.dev previews, so test those at
+(`scripts/cloudflare/preview-rule.mjs`, applied by hand after a change to
+`preview-rule.json`; it doesn't exist on workers.dev previews, so test those at
 `/s?<setup>`).
 
 ## Claude cloud sessions

@@ -88,6 +88,17 @@ the tests under `tsconfig.tests.json`, without `noImplicitAny`),
 the JS tests (`node --test`) and the engine tests (`cargo test` in engine-rs/,
 which needs [rustup](https://rustup.rs)). CI runs all three on every PR.
 
+# Deploying
+
+Workers Builds, Cloudflare's builder, deploys from this repository: a push
+to `main` deploys production (infinitythecalculator.com), a push to any
+other branch deploys that branch's preview at
+`https://<branch>-khepri-f2f.alex-985.workers.dev` (`/` becomes `-`), and
+`scripts/preview-url.sh` prints that URL once the pushed commit is built.
+main's deploy hook rebuilds production without a push (after an Army data
+release). The settings, what each command does, the link-preview rule and
+how to roll back: docs/workers-builds.md.
+
 # Updating the Army data
 
 The app's army data is built by every build, from a snapshot of Corvus
@@ -123,7 +134,7 @@ any other commit unless given `--force-branch`):
 
 ```
 yarn fetch-army --offline <id> --publish   # or --publish on a new download
-gh workflow run deploy.yml --ref main      # production rebuilds from it
+curl -fsS -X POST "$DEPLOY_HOOK"           # production rebuilds from it (main's deploy hook)
 gh workflow run crests.yml                 # its new unit crests to R2 now (see below)
 npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
 ```
@@ -155,8 +166,8 @@ not to `.cache/army`, whose `live.json` stays the one fetch-army checked), a
 folder of snapshots (`ARMY_DATA=<folder>`), or the fixture
 (`ARMY_DATA=fixture`). With none of them, `yarn dev` and PR previews
 (`PREVIEW=1`) take the fixture, with a warning, and any other build stops:
-locally, `ARMY_DATA=fixture yarn build`. Production (deploy.yml) asks for R2
-and fails without it. The data's date (About) is
+locally, `ARMY_DATA=fixture yarn build`. Production (`yarn build:production`)
+asks for R2 and fails without it. The data's date (About) is
 the snapshot's fetch time, which is also army.json's `generatedAt`: the
 same snapshot always builds the same app.
 

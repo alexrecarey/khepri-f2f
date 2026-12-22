@@ -4,11 +4,12 @@
 // People get / as a static file; only the bots in preview-rule.json reach
 // the Worker. (iMessage's fetcher says facebookexternalhit and Twitterbot.)
 //
-// The rule lives in this repo and the deploy workflow applies it on main;
-// wrangler can't manage zone rules, so this talks to the Rulesets API. It
-// only touches its own rule (found by description), never the zone's other
-// Transform Rules. Needs CLOUDFLARE_API_TOKEN with Zone Read and Zone
-// Transform Rules Edit on the zone.
+// The rule lives in this repo and is applied by hand, after a change to
+// preview-rule.json: the deploys (Workers Builds) have no zone token, and the
+// rule almost never changes. wrangler can't manage zone rules, so this talks
+// to the Rulesets API. It only touches its own rule (found by description),
+// never the zone's other Transform Rules. Needs CLOUDFLARE_API_TOKEN with
+// Zone Read and Zone Transform Rules Edit on the zone.
 //
 //   node scripts/cloudflare/preview-rule.mjs           apply it
 //   node scripts/cloudflare/preview-rule.mjs --check   print it, change nothing

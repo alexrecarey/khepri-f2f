@@ -7,6 +7,10 @@
     "dev": "vite",
     "dev:named": "portless",
     "build": "vite build",
+    "build:production": "ARMY_DATA=r2 vite build",
+    "build:preview": "PREVIEW=1 vite build",
+    "deploy:production": "node scripts/cloudflare/deploy.mjs",
+    "deploy:preview": "node scripts/cloudflare/deploy.mjs --preview",
     "check-build": "node scripts/check-build.mjs",
     "preview": "vite preview",
     "fetch-army": "node --no-warnings scripts/fetch-army.mjs",
@@ -43,5 +47,6 @@
     "node": "24.21.0",
     "yarn": "3.3.0"
   },
+  "packageManager": "yarn@3.3.0",
   "portless": "khepri-f2f"
 }
