@@ -103,4 +103,8 @@ test('r2Store tries a GET again on a network error, a 429 or a 5xx, up to 3 time
   const failing = await run([broken, broken, broken, broken]);
   await assert.rejects(failing.get, /^Error: R2 khepri-army answered 500 Internal Server Error for live\.json: InternalError: We encountered an internal error\.$/);
   assert.deepEqual(failing.waits, [500, 1000, 2000]);
+
+  // A long message is cut, not dropped.
+  const wordy = () => new Response(`<Error><Code>AccessDenied</Code><Message>${'x'.repeat(300)}</Message></Error>`, {status: 403, statusText: 'Forbidden'});
+  await assert.rejects((await run([wordy])).get, new RegExp(`^Error: R2 khepri-army answered 403 Forbidden for live\\.json: AccessDenied: x{200}…$`));
 });
