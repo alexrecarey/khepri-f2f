@@ -47,11 +47,60 @@ test('r2Store GETs the key from the account\'s S3 endpoint, signed, and says wha
     asked.push([String(url), /** @type {Record<string, string>} */ (init?.headers)]);
     return answers[String(url).replace(/^.*\/khepri-army\//, '')];
   });
-  const store = r2Store({accountId: 'acc', accessKeyId: 'id', secretAccessKey: 'secret'}, fetchFn);
+  const store = r2Store({accountId: 'acc', accessKeyId: 'id', secretAccessKey: 'secret'}, {fetch: fetchFn, wait: async () => {}});
   assert.equal(await store.get('live.json'), '{"snapshot": "20261217T155616Z"}');
   assert.equal(asked[0][0], 'https://acc.r2.cloudflarestorage.com/khepri-army/live.json');
   assert.equal(asked[0][1]['x-amz-content-sha256'], 'UNSIGNED-PAYLOAD');
   assert.match(asked[0][1].authorization, /^AWS4-HMAC-SHA256 Credential=id\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
   await assert.rejects(store.get('raw/x/manifest.json'), /^Error: raw\/x\/manifest\.json is not in R2 khepri-army$/);
-  await assert.rejects(store.get('raw/y/manifest.json'), /R2 khepri-army answered 403 Forbidden for raw\/y\/manifest\.json: <Error><Code>AccessDenied/);
+  await assert.rejects(store.get('raw/y/manifest.json'), /R2 khepri-army answered 403 Forbidden for raw\/y\/manifest\.json: AccessDenied$/);
+  assert.ok(asked.every(([, headers]) => headers.authorization), 'every request signed');
+  assert.equal(asked.length, 3, 'a 404 or a 403 is not tried again');
+});
+
+test('signV4 refuses what it can\'t sign right: a query string, a path that needs encoding', () => {
+  const key = {accessKeyId: 'id', secretAccessKey: 'secret', region: 'auto', service: 's3'};
+  const sign = (/** @type {string} */ url) => signV4({method: 'GET', url, headers: {}, payloadHash: EMPTY, now: new Date()}, key);
+  assert.throws(() => sign('https://acc.r2.cloudflarestorage.com/khepri-army/live.json?versionId=1'), /signV4 doesn't sign a query string/);
+  assert.throws(() => sign('https://acc.r2.cloudflarestorage.com/khepri-army/a b.json'), /signV4 signs only paths of \[A-Za-z0-9\/\._~-\]: \/khepri-army\/a%20b\.json/);
+  assert.throws(() => sign('https://acc.r2.cloudflarestorage.com/khepri-army/ñ.json'), /signs only paths/);
+  assert.ok(sign('https://acc.r2.cloudflarestorage.com/khepri-army/raw/20261217T155616Z/units/en/1103.json').authorization);
+});
+
+// A network error, a 429 or a 5xx is tried again, after a longer wait each
+// time; the fourth failure stops the build, naming the key, never the secret.
+test('r2Store tries a GET again on a network error, a 429 or a 5xx, up to 3 times, each with a timeout', async () => {
+  const run = async (/** @type {(() => Response)[]} */ answers) => {
+    /** @type {number[]} */
+    const waits = [];
+    /** @type {(AbortSignal | null | undefined)[]} */
+    const signals = [];
+    const fetchFn = /** @type {typeof fetch} */ (async (_url, init) => {
+      signals.push(init?.signal);
+      const answer = answers.shift();
+      if (!answer) throw new Error('asked once too often');
+      return answer();
+    });
+    const store = r2Store({accountId: 'acc', accessKeyId: 'id', secretAccessKey: 'super-secret'}, {fetch: fetchFn, wait: async (ms) => { waits.push(ms); }});
+    return {get: store.get('live.json'), waits, signals};
+  };
+  const down = () => { throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND acc.r2.cloudflarestorage.com')}); };
+  const busy = () => new Response('<Error><Code>SlowDown</Code></Error>', {status: 429});
+  const broken = () => new Response('<Error><Code>InternalError</Code><Message>We encountered an internal error.</Message></Error>', {status: 500, statusText: 'Internal Server Error'});
+  const ok = () => new Response('{"snapshot": "20261217T155616Z"}');
+
+  const recovers = await run([down, busy, broken, ok]);
+  assert.equal(await recovers.get, '{"snapshot": "20261217T155616Z"}');
+  assert.deepEqual(recovers.waits, [500, 1000, 2000]);
+  assert.ok(recovers.signals.every((signal) => signal instanceof AbortSignal), 'every try has a timeout');
+
+  const offline = await run([down, down, down, down]);
+  const error = await offline.get.then(() => null, (e) => e);
+  assert.equal(error.name, 'R2Unreachable');
+  assert.match(error.message, /^R2 khepri-army unreachable for live\.json after 4 tries \(is CLOUDFLARE_ACCOUNT_ID the account\?\): getaddrinfo ENOTFOUND/);
+  assert.doesNotMatch(error.message, /super-secret|Signature/);
+
+  const failing = await run([broken, broken, broken, broken]);
+  await assert.rejects(failing.get, /^Error: R2 khepri-army answered 500 Internal Server Error for live\.json: InternalError: We encountered an internal error\.$/);
+  assert.deepEqual(failing.waits, [500, 1000, 2000]);
 });

@@ -9,12 +9,20 @@
 //   ARMY_R2_SECRET_ACCESS_KEY   on khepri-army only
 //
 // Writing to the bucket is not done here: scripts/fetch-army.mjs --publish
-// uploads with wrangler, as whoever is logged in.
+// uploads with wrangler, as whoever is logged in. Nothing here logs the key
+// or a signed header: an error names the key read, R2's status and its
+// error code only.
 import {createHash, createHmac} from 'node:crypto';
 
 export const ARMY_BUCKET = 'khepri-army';
 // R2 takes any region name; 'auto' is the one its docs use.
 const REGION = 'auto';
+// Each GET gives up after TIMEOUT_MS, and is tried again RETRIES times on a
+// network error, a 429 or a 5xx, after 0.5, 1 then 2 s: a build reads ~95
+// keys, and one hiccup shouldn't fail a deploy.
+const TIMEOUT_MS = 30_000;
+const RETRIES = 3;
+const BACKOFF_MS = 500;
 
 /**
  * The R2 key in `env`, or null when there is none.
@@ -33,8 +41,9 @@ const hmac = (/** @type {string | Buffer} */ key, /** @type {string} */ s) => cr
  * The headers that sign a request with AWS Signature Version 4
  * (https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html):
  * `headers`, plus x-amz-date and the authorization; host is signed too, and
- * fetch sends it. For a request without a query string, whose URL path is
- * already encoded (an S3 key of plain characters is).
+ * fetch sends it. Only for what r2Store asks: no query string, and a path
+ * of plain characters ([A-Za-z0-9/._~-]), which needs no encoding; it
+ * throws on anything else rather than sign it wrong.
  * @param {object} request
  * @param {string} request.method
  * @param {string} request.url
@@ -45,7 +54,9 @@ const hmac = (/** @type {string | Buffer} */ key, /** @type {string} */ s) => cr
  * @returns {Record<string, string>}
  */
 export function signV4({method, url, headers, payloadHash, now}, {accessKeyId, secretAccessKey, region, service}) {
-  const {host, pathname} = new URL(url);
+  const {host, pathname, search} = new URL(url);
+  if (search) throw new Error(`signV4 doesn't sign a query string: ${url}`);
+  if (!/^[A-Za-z0-9/._~-]*$/.test(pathname)) throw new Error(`signV4 signs only paths of [A-Za-z0-9/._~-]: ${pathname}`);
   const date = now.toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
   const day = date.slice(0, 8);
   /** @type {Record<string, string>} */
@@ -59,25 +70,44 @@ export function signV4({method, url, headers, payloadHash, now}, {accessKeyId, s
   return {...send, authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`};
 }
 
+// R2's error code and message, from its XML: never the whole body.
+const errorDetail = (/** @type {string} */ body) =>
+  ['Code', 'Message'].map((tag) => new RegExp(`<${tag}>([^<]{0,200})</${tag}>`).exec(body)?.[1]).filter(Boolean).join(': ');
+
 /**
  * The bucket khepri-army as a store that reads (scripts/army/store.mjs).
  * @param {NonNullable<ReturnType<typeof r2Credentials>>} credentials
- * @param {typeof fetch} [fetchFn]
+ * @param {{fetch?: typeof fetch, wait?: (ms: number) => Promise<void>}} [io] for the tests
  * @returns {Pick<import('./store.mjs').Store, 'name' | 'get'>}
  */
-export function r2Store({accountId, accessKeyId, secretAccessKey}, fetchFn = fetch) {
+export function r2Store({accountId, accessKeyId, secretAccessKey}, {fetch: fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms))} = {}) {
   const key = {accessKeyId, secretAccessKey, region: REGION, service: 's3'};
   return {
     name: `R2 ${ARMY_BUCKET}`,
     get: async (path) => {
       const url = `https://${accountId}.r2.cloudflarestorage.com/${ARMY_BUCKET}/${path}`;
-      const headers = signV4({method: 'GET', url, headers: {'x-amz-content-sha256': 'UNSIGNED-PAYLOAD'}, payloadHash: 'UNSIGNED-PAYLOAD', now: new Date()}, key);
-      const res = await fetchFn(url, {headers}).catch((/** @type {Error & {cause?: Error}} */ e) => {
-        throw new Error(`R2 ${ARMY_BUCKET} unreachable for ${path} (is CLOUDFLARE_ACCOUNT_ID the account?): ${e.cause?.message ?? e.message}`);
-      });
-      if (res.status === 404) throw new Error(`${path} is not in R2 ${ARMY_BUCKET}`);
-      if (!res.ok) throw new Error(`R2 ${ARMY_BUCKET} answered ${res.status} ${res.statusText} for ${path}: ${(await res.text()).slice(0, 300)}`);
-      return res.text();
+      for (let attempt = 0; ; attempt++) {
+        const last = attempt === RETRIES;
+        // Signed again each time: the signature holds the time.
+        const headers = signV4({method: 'GET', url, headers: {'x-amz-content-sha256': 'UNSIGNED-PAYLOAD'}, payloadHash: 'UNSIGNED-PAYLOAD', now: new Date()}, key);
+        /** @type {Response} */
+        let res;
+        try {
+          res = await fetchFn(url, {headers, signal: AbortSignal.timeout(TIMEOUT_MS)});
+          if (res.ok) return await res.text();
+        } catch (e) {
+          if (!last) { await wait(BACKOFF_MS * 2 ** attempt); continue; }
+          const err = /** @type {Error & {cause?: Error}} */ (e);
+          throw Object.assign(new Error(`R2 ${ARMY_BUCKET} unreachable for ${path} after ${RETRIES + 1} tries (is CLOUDFLARE_ACCOUNT_ID the account?): ${err.cause?.message ?? err.message}`),
+            {name: 'R2Unreachable'});
+        }
+        if (res.status === 404) throw new Error(`${path} is not in R2 ${ARMY_BUCKET}`);
+        const detail = errorDetail(await res.text().catch(() => ''));
+        if (last || !(res.status === 429 || res.status >= 500)) {
+          throw new Error(`R2 ${ARMY_BUCKET} answered ${res.status} ${res.statusText} for ${path}${detail ? `: ${detail}` : ''}`);
+        }
+        await wait(BACKOFF_MS * 2 ** attempt);
+      }
     },
   };
 }
