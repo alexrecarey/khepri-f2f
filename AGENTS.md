@@ -27,6 +27,10 @@ GAME_RULES.md.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
 - `yarn dev` — dev server
 - `scripts/fetch-army.mjs` needs network access to api.corvusbelli.com.
+- The app's army data is built from a snapshot of the Army files
+  (`ARMY_DATA`, `scripts/army/source.mjs`); without one, from the tests'
+  fixture `src/army/army.json`, which changes only on purpose
+  (`yarn fetch-army --fixture`).
 
 ## Branches, pull requests and history
 
@@ -215,9 +219,9 @@ contributor PRs (#117, #118).
 - A rule that reads army data, or a bound it must fit (`LIMITS`), gets a
   sweep over army.json that checks the invariant: a pure `...Problems(army)`
   check in the `invariants.js` of the layer it needs (army/, rules/, data/),
-  listed in `data/invariants.js` CHECKS (fetch-army runs them all, before
-  the data is written), and a test that runs it on army.json and on a
-  broken copy it must report. The line: a sweep is a check when some change
+  listed in `data/invariants.js` CHECKS (fetch-army and every build run them
+  all, before the data is used), and a test that runs it on army.json (the
+  tests' fixture) and on a broken copy it must report. The line: a sweep is a check when some change
   to the data can make it fail (the broken copy shows one); a sweep only a
   code change can fail (two code paths that agree by construction, pinned
   values) stays a test.
@@ -227,11 +231,12 @@ contributor PRs (#117, #118).
 - A refactor pins the behaviour first (a "Tests: pin ..." commit that passes
   before and after) and shows in the PR that nothing changed.
 - What the build can make from the army data is made by the build, not
-  committed (the search indexes: `vite.config.js` `armyModules`,
+  committed (army.json and the names from a snapshot of the Army files,
+  the search indexes: `vite.config.js` `armyModules`, `scripts/army/source.mjs`,
   `src/search/indexes.js`), so it can't go stale. A generated file that is
   committed has a CI check in `.github/workflows/test.yml` that validates it
-  (`src/army/army.json`: `src/army/pipeline.test.mjs`). A PR that adds a
-  generated file adds its check.
+  (the tests' fixture `src/army/army.json`: `src/army/pipeline.test.mjs`).
+  A PR that adds a generated file adds its check.
 - `yarn test:js` and `yarn build` pass before every commit.
 
 ## Comments

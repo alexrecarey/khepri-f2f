@@ -1,5 +1,7 @@
-// The committed army data, for tests (never imported by the app: the app
-// loads it as a lazy chunk, src/data/army.js). One loader, typed, instead of
+// The test fixture: army.json as committed, a frozen copy of the Army data
+// that changes only on purpose (yarn fetch-army --fixture). The app's data is
+// built from a snapshot of the Army at build time (vite.config.js); a test
+// never depends on what the live data is. One loader, typed, instead of
 // the same JSON.parse(readFileSync(...)) line in every test file.
 import {readFileSync} from 'node:fs';
 

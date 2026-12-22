@@ -12,7 +12,8 @@ import {score} from '../src/search/eval/score.js';
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 const lang = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : 'en';
 const hard = read(`../src/search/eval/hard-cases${lang === 'en' ? '' : `.${lang}`}.json`);
-// The index the build ships for this language (src/search/indexes.js).
+// The index as the build makes it for this language (src/search/indexes.js),
+// from the test fixture (src/army/army.json).
 const index = searchIndex(read('../src/army/army.json'), lang, lang === 'en' ? undefined : read(`../src/army/names.${lang}.json`));
 const searcher = createSearch(index);
 

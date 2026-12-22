@@ -64,14 +64,15 @@ function cardTags(card, url, link) {
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('\n');
 }
 
-// The army data (a Text module, wrangler.jsonc) is parsed once per isolate,
-// on the first preview, not for every crest.
+// The army data: the army.json `yarn build` wrote for the Worker
+// (vite.config.js), served as a Text module (wrangler.jsonc) and parsed once
+// per isolate, on the first preview, not for every crest.
 /** @type {import('../src/types.js').Army | null} */
 let army = null;
 async function armyData() {
-  // wrangler.jsonc serves army.json as a Text module: a string, where tsc
-  // resolves the JSON file itself, so the import goes through unknown.
-  army ??= JSON.parse(/** @type {string} */ (/** @type {unknown} */ ((await import('../src/army/army.json')).default)));
+  // A string at run time. tsc reads the JSON file itself once a build has
+  // written it (worker/env.d.ts declares it until then): through unknown.
+  army ??= JSON.parse(/** @type {string} */ (/** @type {unknown} */ ((await import('../dist-worker/army.json')).default)));
   return /** @type {import('../src/types.js').Army} */ (army);
 }
 

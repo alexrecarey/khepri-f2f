@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 // Downloads Corvus Belli's Army files as a snapshot (src/pipeline/snapshot.js)
-// and builds src/army/army.json from it. Run it whenever a new Army release
-// comes out; never edit army.json by hand.
+// and checks that it builds. Run it whenever a new Army release comes out.
 //
 //   yarn fetch-army                every vanilla army and sectorial, in every
 //                                  language, into .cache/army/raw/<id>/
-//   yarn fetch-army --offline      rebuild from the snapshot .cache/army/live.json
-//                                  names, or --offline <id> from that one
+//   yarn fetch-army --offline      check the snapshot .cache/army/live.json
+//                                  names again, or --offline <id> that one
+//   ... --fixture                  and write its army.json and names files to
+//                                  src/army/: the tests' fixture, updated
+//                                  only on purpose
 //
 // The snapshot's files are kept as they came (in .cache/army, not committed)
 // and handed to buildArmy (src/pipeline/buildArmy.js), which does the rest:
 // compact, normalize, check the army invariants, other languages' names.
 // Any problem stops it with the list of what to look at, and nothing is
-// written. When it passes, .cache/army/live.json names the snapshot.
+// written. When it passes, .cache/army/live.json names the snapshot, and
+// `ARMY_DATA=.cache/army yarn build` builds the app from it.
 // yarn fetch-army then runs scripts/crests/sync.mjs, which uploads any new
-// unit crests to R2. The search indexes are not written here: the build
-// makes them from army.json (src/search/indexes.js, vite.config.js).
+// unit crests to R2 (of src/army/army.json: the fixture's, unless --fixture).
 // --mercs keeps the mercenary pool every faction file carries (buildArmy).
 //
 // The API rejects requests without an `Origin: https://infinityuniverse.com`
@@ -51,6 +53,7 @@ const OUT = path.join(ROOT, 'src', 'army');
 const args = process.argv.slice(2);
 const offline = args.indexOf('--offline');
 const mercs = args.includes('--mercs');
+const fixture = args.includes('--fixture');
 const cache = dirStore(CACHE);
 
 // Every file of a new snapshot, one at a time, as the API sends it; the
@@ -87,11 +90,12 @@ async function main() {
     process.exit(1);
   }
   await cache.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
+  console.log(`Snapshot ${snapshot.id} builds: ${built.army.units.length} units, ${Object.keys(built.army.weapons).length} weapons; ${cache.name}/${LIVE} names it`);
+  if (!fixture) return;
   for (const [name, text] of Object.entries(built.files)) {
     const file = path.join(OUT, name);
     await writeFile(file, text);
-    console.log(`Wrote ${path.relative(ROOT, file)}` +
-      (name === 'army.json' ? `: ${built.army.units.length} units, ${Object.keys(built.army.weapons).length} weapons` : ''));
+    console.log(`Wrote ${path.relative(ROOT, file)}`);
   }
 }
 

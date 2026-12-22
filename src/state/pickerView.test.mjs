@@ -11,7 +11,8 @@ import {army} from '../army/testArmy.mjs';
 /** @typedef {import('../types.js').ProfileHit} ProfileHit */
 /** @typedef {import('../types.js').OptionRow} OptionRow */
 
-// The English index the build ships (search/indexes.js).
+// The English index as the build makes it (search/indexes.js), here from the
+// test fixture.
 const index = searchIndex(army, 'en');
 const idOf = (name) => Number(Object.keys(army.weapons).find((id) => army.weapons[id][0].name === name));
 

@@ -44,6 +44,13 @@ declare class HTMLRewriter {
   transform(response: Response): Response;
 }
 
+// The army.json `yarn build` writes for the Worker (vite.config.js), a Text
+// module (wrangler.jsonc): what tsc reads before a build has written it.
+declare module '*/dist-worker/army.json' {
+  const text: string;
+  export default text;
+}
+
 // wrangler bundles .wasm as a compiled module and the fonts (a Data rule) as bytes.
 declare module 'satori/yoga.wasm' {
   const mod: WebAssembly.Module;

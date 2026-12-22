@@ -23,7 +23,8 @@ that is installed, a simple `yarn` command should get you running.
 # How it's put together
 
 ```
-src/army/      Army data (army.json) and how to read it: ids, traits, weapon rows, loadouts
+src/army/      Army data and how to read it: ids, traits, weapon rows, loadouts
+               (army.json, names.es.json: the tests' fixture)
 src/rules/     N5 rules: ranges, MODs, saves and Immunity, default weapon;
                deriveInputs (matchup.js: a matchup -> calculator params, each
                number as the lines it adds up to: attack.js, evade.js, hit.js,
@@ -56,15 +57,15 @@ src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                (message.js) that the view renders with it (docs/i18n.md)
 src/data/      loads the army data chunk (useLazy: once per language, retried
                after a failure), and armyInvariants (invariants.js): every
-               check a new Army release must pass, run by fetch-army (the
+               check a new Army release must pass, run by every build (the
                checks live in army/, rules/ and data/, by what they read);
                src/lib/ small shared helpers (clamp,
                the other side, parse.js: the valibot parse policy) that more
                than one layer needs
 src/pipeline/  buildArmy: the Army API's raw files -> army.json and the names
-               files, checked (data/invariants.js); pure, so fetch-army and
-               the updater Worker run the same code; nothing in the app
-               imports it
+               files, checked (data/invariants.js); snapshot.js: the raw
+               files as stored; pure, so the build, fetch-army and the
+               updater Worker run the same code; nothing in the app imports it
 src/ui/        the app's screens: shell, Matchup, Classic, trooper picker,
                results card and sheet (design: docs/design-canvas/mobile-ux-redesign);
                styles in src/ui/styles, design tokens in tokens.css
@@ -89,29 +90,39 @@ which needs [rustup](https://rustup.rs)). CI runs all three on every PR.
 
 # Updating the Army data
 
-`src/army/army.json` is generated; never edit it by hand. When Corvus Belli
-publishes a new Army release:
+The app's army data is built by every build, from a snapshot of Corvus
+Belli's Army files (`src/pipeline/snapshot.js`): the files as they came,
+never edited. `src/army/army.json` and `names.es.json` are the tests'
+fixture: a frozen copy, updated only on purpose, never by a release. When
+Corvus Belli publishes a new Army release:
 
 ```
 yarn fetch-army
 ```
 
-The script downloads every army and hands the English files to `buildArmy`
-(`src/pipeline/buildArmy.js`, a pure function the updater Worker can run
-too), which asks for the Spanish ones only once English has passed. It
-fixes the data's known quirks (misspelt names, joined ammo, the Saving
-Roll columns, "BS=12" loadout skills; see `src/army/normalize.js`) and checks the army invariants
+The script downloads every army, in every language, as a new snapshot into
+`.cache/army/raw/<id>/`, and hands it to `buildArmy`
+(`src/pipeline/buildArmy.js`, a pure function the build and the updater
+Worker run too), which reads the Spanish files only once English has
+passed. It fixes the data's known quirks (misspelt names, joined ammo, the
+Saving Roll columns, "BS=12" loadout skills; see `src/army/normalize.js`) and checks the army invariants
 (`src/data/invariants.js`): every value the rules read is one they understand
 (`src/rules/validateArmy.js`), and every shape and bound the code assumes holds
 (at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
 Anything new stops the script with a list to look at: teach the rules about
 it, or mark it as known. A check that throws on a release (a shape it doesn't
-expect) is listed apart, by name: fix the check. Each download is kept
-as it came, as a snapshot in `.cache/army/raw/<id>/` (`src/pipeline/snapshot.js`),
-so `yarn fetch-army --offline` rebuilds after a code change without hitting
-the API.
+expect) is listed apart, by name: fix the check. When it passes,
+`.cache/army/live.json` names the snapshot, `yarn fetch-army --offline`
+checks it again after a code change without hitting the API, and
+`ARMY_DATA=.cache/army yarn build` (or `yarn dev`) builds the app from it.
+`--fixture` also writes its army.json and names files to `src/army/`.
 
-It also downloads the Spanish files and writes `src/army/names.es.json`: the
+Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the
+fixture by default, or a folder of snapshots (`.cache/army`). The data's
+date (About) is the snapshot's fetch time, which is also army.json's
+`generatedAt`: the same snapshot always builds the same app.
+
+The Spanish files give `names.es.json`: the
 same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever
 read the English data; names are display. The app ships the army as a
 language-neutral core plus the names of the player's language
