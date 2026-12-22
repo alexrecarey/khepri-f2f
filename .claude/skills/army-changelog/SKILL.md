@@ -67,5 +67,8 @@ facets and every army's name and logo come from the data's `factions` (army.json
 so a new or renamed army needs no edit here. After an
 edit, re-run step 3 and republish to the same URL.
 
-The scripts are JSDoc-typed against `src/types.js` and type-checked with the
-tests (`tsconfig.tests.json`).
+The diff itself is `src/pipeline/changelog.js` (`armyChangelog`), which the
+updater Worker's report reads too: each line has a `key` (what it is about)
+besides the `kind` the page groups by. `changelog.mjs` only reads the files
+and writes its result. The scripts are JSDoc-typed against `src/types.js` and
+type-checked with the tests (`tsconfig.tests.json`).
