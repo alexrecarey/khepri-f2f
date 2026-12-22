@@ -3,10 +3,9 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
-import { splitNames } from './src/army/localize.js'
-import { searchIndex } from './src/search/indexes.js'
+import { lazyOnce } from './src/lib/lazyOnce.js'
 
 // Shown in the menu and About: which build and which army data this is.
 // CI sets GITHUB_SHA (.github/workflows/deploy.yml); locally, ask git.
@@ -21,60 +20,68 @@ const armyDate = () => {
   } catch { return null }
 }
 
-// army.json -> `virtual:army-core` (rules, no names) and
-// `virtual:army-names-en`, split at build time (src/army/localize.js) so the
-// pipeline keeps writing one English file. Other languages' names files are
-// written by fetch-army next to it. And `virtual:search-index-<lang>`, each
-// language's search index (src/search/indexes.js), built here from those same
-// files rather than committed, so it can't go stale.
-// Importing src/search/indexes.js makes the app's copy (src/i18n/en.js...)
-// part of this config: in `yarn dev`, editing it restarts the dev server
-// instead of hot-updating the page.
-const ARMY_JSON = fileURLToPath(new URL('./src/army/army.json', import.meta.url))
-/** @param {string} lang */
-const namesJson = (lang) => fileURLToPath(new URL(`./src/army/names.${lang}.json`, import.meta.url))
-const ARMY_MODULES = { 'virtual:army-core': 'core', 'virtual:army-names-en': 'names' }
+// The army data the app ships: army.json and each other language's names
+// file. Read once per build (or dev server), on the first module that needs
+// it, and shared; a failed read is forgotten, so the next module asks again.
+// src/army/localize.js and src/search/indexes.js are imported only then, by
+// a URL the config's bundler can't follow: they and the app's copy they read
+// (src/i18n/en.js...) stay out of this config, so editing them hot-updates
+// the page instead of restarting the dev server.
+/** @param {string} file */
+const SRC = (file) => new URL(`./src/${file}`, import.meta.url)
+async function loadArmyData() {
+  const read = async (file) => JSON.parse(await readFile(SRC(`army/${file}`), 'utf8'))
+  const [{splitNames}, {searchIndex}, army] = await Promise.all([
+    /** @type {Promise<typeof import('./src/army/localize.js')>} */ (import(SRC('army/localize.js').href)),
+    /** @type {Promise<typeof import('./src/search/indexes.js')>} */ (import(SRC('search/indexes.js').href)),
+    read('army.json'),
+  ])
+  /** @type {Record<string, import('./src/types.js').NamesFile>} */
+  const names = {es: await read('names.es.json')}
+  return {army, names, split: splitNames(army), searchIndex}
+}
+
+// The army data -> `virtual:army-core` (rules, no names) and
+// `virtual:army-names-<lang>`: the English names split out of army.json at
+// build time (src/army/localize.js), so the pipeline keeps writing one
+// English file, and each other language's names file as written. And
+// `virtual:search-index-<lang>`, each language's search index
+// (src/search/indexes.js), built here from those same files rather than
+// committed, so it can't go stale.
+const ARMY_CORE = 'virtual:army-core'
+const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
 function armyModules() {
-  let army = null
-  let split = null
-  /** @type {Map<string, string>} */
-  const indexes = new Map()
-  const readArmy = () => (army ??= JSON.parse(readFileSync(ARMY_JSON, 'utf8')))
-  // The index as a JS object literal, not the JSON.parse string army-core
-  // uses below: it is read once, on the first search, and as an object
-  // literal its chunk is ~105 kB smaller minified (928 -> 823 kB; ~2.5 kB
-  // gzipped), so here size wins over parse speed.
-  const searchModule = (lang) => {
-    if (!indexes.has(lang)) {
-      const names = lang === 'en' ? undefined : JSON.parse(readFileSync(namesJson(lang), 'utf8'))
-      indexes.set(lang, `export default ${JSON.stringify(searchIndex(readArmy(), lang, names))}`)
-    }
-    return indexes.get(lang)
-  }
+  const armyData = lazyOnce(loadArmyData)
   return {
     name: 'army-modules',
-    resolveId: (id) => (id in ARMY_MODULES || SEARCH_INDEX.test(id) ? `\0${id}` : null),
-    load(id) {
+    // Another language's names file keeps a .json id: Vite's JSON plugin
+    // compiles it, as it did when the app imported the file itself.
+    resolveId: (id) => {
+      const lang = NAMES.exec(id)?.[1]
+      if (lang && lang !== 'en') return `\0${id}.json`
+      return id === ARMY_CORE || lang || SEARCH_INDEX.test(id) ? `\0${id}` : null
+    },
+    async load(id) {
       if (!id.startsWith('\0')) return null
-      const lang = SEARCH_INDEX.exec(id.slice(1))?.[1]
-      if (lang) {
-        this.addWatchFile(ARMY_JSON)
-        if (lang !== 'en') this.addWatchFile(namesJson(lang))
-        return searchModule(lang)
+      const name = id.slice(1)
+      const index = SEARCH_INDEX.exec(name)?.[1]
+      const lang = NAMES.exec(name.replace(/\.json$/, ''))?.[1]
+      if (name !== ARMY_CORE && !index && !lang) return null
+      const data = await armyData()
+      // The index as a JS object literal, not the JSON.parse string army-core
+      // uses below: it is read once, on the first search, and as an object
+      // literal its chunk is ~105 kB smaller minified (928 -> 823 kB; ~2.5 kB
+      // gzipped), so here size wins over parse speed.
+      if (index) return `export default ${JSON.stringify(data.searchIndex(data.army, index, data.names[index]))}`
+      if (lang && lang !== 'en') {
+        if (!data.names[lang]) throw new Error(`No names file for language ${lang}`)
+        return JSON.stringify(data.names[lang])
       }
-      const part = ARMY_MODULES[id.slice(1)]
-      if (!part) return null
-      this.addWatchFile(ARMY_JSON)
-      split ??= splitNames(readArmy())
       // JSON.parse of a string literal parses faster than the same object as
       // JS: every screen that shows a trooper waits on the core, so here parse
       // speed wins over the larger chunk (unlike the search index above).
-      return `export default JSON.parse(${JSON.stringify(JSON.stringify(split[part]))})`
-    },
-    watchChange(id) {
-      if (id === ARMY_JSON) { army = null; split = null; indexes.clear() }
-      else if (/names\.[a-z]+\.json$/.test(id)) indexes.clear()
+      return `export default JSON.parse(${JSON.stringify(JSON.stringify(lang ? data.split.names : data.split.core))})`
     },
   }
 }
@@ -83,8 +90,7 @@ function armyModules() {
 // of the precache (each player caches only their own language, on first use).
 /** @type {[RegExp, string][]} */
 const LANG_CHUNKS = [
-  [/army-names-en$/, 'lang-names.en'],
-  [/names\.([a-z]+)\.json$/, 'lang-names.$1'],
+  [/army-names-([a-z]+)(?:\.json)?$/, 'lang-names.$1'],
   [/search-index-([a-z]+)$/, 'lang-search.$1'],
 ]
 const chunkFileNames = (chunk) => {

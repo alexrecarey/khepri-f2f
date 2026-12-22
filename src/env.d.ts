@@ -16,12 +16,13 @@ interface Window {
 }
 
 // vite.config.js armyModules(): army.json split into the language-neutral core
-// and the English names (src/army/localize.js splitNames).
+// and the English names (src/army/localize.js splitNames), and each other
+// language's names file.
 declare module 'virtual:army-core' {
   const core: import('./types.js').ArmyCore;
   export default core;
 }
-declare module 'virtual:army-names-en' {
+declare module 'virtual:army-names-*' {
   const names: import('./types.js').NamesFile;
   export default names;
 }
