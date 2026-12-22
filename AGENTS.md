@@ -172,7 +172,11 @@ contributor PRs (#117, #118).
   `state/schema.js`, `share/card.js`); `types.js` infers the typedef from it
   and `lib/parse.js` `parseOr` is the one parse policy (never throw; a bad
   field falls back to its default, the rest is kept). No hand-written check
-  beside a schema.
+  beside a schema. The exception is what a build reads to make the app's
+  data: the Army snapshot's `live.json`, manifest and files
+  (`src/pipeline/snapshot.js`, beside the keys). Their schemas throw with
+  the key and what is wrong, and the build stops: a default in place of
+  the data would ship.
 
 ## Rulings
 - Every game rule the code relies on is a line in GAME_RULES.md. A ruling

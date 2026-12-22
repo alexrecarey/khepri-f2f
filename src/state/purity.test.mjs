@@ -2,7 +2,8 @@
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
 // weapon names, the army invariants, the army data pipeline (and on a
-// snapshot) and the search indexes run on deep-frozen inputs, where a write throws.
+// snapshot) and the search indexes run on deep-frozen inputs, where a write
+// throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
