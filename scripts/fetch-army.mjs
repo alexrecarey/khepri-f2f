@@ -8,7 +8,11 @@
 //                                  names again, or --offline <id> that one
 //   ... --publish                  and upload it to R2 (khepri-army) and make
 //                                  it live: production's next deploy builds
-//                                  from it (wrangler, as you: `wrangler login`)
+//                                  from it (wrangler, as you: `wrangler login`).
+//                                  Only from origin's main, unchanged: its
+//                                  code is what builds production
+//   ... --publish --force-branch   from another commit (one that builds the
+//                                  snapshot as main does)
 //   ... --fixture                  and write its army.json and names files to
 //                                  src/army/: the tests' fixture, updated
 //                                  only on purpose
@@ -16,8 +20,9 @@
 // The snapshot's files are kept as they came (in .cache/army, not committed)
 // and handed to buildArmy (src/pipeline/buildArmy.js), which does the rest:
 // compact, normalize, check the army invariants, other languages' names.
-// Any problem stops it with the list of what to look at, and nothing is
-// written. When it passes, .cache/army/live.json names the snapshot, and
+// Any problem stops it with the list of what to look at: the download stays
+// in .cache/army/raw/<id>, but live.json doesn't move and nothing else is
+// written or published. When it passes, .cache/army/live.json names the snapshot, and
 // `ARMY_DATA=.cache/army yarn build` builds the app from it, as production
 // will once it is published. Until the updater Worker does it, --publish is
 // how a new Army release goes live; deploying is then a push to main or a
@@ -68,6 +73,7 @@ const offline = args.indexOf('--offline');
 const mercs = args.includes('--mercs');
 const fixture = args.includes('--fixture');
 const publishing = args.includes('--publish');
+const forceBranch = args.includes('--force-branch');
 const cache = dirStore(CACHE);
 
 // Every file of a new snapshot, one at a time, as the API sends it; the
@@ -134,17 +140,37 @@ async function publish({id, manifest}) {
   console.log(`${published ? 'Made' : 'Published'} snapshot ${id} live in R2 ${ARMY_BUCKET}: production builds from it on its next deploy`);
 }
 
+// --publish checks the snapshot with this checkout's code, but production
+// builds it with main's: unless they are the same, the check proves
+// nothing about production. Asked before anything is downloaded.
+async function checkOnMain() {
+  const git = async (/** @type {string[]} */ a) => (await run('git', a, {cwd: ROOT})).stdout.trim();
+  const head = await git(['rev-parse', 'HEAD']);
+  const main = (await git(['ls-remote', 'origin', 'refs/heads/main'])).split(/\s/)[0];
+  const changed = await git(['status', '--porcelain', '--untracked-files=no']);
+  if (head === main && !changed) return;
+  if (forceBranch) {
+    console.warn(`--force-branch: publishing with the code of ${head.slice(0, 7)}${changed ? ' and local changes' : ''}, not origin's main (${main.slice(0, 7)})`);
+    return;
+  }
+  throw new Error(`--publish checks the snapshot with this checkout's code, and production builds it with main's: HEAD is ${head.slice(0, 7)}` +
+    `${changed ? ', with local changes,' : ''} and origin's main ${main.slice(0, 7)}. Run it from main (git fetch && git switch --detach origin/main), ` +
+    'or add --force-branch if this commit builds the snapshot as main does.');
+}
+
 async function main() {
   // The build never keeps the mercenary pool: a snapshot checked with it
   // is not what production would build.
   if (publishing && mercs) throw new Error('--publish checks the snapshot as the build makes it: drop --mercs');
+  if (publishing) await checkOnMain();
   const snapshot = offline >= 0 ? await cached() : await download();
   const built = await buildSnapshot(cache.get, snapshot, {mercs});
   for (const line of built.log) console.log(line);
   const {errors, warnings} = builtReport(built);
   for (const line of warnings) console.warn(line);
   if (errors.length > 0 || !built.files) {
-    console.error(`\n${errors.join('\n')}\n\nNothing written.`);
+    const kept = offline >= 0 ? '' : `The download stays in ${cache.name}/raw/${snapshot.id} to look at; `;
+    console.error(`\n${errors.join('\n')}\n\n${kept}${cache.name}/${LIVE} still names the last snapshot that passed. Nothing published or written.`);
     process.exit(1);
   }
   await cache.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
