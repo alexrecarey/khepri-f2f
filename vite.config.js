@@ -25,8 +25,11 @@ const armyDate = () => {
 // `virtual:army-names-en`, split at build time (src/army/localize.js) so the
 // pipeline keeps writing one English file. Other languages' names files are
 // written by fetch-army next to it. And `virtual:search-index-<lang>`, each
-// language's search index (src/search/indexes.js), built from the same files
-// here rather than committed: the build makes everything from the army data.
+// language's search index (src/search/indexes.js), built here from those same
+// files rather than committed, so it can't go stale.
+// Importing src/search/indexes.js makes the app's copy (src/i18n/en.js...)
+// part of this config: in `yarn dev`, editing it restarts the dev server
+// instead of hot-updating the page.
 const ARMY_JSON = fileURLToPath(new URL('./src/army/army.json', import.meta.url))
 /** @param {string} lang */
 const namesJson = (lang) => fileURLToPath(new URL(`./src/army/names.${lang}.json`, import.meta.url))
@@ -38,8 +41,10 @@ function armyModules() {
   /** @type {Map<string, string>} */
   const indexes = new Map()
   const readArmy = () => (army ??= JSON.parse(readFileSync(ARMY_JSON, 'utf8')))
-  // The index as a JS object literal, as Vite's JSON plugin wrote the
-  // committed index.json: smaller once minified than a JSON.parse string.
+  // The index as a JS object literal, not the JSON.parse string army-core
+  // uses below: it is read once, on the first search, and as an object
+  // literal its chunk is ~105 kB smaller minified (928 -> 823 kB; ~2.5 kB
+  // gzipped), so here size wins over parse speed.
   const searchModule = (lang) => {
     if (!indexes.has(lang)) {
       const names = lang === 'en' ? undefined : JSON.parse(readFileSync(namesJson(lang), 'utf8'))
@@ -62,7 +67,9 @@ function armyModules() {
       if (!part) return null
       this.addWatchFile(ARMY_JSON)
       split ??= splitNames(readArmy())
-      // JSON.parse of a string literal parses faster than the same object as JS.
+      // JSON.parse of a string literal parses faster than the same object as
+      // JS: every screen that shows a trooper waits on the core, so here parse
+      // speed wins over the larger chunk (unlike the search index above).
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(split[part]))})`
     },
     watchChange(id) {
