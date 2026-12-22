@@ -22,7 +22,9 @@ GAME_RULES.md.
 - `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/ and worker/, strict, JSDoc-typed, `noUnusedLocals`; `tsconfig.json`).
   The tests run under `tsconfig.tests.json`, strict but without `noImplicitAny`: fixtures pass the minimum a function reads (Alex, 2026-10-24).
   It also turns `noUnusedLocals` off, for now, for the tests, scripts/, the skills' scripts and vite.config.js (34 unused names to clean up first)
-- `yarn build` — production build (CI runs this too)
+- `yarn build` — production build (CI runs this too). It needs to be told
+  its army data: the R2 key, or `ARMY_DATA` (`ARMY_DATA=fixture yarn build`
+  for the tests' data); `yarn dev` falls back to the fixture by itself
 - `yarn build:engine` — rebuild src/engine/wasm/ from engine-rs/ (rustup + wasm-pack); commit the output.
   Only needed when engine-rs/ changes; a test fails if it changed without a rebuild
 - `yarn dev` — dev server
@@ -34,9 +36,11 @@ GAME_RULES.md.
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
   `CLOUDFLARE_ACCOUNT_ID`), or the one `ARMY_DATA` names
-  (`scripts/army/source.mjs`); without either, from the tests' fixture
-  `src/army/army.json`, which changes only on purpose
-  (`yarn fetch-army --fixture`). Production always builds from R2.
+  (`scripts/army/source.mjs`); `ARMY_DATA=fixture` builds from the tests'
+  fixture `src/army/army.json`, which changes only on purpose
+  (`yarn fetch-army --fixture`). Without either, only `yarn dev` and PR
+  previews (`PREVIEW=1`) fall back to the fixture; any other build stops.
+  Production always builds from R2.
 
 ## Branches, pull requests and history
 

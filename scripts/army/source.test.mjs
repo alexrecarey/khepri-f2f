@@ -3,28 +3,51 @@
 // store it copies R2's snapshot into (store.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, readdir} from 'node:fs/promises';
+import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
+import {r2Store} from './r2.mjs';
 import {armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore} from './store.mjs';
 
 const KEY = {CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id', ARMY_R2_SECRET_ACCESS_KEY: 'secret'};
 
-test('the build takes R2\'s live data when it has the key, the fixture (with a warning) when not, and what ARMY_DATA says', () => {
+// A folder of its own, removed when the test ends.
+/** @param {import('node:test').TestContext} t */
+async function tempDir(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'army-source-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  return dir;
+}
+
+test('the build takes R2\'s live data when it has the key, and what ARMY_DATA says', () => {
   assert.deepEqual(armyData(KEY), {data: 'r2'});
-  assert.equal(armyData({}).data, 'fixture');
-  assert.match(armyData({}).warning ?? '', /No R2 key in the environment: the app is built from the tests' fixture/);
   assert.deepEqual(armyData({...KEY, ARMY_DATA: 'fixture'}), {data: 'fixture'});
+  assert.deepEqual(armyData({ARMY_DATA: 'fixture'}), {data: 'fixture'});
   assert.deepEqual(armyData({ARMY_DATA: '.cache/army'}), {data: '.cache/army'});
   assert.deepEqual(armyData({...KEY, ARMY_DATA: 'r2'}), {data: 'r2'});
+});
+
+// A build no one told where to read (Workers Builds, a forgotten variable)
+// never ships the fixture as production's data.
+test('without the key or ARMY_DATA, only the dev server and PR previews take the fixture (with a warning); a build stops', () => {
+  /** @type {[Record<string, string>, {serve?: boolean}][]} */
+  const fallbacks = [[{}, {serve: true}], [{PREVIEW: '1'}, {}]];
+  for (const [env, how] of fallbacks) {
+    const {data, warning} = armyData(env, how);
+    assert.equal(data, 'fixture');
+    assert.match(warning ?? '', /No R2 key in the environment: the app is built from the tests' fixture/);
+  }
+  assert.throws(() => armyData({}), /^Error: No army data for this build: ARMY_DATA is unset and the environment has no R2 key\. Production needs CLOUDFLARE_ACCOUNT_ID, .*ARMY_DATA=fixture builds from the tests' fixture/);
+  assert.throws(() => armyData({PREVIEW: ''}, {serve: false}), /No army data for this build/);
 });
 
 // What deploy.yml asks for production: never the fixture in its place.
 test('ARMY_DATA=r2 without the key stops the build', () => {
   assert.throws(() => armyData({ARMY_DATA: 'r2'}), /ARMY_DATA=r2 needs CLOUDFLARE_ACCOUNT_ID, ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY/);
   assert.throws(() => armyData({ARMY_DATA: 'r2', CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id'}), /needs/);
+  assert.throws(() => armyData({ARMY_DATA: 'r2', PREVIEW: '1'}, {serve: true}), /needs/);
 });
 
 test('the fixture is army.json and names.es.json as committed, dated by army.json', async () => {
@@ -37,8 +60,8 @@ test('the fixture is army.json and names.es.json as committed, dated by army.jso
   assert.equal(files['army.json'], army);
 });
 
-test('copyKeys copies what the folder lacks or holds wrong, a whole file at a time, and leaves what it holds right', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'army-store-'));
+test('copyKeys copies what the folder lacks or holds wrong, a whole file at a time, and leaves what it holds right', async (t) => {
+  const dir = await tempDir(t);
   const to = dirStore(dir);
   await to.put('raw/a/x.json', 'from raw/a/x.json');
   await to.put('raw/a/w.json', 'cut sho');
@@ -61,21 +84,85 @@ test('copyKeys copies what the folder lacks or holds wrong, a whole file at a ti
 });
 
 // The cut of a real download the pipeline's tests use: three armies, so the
-// checks that need the whole Army fail, as a broken release would.
-test('a snapshot folder is built by the build, and one that doesn\'t build stops it with the report', async () => {
-  const raw = JSON.parse(await readFile(new URL('../../src/pipeline/fixtures/raw.json', import.meta.url), 'utf8'));
-  const dir = await mkdtemp(path.join(tmpdir(), 'army-snapshot-'));
+// checks that need the whole Army fail, as a broken release would. Its keys
+// and texts, as a store holds them.
+const raw = JSON.parse(await readFile(new URL('../../src/pipeline/fixtures/raw.json', import.meta.url), 'utf8'));
+const ID = '20261221T111622Z';
+/** @type {Map<string, string>} */
+const files = new Map();
+for (const lang of ['en', 'es']) {
+  files.set(snapshotKey(ID, metadataPath(lang)), JSON.stringify(raw[lang].metadata));
+  for (const f of [101, 104, 501]) files.set(snapshotKey(ID, factionPath(lang, f)), JSON.stringify(raw[lang].factions[f]));
+}
+const base = {fetchedAt: '2026-12-21T11:16:22.403Z', languages: ['en', 'es'], factions: [101, 104, 501]};
+const manifest = `${JSON.stringify(await makeManifest(async (key) => /** @type {string} */ (files.get(key)), base))}\n`;
+/** @type {Map<string, string>} */
+const snapshot = new Map([...files, [snapshotKey(ID, 'manifest'), manifest], [LIVE, JSON.stringify({snapshot: ID})]]);
+const DOESNT_BUILD = /^Error: Army snapshot 20261221T111622Z doesn't build:\n\d+ problem\(s\) the calculator can't take yet:\n {2}- .*is on no trooper any more/;
+
+test('a snapshot folder is built by the build, and one that doesn\'t build stops it with the report', async (t) => {
+  const dir = await tempDir(t);
   const store = dirStore(dir);
-  const id = '20261221T111622Z';
-  const base = {fetchedAt: '2026-12-21T11:16:22.403Z', languages: ['en', 'es'], factions: [101, 104, 501]};
-  for (const lang of base.languages) {
-    await store.put(snapshotKey(id, metadataPath(lang)), JSON.stringify(raw[lang].metadata));
-    for (const f of base.factions) await store.put(snapshotKey(id, factionPath(lang, f)), JSON.stringify(raw[lang].factions[f]));
-  }
-  await store.put(snapshotKey(id, 'manifest'), JSON.stringify(await makeManifest(store.get, base)));
-  await store.put(LIVE, JSON.stringify({snapshot: id}));
+  for (const [key, text] of snapshot) await store.put(key, text);
   const source = await openArmySource({...KEY, ARMY_DATA: dir});
   assert.equal(source.date, '2026-12-21');
   assert.match(source.label, /^snapshot 20261221T111622Z \(/);
-  await assert.rejects(source.files(), /^Error: Army snapshot 20261221T111622Z doesn't build:\n\d+ problem\(s\) the calculator can't take yet:\n {2}- .*is on no trooper any more/);
+  await assert.rejects(source.files(), DOESNT_BUILD);
+});
+
+/**
+ * R2 as r2Store reads it, over a fetch that answers from `bucket` (a key that
+ * isn't there is a 404, as R2 answers it), and the folder it copies to.
+ * @param {import('node:test').TestContext} t
+ * @param {Map<string, string>} bucket
+ */
+async function fromR2(t, bucket, {down = false} = {}) {
+  const copy = await tempDir(t);
+  /** @type {string[]} */
+  const asked = [];
+  const fetchFn = /** @type {typeof fetch} */ (async (url) => {
+    const key = String(url).replace(/^.*\/khepri-army\//, '');
+    asked.push(key);
+    if (down) throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND')});
+    const text = bucket.get(key);
+    return text == null ? new Response('<Error><Code>NoSuchKey</Code></Error>', {status: 404}) : new Response(text);
+  });
+  const r2 = (/** @type {Parameters<typeof r2Store>[0]} */ credentials) => r2Store(credentials, {fetch: fetchFn, wait: async () => {}});
+  return {open: () => openArmySource(KEY, {r2, r2Copy: copy}), copy, asked};
+}
+
+test('a build from R2 copies the live snapshot to its own folder, checked, with its manifest and live.json, then builds it', async (t) => {
+  const r2 = await fromR2(t, snapshot);
+  const source = await r2.open();
+  assert.equal(source.label, 'snapshot 20261221T111622Z (R2 khepri-army)');
+  assert.equal(source.date, '2026-12-21');
+  await assert.rejects(source.files(), DOESNT_BUILD);
+  const copy = dirStore(r2.copy);
+  for (const [key, text] of snapshot) assert.equal(await copy.get(key), key === LIVE ? `${JSON.stringify({snapshot: ID})}\n` : text, key);
+  // Once more: R2 is asked only for live.json and the manifest (opened, then
+  // copied); every file is in the folder already, and right.
+  r2.asked.length = 0;
+  await assert.rejects((await r2.open()).files(), DOESNT_BUILD);
+  assert.deepEqual(r2.asked.sort(), [LIVE, snapshotKey(ID, 'manifest'), snapshotKey(ID, 'manifest')].sort());
+});
+
+test('a file in R2 that isn\'t the one its manifest names stops the build, and isn\'t copied', async (t) => {
+  const key = snapshotKey(ID, factionPath('es', 104));
+  const r2 = await fromR2(t, new Map([...snapshot, [key, '{"version": "edited", "units": []}']]));
+  await assert.rejects((await r2.open()).files(), /^Error: raw\/20261221T111622Z\/units\/es\/104\.json: not the file the manifest names/);
+  assert.equal(await dirStore(r2.copy).has(key), false);
+  assert.equal(await dirStore(r2.copy).has(LIVE), false, 'no live.json for a snapshot not copied whole');
+});
+
+test('a file missing from R2 stops the build with its key', async (t) => {
+  const key = snapshotKey(ID, factionPath('es', 501));
+  const r2 = await fromR2(t, new Map([...snapshot].filter(([k]) => k !== key)));
+  await assert.rejects((await r2.open()).files(), /^Error: raw\/20261221T111622Z\/units\/es\/501\.json is not in R2 khepri-army$/);
+  const noManifest = await fromR2(t, new Map([...snapshot].filter(([k]) => k !== snapshotKey(ID, 'manifest'))));
+  await assert.rejects(noManifest.open(), /^Error: raw\/20261221T111622Z\/manifest\.json is not in R2 khepri-army$/);
+});
+
+test('R2 out of reach stops the build, and says how to build without it', async (t) => {
+  const r2 = await fromR2(t, snapshot, {down: true});
+  await assert.rejects(r2.open(), /^R2Unreachable: R2 khepri-army unreachable for live\.json after 4 tries .*\nTo build without R2: ARMY_DATA=\.cache\/army-r2/);
 });

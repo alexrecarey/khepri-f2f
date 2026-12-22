@@ -124,9 +124,13 @@ crest R2 doesn't have yet.
 
 Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the
 live snapshot in R2 when the environment has the bucket's read key (copied
-to `.cache/army`, so `ARMY_DATA=.cache/army` builds it again offline), a
-folder of snapshots, or else the fixture, with a warning. Production
-(deploy.yml) asks for R2 and fails without it. The data's date (About) is
+to `.cache/army-r2`, so `ARMY_DATA=.cache/army-r2` builds it again offline;
+not to `.cache/army`, whose `live.json` stays the one fetch-army checked), a
+folder of snapshots (`ARMY_DATA=<folder>`), or the fixture
+(`ARMY_DATA=fixture`). With none of them, `yarn dev` and PR previews
+(`PREVIEW=1`) take the fixture, with a warning, and any other build stops:
+locally, `ARMY_DATA=fixture yarn build`. Production (deploy.yml) asks for R2
+and fails without it. The data's date (About) is
 the snapshot's fetch time, which is also army.json's `generatedAt`: the
 same snapshot always builds the same app.
 

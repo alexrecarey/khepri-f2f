@@ -27,7 +27,11 @@ jobs:
       - run: yarn install --immutable
       - run: yarn typecheck
       - run: yarn test:js
+      # The tests' data: a build is told where its data comes from
+      # (scripts/army/source.mjs), and this one needs no secret.
       - run: yarn build
+        env:
+          ARMY_DATA: fixture
       - run: yarn check-build
 
   # The engine's own tests (engine-rs/tests), natively, on the Rust that
