@@ -18,9 +18,12 @@
 //                                  src/army/: the tests' fixture, updated
 //                                  only on purpose
 //
-// The snapshot's files are kept as they came (in .cache/army, not committed)
-// and handed to buildArmy (src/pipeline/buildArmy.js), which does the rest:
-// compact, normalize, check the army invariants, other languages' names.
+// The download is src/pipeline/armyApi.js downloadSnapshot, the one the
+// updater Worker (updater/) runs too; here every file is downloaded, with
+// no baseline. The snapshot's files are kept as they came (in .cache/army,
+// not committed) and handed to buildArmy (src/pipeline/buildArmy.js), which
+// does the rest: compact, normalize, check the army invariants, other
+// languages' names.
 // Any problem stops it with the list of what to look at: the download stays
 // in .cache/army/raw/<id>, but live.json doesn't move and nothing else is
 // written or published. When it passes, .cache/army/live.json names the snapshot, and
@@ -35,39 +38,18 @@
 // isn't chained here: yarn hands a script's arguments to its last command,
 // which would then get --publish.
 // --mercs keeps the mercenary pool every faction file carries (buildArmy).
-//
-// The API rejects requests without an `Origin: https://infinityuniverse.com`
-// header, which browsers cannot set, so this runs as a script.
 
 import {execFile} from 'node:child_process';
 import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
-import {LANGUAGES} from '../src/pipeline/buildArmy.js';
-import {LIVE, buildSnapshot, liveSnapshot, makeManifest, openSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../src/pipeline/snapshot.js';
+import {downloadSnapshot} from '../src/pipeline/armyApi.js';
+import {LIVE, buildSnapshot, liveSnapshot, openSnapshot} from '../src/pipeline/snapshot.js';
 import {checkOnMain, publish, wranglerBucket} from './army/publish.mjs';
 import {builtReport} from './army/report.mjs';
 import {CACHE, ROOT, dirStore} from './army/store.mjs';
 import {WRANGLER} from './crests/config.mjs';
 
-const API = 'https://api.corvusbelli.com/army';
-const HEADERS = {Origin: 'https://infinityuniverse.com', Accept: 'application/json'};
-// Every vanilla army and sectorial, in id order (as buildArmy reads them).
-// Reinforcements groups (ids ending in 99) and the Contracted Back-Up
-// pseudo-factions (998/999) are left out.
-const FACTIONS = [
-  101, 102, 103, 104, 105, 106, 107,       // PanOceania
-  201, 202, 204, 205,                      // Yu Jing
-  301, 302, 303, 304, 305, 306,            // Ariadna
-  401, 402, 403, 404,                      // Haqqislam
-  501, 502, 503, 504,                      // Nomads
-  601, 602, 603, 604, 605,                 // Combined Army
-  701, 702, 703,                           // ALEPH
-  801,                                     // Tohaa
-  901, 902, 904, 905, 908, 909,            // Non-Aligned Armies
-  1001, 1002, 1003,                        // O-12
-  1101, 1102, 1103,                        // JSA
-];
 const OUT = path.join(ROOT, 'src', 'army');
 
 const args = process.argv.slice(2);
@@ -78,23 +60,13 @@ const publishing = args.includes('--publish');
 const forceBranch = args.includes('--force-branch');
 const cache = dirStore(CACHE);
 
-// Every file of a new snapshot, one at a time, as the API sends it; the
-// manifest last, with each file's hash, so a snapshot with a manifest is
-// whole.
+// Every file of a new snapshot, then its manifest. Without a baseline
+// there always is one.
 async function download() {
-  const fetchedAt = new Date().toISOString();
-  const id = snapshotId(fetchedAt);
-  const manifest = {fetchedAt, languages: ['en', ...LANGUAGES], factions: FACTIONS};
-  for (const apiPath of snapshotPaths(manifest)) {
-    const url = `${API}/${apiPath}`;
-    const res = await fetch(url, {headers: HEADERS});
-    if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-    await cache.put(snapshotKey(id, apiPath), await res.text());
-  }
-  const full = await makeManifest(cache.get, manifest);
-  await cache.put(snapshotKey(id, 'manifest'), `${JSON.stringify(full, null, 1)}\n`);
-  console.log(`Downloaded snapshot ${id} into ${cache.name}`);
-  return {id, manifest: full};
+  const {snapshot} = await downloadSnapshot({fetch, get: cache.get, put: cache.put}, new Date().toISOString());
+  const downloaded = /** @type {import('../src/pipeline/snapshot.js').Snapshot} */ (snapshot);
+  console.log(`Downloaded snapshot ${downloaded.id} into ${cache.name}`);
+  return downloaded;
 }
 
 // The snapshot --offline names: <id>, or the one live.json names.
