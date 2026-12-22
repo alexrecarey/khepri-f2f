@@ -9,7 +9,7 @@
     "build": "vite build",
     "check-build": "node scripts/check-build.mjs",
     "preview": "vite preview",
-    "fetch-army": "node --no-warnings scripts/fetch-army.mjs && node scripts/crests/sync.mjs",
+    "fetch-army": "node --no-warnings scripts/fetch-army.mjs",
     "crests": "node scripts/crests/sync.mjs",
     "build:engine": "bash scripts/build-engine.sh",
     "test": "yarn typecheck && yarn test:js && yarn test:engine",
