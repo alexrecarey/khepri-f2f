@@ -2,7 +2,7 @@
 // every problem a new Army release has for the code, and every check that
 // could not run on it (both empty: fine). The one entry point the army
 // data pipeline (src/pipeline/buildArmy.js, for scripts/fetch-army.mjs, the
-// build and the updater Worker to come) calls before the data goes live. The checks
+// build and the updater Worker, updater/) calls before the data goes live. The checks
 // live with the layer they need
 // (army/invariants.js, rules/invariants.js); the ones here read the
 // screens' view (state/) or the picker's search (search/), and data/ is a

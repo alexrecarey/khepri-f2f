@@ -32,7 +32,7 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {r2Credentials, r2Store} from './r2.mjs';
-import {builtReport} from './report.mjs';
+import {builtReport} from '../../src/pipeline/report.js';
 import {R2_COPY, ROOT, copyKeys, dirStore} from './store.mjs';
 
 const FIXTURE = path.join(ROOT, 'src', 'army');

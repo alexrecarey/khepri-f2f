@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+// Measures one check of the army updater (updater/check.js) in workerd, the
+// Workers runtime, on a real snapshot: the isolate's peak heap and the CPU
+// time, against a Worker's 128 MB and its CPU limit.
+//
+//   node scripts/updater/measure.mjs [snapshots folder] [--cap <MB>]
+//
+// The snapshot the folder's live.json names (default .cache/army, as
+// fetch-army leaves it) is put in wrangler dev's local R2, never the real
+// bucket, and made live. A fake Army API serves it as it is (nothing new),
+// then as a release: every file changed (each army a new version, every
+// loadout a point dearer, the metadata a byte longer), the worst case for the
+// download, the build and the diff. wrangler dev runs measureWorker.mjs,
+// which runs check() from its Cron Trigger (--test-scheduled) with the API's
+// address swapped. Each run reports:
+//   heap   V8's own figure: workerd runs with --trace-gc, which prints an
+//          isolate's heap at each garbage collection; the peak is the
+//          largest "used before" of the Worker's isolate (MB, 10^6 bytes)
+//   cap    the release again with --max-heap-size=<MB> (128 unless --cap):
+//          V8 stops the isolate if its heap ever needs more
+//   CPU    user + system time during the check (/proc) of the Worker's
+//          workerd: its busiest thread (the isolate's, the CPU time a Worker
+//          is charged) and all its threads (V8's GC helpers too)
+//   wall   from the trigger to the end of the check (local disk and API)
+// and the subrequests it made (API, R2) and the state it wrote. Each run's
+// wrangler output is kept in its .cache/measure-* folder (dev.log).
+import {spawn} from 'node:child_process';
+import {createWriteStream} from 'node:fs';
+import {mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import path from 'node:path';
+import {apiEtag} from '../../src/pipeline/armyApi.js';
+import {LIVE, liveSnapshot, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {CACHE, ROOT, dirStore} from '../army/store.mjs';
+import {WRANGLER} from '../crests/config.mjs';
+
+const args = process.argv.slice(2);
+const capAt = args.indexOf('--cap');
+const CAP_MB = capAt >= 0 ? Number(args[capAt + 1]) : 128;
+const folder = args.find((a, i) => !a.startsWith('--') && i !== capAt + 1) ?? CACHE;
+const store = dirStore(path.resolve(folder));
+const snapshot = await liveSnapshot(store.get);
+const SNAPSHOT_KEYS = [snapshotKey(snapshot.id, 'manifest'), ...snapshotPaths(snapshot.manifest).map((p) => snapshotKey(snapshot.id, p))];
+const NEW_VERSION = '7.99999.1';
+
+// A release made of the snapshot: what the fake API serves when `release`.
+/** @param {string} apiPath @param {string} text */
+const released = (apiPath, text) => (apiPath.startsWith('infinity/') ? `${text}\n`
+  : text.replace(/"version":"[^"]*"/, `"version":"${NEW_VERSION}"`).replace(/"points":(\d+)/g, (_, p) => `"points":${Number(p) + 1}`));
+
+/** The fake Army API, as the real one answers (ETag, If-None-Match -> 304). */
+async function fakeApi() {
+  const api = {release: false, requests: 0, port: 0};
+  const server = createServer(async (req, res) => {
+    api.requests++;
+    const apiPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname.replace(/^\/army\//, ''));
+    let text;
+    try {
+      text = await store.get(snapshotKey(snapshot.id, apiPath));
+    } catch {
+      res.writeHead(404).end();
+      return;
+    }
+    const body = api.release ? released(apiPath, text) : text;
+    const etag = await apiEtag(body);
+    if (req.headers['if-none-match'] === etag) res.writeHead(304, {etag}).end();
+    else res.writeHead(200, {etag, 'content-type': 'application/json'}).end(body);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  api.port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  return {api, close: () => server.close()};
+}
+
+// wrangler dev starts two workerd processes in its group: a proxy on the dev
+// port and the one that runs the Worker. Which is which shows in the GC trace
+// (each line starts with its pid), so all of them are measured and the run
+// keeps the one whose isolate peaked.
+const statFields = (/** @type {string} */ stat) => stat.slice(stat.lastIndexOf(') ') + 2).split(' ');
+async function workerds(/** @type {number} */ group) {
+  const pids = [];
+  for (const entry of await readdir('/proc')) {
+    if (!/^\d+$/.test(entry)) continue;
+    const comm = (await readFile(`/proc/${entry}/comm`, 'utf8').catch(() => '')).trim();
+    const stat = comm === 'workerd' ? await readFile(`/proc/${entry}/stat`, 'utf8').catch(() => '') : '';
+    if (stat && Number(statFields(stat)[2]) === group) pids.push(Number(entry));
+  }
+  return pids;
+}
+const TICKS_PER_SECOND = 100;
+// Each thread's user + system seconds: the busiest one is the isolate's (the
+// CPU time a Worker is charged), the sum adds V8's GC helpers and workerd's.
+async function threadSeconds(/** @type {number} */ pid) {
+  /** @type {Map<string, number>} */
+  const threads = new Map();
+  for (const tid of await readdir(`/proc/${pid}/task`)) {
+    const stat = await readFile(`/proc/${pid}/task/${tid}/stat`, 'utf8').catch(() => '');
+    if (stat) threads.set(tid, (Number(statFields(stat)[11]) + Number(statFields(stat)[12])) / TICKS_PER_SECOND);
+  }
+  return threads;
+}
+function cpuSince(/** @type {Map<string, number>} */ before, /** @type {Map<string, number>} */ after) {
+  const used = [...after].map(([tid, s]) => s - (before.get(tid) ?? 0));
+  return {isolate: Math.max(0, ...used), all: used.reduce((a, b) => a + b, 0)};
+}
+
+// What stops a run: wrangler's errors, an exception, V8 out of memory.
+const FAILED = /\[ERROR\]|Uncaught|out of memory/i;
+// [pid:0xisolate] 1234 ms: Mark-Compact 95.3 (101.2) -> 60.1 (70.3) MB, ...
+const GC = /\[(\d+):(0x[0-9a-f]+)(?::\d+)?\]\s+\d+ ms: .*? ([\d.]+) \(([\d.]+)\) -> ([\d.]+) \(([\d.]+)\) MB/;
+
+/**
+ * One check in a fresh wrangler dev, with `v8Flags`.
+ * @param {string} name
+ * @param {{release: boolean, requests: number, port: number}} api
+ * @param {string} v8Flags
+ */
+async function run(name, api, v8Flags) {
+  const persist = await mkdtemp(path.join(ROOT, '.cache', 'measure-'));
+  const port = 8700 + Math.floor(Math.random() * 200);
+  /** @type {string[]} */
+  const lines = [];
+  const dev = spawn('npx', ['--yes', WRANGLER, 'dev', '--config', path.join(ROOT, 'scripts', 'updater', 'measure.jsonc'),
+    '--port', String(port), '--inspector-port', String(port + 1000), '--test-scheduled', '--persist-to', persist,
+    '--var', `FAKE_API:http://127.0.0.1:${api.port}/army`], {
+    // Its own process group, stopped whole at the end: npx doesn't pass a
+    // signal on to wrangler, nor wrangler always to workerd.
+    cwd: ROOT, detached: true, env: {...process.env, MINIFLARE_WORKERD_V8_FLAGS: v8Flags, WRANGLER_SEND_METRICS: 'false'}, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const log = createWriteStream(path.join(persist, 'dev.log'));
+  for (const stream of [dev.stdout, dev.stderr]) {
+    let rest = '';
+    stream.on('data', (chunk) => {
+      log.write(chunk);
+      const parts = (rest + chunk).split('\n');
+      rest = /** @type {string} */ (parts.pop());
+      lines.push(...parts);
+    });
+  }
+  // 'close' comes once every process of the group has let go of the output
+  // (npx exits before wrangler and workerd stop writing).
+  const closed = new Promise((resolve) => dev.on('close', resolve));
+  const until = async (/** @type {RegExp} */ re, /** @type {number} */ from, ms = 600_000) => {
+    for (const end = Date.now() + ms; Date.now() < end;) {
+      // A failure first: after a crash wrangler restarts workerd and runs
+      // the event again, whose line isn't this run's.
+      const failed = lines.slice(from).find((l) => FAILED.test(l));
+      if (failed || dev.exitCode !== null) throw new Error(`${name}: ${failed ?? 'wrangler stopped'} (${persist}/dev.log)`);
+      const line = lines.slice(from).find((l) => re.test(l));
+      if (line) return line;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`${name}: no ${re} after ${ms / 1000} s (${persist}/dev.log)`);
+  };
+  try {
+    await until(/Ready on http/, 0, 120_000);
+    const base = `http://127.0.0.1:${port}`;
+    for (const key of [...SNAPSHOT_KEYS, LIVE]) {
+      const res = await fetch(`${base}/seed/${key}`, {method: 'PUT', body: await store.get(key)});
+      if (!res.ok) throw new Error(`seed ${key}: ${res.status}`);
+    }
+    const pids = await workerds(/** @type {number} */ (dev.pid));
+    if (!pids.length) throw new Error('no workerd process');
+    for (const pid of pids) await writeFile(`/proc/${pid}/clear_refs`, '5');
+    const mark = lines.length;
+    const requests = api.requests;
+    const before = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await threadSeconds(pid)]))));
+    const t0 = Date.now();
+    await fetch(`${base}/__scheduled?cron=23+5+*+*+*`);
+    const done = await until(/MEASURE \{/, mark);
+    const wall = (Date.now() - t0) / 1000;
+    /** @type {Map<string, {pid: number, peak: number, committed: number, gcs: number}>} */
+    const isolates = new Map();
+    for (const line of lines.slice(mark)) {
+      const m = GC.exec(line);
+      if (!m) continue;
+      const i = isolates.get(m[2]) ?? {pid: Number(m[1]), peak: 0, committed: 0, gcs: 0};
+      isolates.set(m[2], {...i, peak: Math.max(i.peak, Number(m[3])), committed: Math.max(i.committed, Number(m[4]), Number(m[6])), gcs: i.gcs + 1});
+    }
+    const heap = [...isolates.values()].sort((a, b) => b.peak - a.peak)[0];
+    const start = heap && before.get(heap.pid);
+    // A Worker reloaded during the check (a source file changed) runs in a
+    // new workerd, whose CPU wasn't read before it.
+    if (!start) throw new Error(`${name}: the check ran in a workerd that started after it (did wrangler reload?) (${persist}/dev.log)`);
+    const cpu = cpuSince(start, await threadSeconds(heap.pid));
+    const rss = Number(/VmHWM:\s+(\d+)/.exec(await readFile(`/proc/${heap.pid}/status`, 'utf8'))?.[1]) / 1024;
+    const {state, count} = JSON.parse(done.slice(done.indexOf('MEASURE ') + 'MEASURE '.length));
+    const mail = lines.slice(mark).find((l) => l.includes('MEASURE mail:'))?.replace(/^.*MEASURE mail: /, '');
+    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, subrequests: count, mail};
+  } finally {
+    process.kill(-(/** @type {number} */ (dev.pid)), 'SIGTERM');
+    if (!(await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 10_000))]))) {
+      process.kill(-(/** @type {number} */ (dev.pid)), 'SIGKILL');
+      await closed;
+    }
+    log.end();
+  }
+}
+const {api, close} = await fakeApi();
+const results = [];
+try {
+  api.release = false;
+  results.push(await run('nothing new', api, '--trace-gc'));
+  api.release = true;
+  results.push(await run('release (every file changed)', api, '--trace-gc'));
+  // A cap the run doesn't fit in fails it: say so rather than stop.
+  results.push(await run(`release, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`)
+    .catch((/** @type {Error} */ e) => ({name: `release, heap capped at ${CAP_MB} MB`, failed: e.message})));
+} finally {
+  close();
+}
+console.log(`Snapshot ${snapshot.id} from ${store.name}; wrangler ${WRANGLER}\n`);
+for (const r of results) {
+  if ('failed' in r) {
+    console.log(`${r.name}: FAILED: ${r.failed}`);
+    continue;
+  }
+  console.log(`${r.name} [${r.v8Flags}]: ${r.outcome}`);
+  console.log(`  heap peak ${r.heap.peak} MB used, ${r.heap.committed} MB committed (${r.heap.gcs} GCs)`);
+  console.log(`  CPU ${r.cpu.isolate.toFixed(2)} s on the isolate's thread, ${r.cpu.all.toFixed(2)} s on all of workerd's; wall ${r.wall.toFixed(1)} s; peak RSS ${r.rss.toFixed(0)} MiB`);
+  console.log(`  subrequests: ${r.subrequests.api} to the API (${r.api} answered), ${r.subrequests.r2} to R2${r.mail ? `; mail: ${r.mail}` : ''}`);
+}

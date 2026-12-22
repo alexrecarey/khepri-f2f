@@ -1,7 +1,8 @@
 // The layering rule from AGENTS.md, checked: dependencies point one way,
-// `ui -> state -> rules -> army`. Reads every module under src/ and worker/,
-// takes its import specifiers and fails on an import that points up a layer.
-// A layer is a top-level directory under src/ (ui, state, rules, army, ...).
+// `ui -> state -> rules -> army`. Reads every module under src/, worker/ and
+// updater/, takes its import specifiers and fails on an import that points up
+// a layer. A layer is a top-level directory under src/ (ui, state, rules,
+// army, ...); worker/ and updater/ are one each.
 // Tests and their fixture modules and the WASM glue are not checked. The
 // app's entry files (src/App.jsx, main.jsx) wire everything together by
 // design: they may import any layer but pipeline/.
@@ -29,11 +30,17 @@ const FORBIDDEN = {
 FORBIDDEN.engine = [...FORBIDDEN.engine, 'rules'];
 // pipeline/ builds army.json from the Army API's files and checks it with
 // data/. Only scripts/ (fetch-army, and the build's data source that
-// vite.config.js loads) and the updater Worker (to come, with its own entry)
+// vite.config.js loads) and the updater Worker (updater/, its own Worker)
 // run it: no other layer imports it, the entry files and ui/ included. Nor
 // does worker/, the site's Worker: it serves the app and the cards, and a
-// 128 MB isolate has no room for the pipeline besides.
-const forbiddenFrom = (layer) => [...(FORBIDDEN[layer] ?? ['ui']), ...(layer === 'pipeline' ? [] : ['pipeline'])];
+// 128 MB isolate has no room for the pipeline besides. Nothing here imports
+// updater/: it is an entry of its own (scripts/updater/ runs it, to measure).
+const RUN_PIPELINE = ['pipeline', 'updater'];
+const forbiddenFrom = (layer) => [
+  ...(FORBIDDEN[layer] ?? ['ui']),
+  ...(RUN_PIPELINE.includes(layer) ? [] : ['pipeline']),
+  ...(layer === 'updater' ? [] : ['updater']),
+];
 
 const SKIP_DIRS = new Set([join('src', 'engine', 'wasm'), 'node_modules']);
 // test*.mjs: a test fixture module (src/rules/testFixtures.mjs), read by tests only.
@@ -103,19 +110,20 @@ function importGraph(entry) {
   return [[...files].map((f) => relative(ROOT, f)), [...bare]];
 }
 
-// 'src/ui/x.js' -> 'ui'; 'worker/x.js' -> 'worker'; 'src/App.jsx' -> 'app'.
+// 'src/ui/x.js' -> 'ui'; 'worker/x.js' -> 'worker'; 'updater/x.js' ->
+// 'updater'; 'src/App.jsx' -> 'app'.
 function layerOf(path) {
   const parts = relative(ROOT, path).split(sep);
-  if (parts[0] === 'worker') return 'worker';
+  if (parts[0] === 'worker' || parts[0] === 'updater') return parts[0];
   if (parts[0] === 'src') return parts.length > 2 ? parts[1] : 'app';
   return null;
 }
 
 test('layering: dependencies point one way (ui -> state -> rules -> army)', () => {
   const violations = [];
-  for (const dir of ['src', 'worker']) {
+  for (const dir of ['src', 'worker', 'updater']) {
     for (const file of modules(join(ROOT, dir))) {
-      // Every module under src/ and worker/ is in a layer.
+      // Every module under these is in a layer.
       const from = /** @type {string} */ (layerOf(file));
       const forbidden = forbiddenFrom(from);
       for (const spec of specifiers(readFileSync(file, 'utf8'))) {
@@ -193,16 +201,25 @@ test('layering: specifiers() reads static (one line or several), re-export, dyna
   assert.deepEqual(specifiers(src, {types: false}), ['./a.js', '../b/c.js', './multi.js', './multi-default.js', './multi-export.js', './e.js', './side.css', './f.js']);
 });
 
-// The updater Worker will import buildArmy (and read snapshots with it), and
-// with it armyInvariants:
-// nothing they load may need a browser, Vite or Node, or draw (ui/). So the
-// one package they load is valibot (the schemas); a new one (React,
+// The updater Worker (updater/index.js) downloads with armyApi, builds with
+// buildArmy (reading snapshots with snapshot.js) and checks with
+// armyInvariants: nothing they load may need a browser, Vite or Node, or
+// draw (ui/). So the one package they load is valibot (the schemas), and the
+// Worker's entry the runtime's own email module; a new one (React,
 // `virtual:`, `node:`...) is checked by hand before it is added here.
-for (const entry of [join('src', 'data', 'invariants.js'), join('src', 'pipeline', 'buildArmy.js'), join('src', 'pipeline', 'snapshot.js'), join('src', 'pipeline', 'armyApi.js')]) {
-  test(`layering: ${entry} loads only valibot, and no ui/ module`, () => {
+/** @type {[string, string[]][]} */
+const WORKER_SAFE = [
+  [join('src', 'data', 'invariants.js'), ['valibot']],
+  [join('src', 'pipeline', 'buildArmy.js'), ['valibot']],
+  [join('src', 'pipeline', 'snapshot.js'), ['valibot']],
+  [join('src', 'pipeline', 'armyApi.js'), ['valibot']],
+  [join('updater', 'index.js'), ['cloudflare:email', 'valibot']],
+];
+for (const [entry, packages] of WORKER_SAFE) {
+  test(`layering: ${entry} loads only ${packages.join(' and ')}, and no ui/ module`, () => {
     const [files, bare] = importGraph(join(ROOT, entry));
     assert.ok(files.includes(join('src', 'state', 'matchupView.js')) && files.includes(join('src', 'search', 'buildIndex.js')), files.join('\n'));
     assert.deepEqual(files.filter((f) => layerOf(join(ROOT, f)) === 'ui' || /\.jsx$/.test(f)), []);
-    assert.deepEqual(bare.sort(), ['valibot']);
+    assert.deepEqual(bare.sort(), packages);
   });
 }

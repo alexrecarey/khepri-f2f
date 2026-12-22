@@ -15,6 +15,11 @@ check run on its commit, "Workers Builds: khepri-f2f" (the name as
 observed), and a comment on its PR; `scripts/preview-url.sh` waits for the
 check run and prints the URL.
 
+Builds deploys the site's Worker, khepri-f2f, alone: its commands run at
+the root, where wrangler reads `wrangler.jsonc`. The army updater is a
+Worker of its own (`updater/wrangler.jsonc`), deployed by hand (README
+"The army updater").
+
 - `build:production` sets `ARMY_DATA=r2`: R2's live snapshot or nothing.
   Without the key the build stops and the site stays as it was
   (`scripts/army/source.mjs`).
@@ -43,7 +48,7 @@ them, secrets left out.
 | Build variables | `CLOUDFLARE_ACCOUNT_ID`; secrets `ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY` (the read-only key on khepri-army the GitHub secrets hold) | the same three, so previews show the live data as before |
 | Build watch paths | include `*`, exclude nothing: every commit gets a build, which preview-url.sh waits for | the same |
 | Build cache, API token | on; the generated build token | the same |
-| Deploy hook | one on `main`; its URL is a secret (the owner's, and the updater Worker's) | none |
+| Deploy hook | one on `main`; its URL is a secret, the owner's (the army updater, report-only, has none) | none |
 
 Each Preview keeps its own copy of the Previews settings, taken when it
 was made: a later change (a command, a variable, a rotated R2 key) reaches

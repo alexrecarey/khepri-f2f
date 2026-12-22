@@ -1,0 +1,26 @@
+// What the updater touches of the Workers runtime and its bindings
+// (wrangler.jsonc here), declared for `yarn typecheck` as worker/env.d.ts
+// does for the site's Worker, under names of their own.
+
+/** The parts of the R2 bucket binding (ARMY) armyBucket uses. */
+interface ArmyR2Bucket {
+  get(key: string): Promise<{text(): Promise<string>} | null>;
+  put(key: string, value: string, options?: {httpMetadata?: {contentType?: string}}): Promise<unknown>;
+  list(options: {prefix?: string; delimiter?: string; cursor?: string}): Promise<{delimitedPrefixes: string[]; truncated: boolean; cursor?: string}>;
+}
+
+/** The updater's bindings. */
+interface UpdaterEnv {
+  ARMY: ArmyR2Bucket;
+  REPORT_EMAIL: {send(message: unknown): Promise<void>};
+  // vars: the address on the zone the reports come from.
+  REPORT_FROM: string;
+  // A secret: who they go to.
+  REPORT_TO: string;
+}
+
+declare module 'cloudflare:email' {
+  export class EmailMessage {
+    constructor(from: string, to: string, raw: string);
+  }
+}

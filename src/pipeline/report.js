@@ -1,14 +1,15 @@
-// What a buildArmy run says, as fetch-army prints it and the build fails
-// with: the problems that stopped the files, then the warnings.
+// What a buildArmy run says, as fetch-army prints it, the build fails with
+// and the updater Worker's report says it: the problems that stopped the
+// files, then the warnings.
 
 /**
- * @param {import('../../src/pipeline/buildArmy.js').BuiltArmy} built
+ * @param {import('./buildArmy.js').BuiltArmy} built
  * @returns {{errors: string[], warnings: string[]}} `errors` is empty when the files were written
  */
 export function builtReport(built) {
   const errors = [];
   const warnings = built.unresolved.length > 0 ? [`Unresolved names: ${built.unresolved.join(', ')}`] : [];
-  const list = (items) => items.map((p) => `  - ${p}`);
+  const list = (/** @type {string[]} */ items) => items.map((p) => `  - ${p}`);
   if (built.problems.length > 0) {
     errors.push(`${built.problems.length} problem(s) the calculator can't take yet:`, ...list(built.problems),
       'For each one, teach the rules about it, or list a new value as known in src/rules/validateArmy.js.');

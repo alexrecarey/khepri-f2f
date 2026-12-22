@@ -2,7 +2,7 @@
 // (src/pipeline/raw.js) into army.json and the names files, as values and as
 // text. Every build runs it on a snapshot of those files
 // (src/pipeline/snapshot.js, vite.config.js); scripts/fetch-army.mjs
-// downloads one and checks it, and the updater Worker (to come) will do the
+// downloads one and checks it, and the updater Worker (updater/) does the
 // same from R2. So nothing here reads the network, the disk, the clock or the
 // process (src/layering.test.mjs checks what it loads).
 //

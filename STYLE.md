@@ -212,7 +212,7 @@ the same list.
 6. Comments: does every header and "why" above changed code still say what
    the code does?
 7. Dead code: fallbacks that can't happen, lookups only a test uses,
-   unused variables (`yarn typecheck` reports them in src/ and worker/;
+   unused variables (`yarn typecheck` reports them in src/, worker/ and updater/;
    check tests and scripts/ by eye).
 8. Tests:
    - each new interaction has a case
