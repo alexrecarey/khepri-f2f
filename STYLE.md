@@ -175,7 +175,7 @@ Use No LoF (`rules/noLof.js`) as the model:
   - `PARA save: ARM input up to 15, so PH 17 in cover saves on 14`
 - Body: why, in a few lines or bullets.
 - One subject per commit, and each commit leaves `yarn test:js` and
-  `yarn build` passing. Squash fixups before review.
+  `ARMY_DATA=fixture yarn build` passing. Squash fixups before review.
 
 ## Pull requests
 
