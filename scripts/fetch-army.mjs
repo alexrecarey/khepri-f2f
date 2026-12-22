@@ -28,10 +28,10 @@
 // in .cache/army/raw/<id>, but live.json doesn't move and nothing else is
 // written or published. When it passes, .cache/army/live.json names the snapshot, and
 // `ARMY_DATA=.cache/army yarn build` builds the app from it, as production
-// will once it is published. Until the updater Worker does it, --publish is
-// how a new Army release goes live; deploying is then a push to main or a
-// POST to main's deploy hook, which rebuilds production in Workers Builds
-// (docs/workers-builds.md).
+// will once it is published. The updater Worker (updater/) only reports a
+// release and never writes live.json: --publish is still how one goes live;
+// deploying is then a push to main or a POST to main's deploy hook, which
+// rebuilds production in Workers Builds (docs/workers-builds.md).
 // The crests are a separate step: `yarn crests` (scripts/crests/sync.mjs)
 // uploads the new unit crests of the live snapshot to R2, and the crests
 // workflow runs it daily, so after --publish they follow within a day. It
@@ -44,9 +44,9 @@ import {writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {downloadSnapshot} from '../src/pipeline/armyApi.js';
+import {builtReport} from '../src/pipeline/report.js';
 import {LIVE, buildSnapshot, liveSnapshot, openSnapshot} from '../src/pipeline/snapshot.js';
 import {checkOnMain, publish, wranglerBucket} from './army/publish.mjs';
-import {builtReport} from './army/report.mjs';
 import {CACHE, ROOT, dirStore} from './army/store.mjs';
 import {WRANGLER} from './crests/config.mjs';
 

@@ -17,9 +17,9 @@ GAME_RULES.md.
 ## Commands
 
 - Node 24 LTS (`.nvmrc`, Volta pin); `yarn` installs (yarn 3.3.0; packages come from the registry, `.yarn/cache` is not committed)
-- `yarn test` — type check + JS tests (`node --test` over src/ and worker/, including the WASM engine against
+- `yarn test` — type check + JS tests (`node --test` over src/, worker/ and updater/, including the WASM engine against
   engine.golden.json) + engine tests (`cargo test` in engine-rs/; needs rustup)
-- `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/ and worker/, strict, JSDoc-typed, `noUnusedLocals`; `tsconfig.json`).
+- `yarn typecheck` / `yarn test:js` / `yarn test:engine` — one part only (`typecheck` = `tsc --noEmit` over src/, worker/ and updater/, strict, JSDoc-typed, `noUnusedLocals`; `tsconfig.json`).
   The tests run under `tsconfig.tests.json`, strict but without `noImplicitAny`: fixtures pass the minimum a function reads (Alex, 2026-10-24).
   It also turns `noUnusedLocals` off, for now, for the tests, scripts/, the skills' scripts and vite.config.js (34 unused names to clean up first)
 - `yarn build` — production build (CI runs this too). It needs to be told
@@ -36,6 +36,11 @@ GAME_RULES.md.
   Needs network access to api.corvusbelli.com. `yarn crests` is a separate
   step: it uploads the live data's new unit crests to R2, and the crests
   workflow runs it daily.
+- `node scripts/updater/measure.mjs` — the army updater's check in workerd
+  (wrangler dev and its local R2, no account) on `.cache/army`'s snapshot:
+  peak heap and CPU against a Worker's limits. Run it after a change to
+  what the updater runs (`updater/`, `src/pipeline/`, the invariants), and
+  edit none of those files while it runs (wrangler reloads)
 - The app's army data is built from a snapshot of the Army files: the live
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
@@ -55,6 +60,8 @@ GAME_RULES.md.
   (`yarn fetch-army --publish`, from a checkout of main) and the next
   deploy of main ships it; the crests workflow uploads any new crests
   within a day.
+  The army updater (`updater/`) looks for a release daily and mails Alex a
+  report; it never makes one live.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.
@@ -128,7 +135,11 @@ contributor PRs (#117, #118).
   or `state/`; `state/` never imports from `ui/` or `search/`; `engine/` never
   imports from `rules/`; nothing outside `ui/` imports from `ui/` (the Worker
   reads `results/`, not components); `state/` and every layer below it never
-  import from `data/`, which checks the army with them.
+  import from `data/`, which checks the army with them. `src/pipeline/` (the
+  army data's build) is run only by `scripts/` and `updater/` (the army
+  updater Worker): the app and the site's Worker (`worker/`) never import
+  it, and nothing in `src/` or `worker/` imports `updater/` (only its
+  measuring script in `scripts/updater/` does).
   `src/layering.test.mjs` fails on a
   violation: fix it by moving code, not by exempting the import.
 - Rules logic is pure and lives in `src/rules/` (or `state/matchupView.js` /
@@ -137,7 +148,7 @@ contributor PRs (#117, #118).
 - Small shared helpers (short unit name, Lieutenant, non-lethal weapon...) are
   written once, next to the data they read (`src/army/`), and imported.
 - Code that only `scripts/` uses (and its own test) lives in `scripts/`;
-  `src/` holds what the app, the Worker and the tests run.
+  `src/` holds what the app, the Workers and the tests run.
 
 ## Functional at the boundary
 - A function never writes to its inputs (the army, the state, a side, a
@@ -230,7 +241,7 @@ contributor PRs (#117, #118).
 - Delete code, files, tests and dependencies together with the feature that
   used them. Don't keep "maybe later" code paths, fallbacks that can't be
   reached, or lookups only a test uses. `yarn typecheck` (`noUnusedLocals`)
-  fails on an unused variable or import in src/ and worker/ (not yet in the
+  fails on an unused variable or import in src/, worker/ and updater/ (not yet in the
   tests, scripts/ or vite.config.js: `tsconfig.tests.json`).
 - Dev and preview-only tools (fixtures, debug overlays) are gated on
   `import.meta.env.DEV || __PREVIEW__` and never write to the user's storage.
@@ -291,6 +302,14 @@ rewrite rule on the zone sends link-preview bots asking for `/?<setup>` to
 (`scripts/cloudflare/preview-rule.mjs`, applied by hand after a change to
 `preview-rule.json`; it doesn't exist on workers.dev previews, so test those at
 `/s?<setup>`).
+
+The army updater is a Worker of its own, `khepri-army-updater`
+(`updater/wrangler.jsonc`): a daily Cron Trigger, the R2 bucket
+`khepri-army` (it writes `raw/`, `reports/` and `updater/state.json`,
+never `live.json`), Email Routing for its reports (the recipient is the
+secret `REPORT_TO`) and a status page on
+`army-updater.infinitythecalculator.com` behind Cloudflare Access. Deployed
+by hand, never by Workers Builds or CI (README "The army updater").
 
 ## Claude cloud sessions
 

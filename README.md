@@ -64,11 +64,16 @@ src/data/      loads the army data chunk (useLazy: once per language, retried
                than one layer needs
 src/pipeline/  buildArmy: the Army API's raw files -> army.json and the names
                files, checked (data/invariants.js); snapshot.js: the raw
-               files as stored; pure, so the build, fetch-army and the
-               updater Worker run the same code; nothing in the app imports it
+               files as stored; armyApi.js: their download; changelog.js:
+               what changed between two army.json; pure, so the build,
+               fetch-army and the updater Worker run the same code; nothing
+               in the app imports it
 src/ui/        the app's screens: shell, Matchup, Classic, trooper picker,
                results card and sheet (design: docs/design-canvas/mobile-ux-redesign);
                styles in src/ui/styles, design tokens in tokens.css
+updater/       the army updater, a Worker of its own: checks the Army API
+               daily, snapshots and checks a new release, mails a report;
+               never makes it live (see "The army updater")
 ```
 
 Dependencies point one way: `ui -> state -> rules -> army`, and everything that
@@ -180,6 +185,72 @@ build time), and one search index per language, also built at build time
 (`src/search/indexes.js`, `virtual:search-index-<lang>` in vite.config.js).
 The language follows the browser unless picked in Settings, and so does the
 rest of the copy (`src/i18n`, docs/i18n.md).
+
+# The army updater
+
+`khepri-army-updater` (`updater/`, a Worker of its own) watches for a new
+Army release, so nobody has to. Once a day (05:23 UTC) and whenever its
+status page's "Check now" is pressed, it runs `updater/check.js`:
+
+1. It asks the Army API for each of the 94 files of the newest whole
+   snapshot in R2, each with the ETag of that snapshot's copy
+   (`If-None-Match`; the API answers 304 to a file that hasn't changed). A
+   day with nothing new is 94 empty answers and one write,
+   `updater/state.json`.
+2. When something is new, the download becomes a new snapshot `raw/<id>/`,
+   written as `yarn fetch-army` writes one, by the same code
+   (`src/pipeline/armyApi.js`): the changed files from the API, the others
+   copied, the manifest last. A file the API fails on, or one that isn't
+   an Army file, stops it before the manifest: no snapshot.
+3. It builds the snapshot and runs the army invariants, as a production
+   build does (`buildSnapshot`).
+4. It writes a report, `reports/<id>.json`: the release's version, whether
+   the checks pass and their problems, and what changed since the live
+   snapshot (`src/pipeline/changelog.js`: units, profiles and loadouts
+   added or removed, points, SWC, weapons...). Its summary goes by email.
+
+It never writes `live.json`: a release still goes live by hand, as above
+(`yarn fetch-army --publish` from main, then main's deploy hook). That download
+has the same files, so the next check finds nothing new. A snapshot that
+fails the checks is kept: it is what the API serves, and the next check
+compares with it rather than report the same release again.
+
+`GET /` shows what is live, the last check and the last report;
+`GET /reports/<id>.json` a report; `POST /check` runs a check (and refuses
+a POST from another site's page). A GET writes nothing.
+
+A check that runs out of memory or CPU time is stopped with no chance to
+report. So before it builds, a check writes its state as `building`, and
+the check after it reports that snapshot ("checks did not finish") instead
+of asking the API.
+
+Measured in workerd (`node scripts/updater/measure.mjs`: wrangler dev, its
+local R2 and a fake Army API serving the 2026-12-17 snapshot, then that
+snapshot with every file changed): a day with nothing new takes 0.7 s of
+CPU, a 24 MB heap and 94 + 99 subrequests (API, R2). A release takes 7 to
+9 s of CPU and 94 + 434 subrequests. It passes with V8's heap held to
+128 MB (peaks of 81 to 105 MB: V8 collects late when it has room) and
+even to 64 MB, but not to 40 MB. A Worker's limits are 128 MB, 1000
+subrequests and the CPU time in its config (`cpu_ms`: 60 s).
+
+Setting it up, by hand (neither Workers Builds nor CI deploys it), on the
+zone infinitythecalculator.com:
+
+1. A Cloudflare Access application on `army-updater.infinitythecalculator.com`,
+   allowing only the owner, before the first deploy: the Worker itself
+   asks no one who they are.
+2. Email Routing on the zone, with the address the reports go to as a
+   verified destination. The sender is `REPORT_FROM` in
+   `updater/wrangler.jsonc`.
+3. The address, as a secret (never in the repo):
+   `npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`
+4. From a checkout of main:
+   `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`.
+   `npx wrangler@4.149.0 tail --config updater/wrangler.jsonc` follows its
+   logs.
+
+It reads and writes the R2 bucket `khepri-army` (binding `ARMY`), but
+writes only `raw/`, `reports/` and `updater/state.json`.
 
 # Contributing
 

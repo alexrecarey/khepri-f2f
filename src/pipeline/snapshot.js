@@ -37,13 +37,13 @@ export const snapshotKey = (id, path) => `raw/${id}/${path}.json`;
 // A snapshot's id is the time it was fetched, to the second, in UTC:
 // 2026-12-17T15:56:16.834Z -> 20261217T155616Z. Sorts by time, and is a
 // plain file name.
-const ID = /^\d{8}T\d{6}Z$/;
+export const SNAPSHOT_ID = /^\d{8}T\d{6}Z$/;
 /** @param {string} fetchedAt an ISO timestamp */
 export const snapshotId = (fetchedAt) => new Date(fetchedAt).toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
 
 // A faction id is a small positive integer (101, 1103): it becomes a key.
 const MAX_FACTION = 99999;
-export const LiveSchema = v.object({snapshot: v.pipe(v.string(), v.regex(ID))});
+export const LiveSchema = v.object({snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID))});
 const FileSchema = v.object({
   sha256: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
   bytes: v.pipe(v.number(), v.integer(), v.minValue(0)),

@@ -1,0 +1,34 @@
+// The army updater (index.js), its own Worker: a check of Corvus Belli's
+// Army files once a day, and on a POST from its status page. Report-only:
+// it writes new snapshots and reports to R2, never live.json. Deployed by
+// hand, not by Workers Builds or CI (README "The army updater"):
+//   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
+{
+  "name": "khepri-army-updater",
+  "main": "index.js",
+  "compatibility_date": "2026-09-01",
+  // Daily, at 05:23 UTC.
+  "triggers": {"crons": ["23 5 * * *"]},
+  "r2_buckets": [
+    // scripts/army/r2.mjs ARMY_BUCKET: the snapshots, live.json, reports/
+    // and the updater's state.
+    {"binding": "ARMY", "bucket_name": "khepri-army"}
+  ],
+  // Email Routing on the zone; the recipient must be one of its verified
+  // addresses. It is the secret REPORT_TO
+  // (`npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`),
+  // never written here.
+  "send_email": [{"name": "REPORT_EMAIL"}],
+  "vars": {"REPORT_FROM": "army-updater@infinitythecalculator.com"},
+  // A release's check (download, build, checks, diff) took 7 to 9 s of CPU in
+  // workerd (scripts/updater/measure.mjs, 2026-12-22), a day with nothing
+  // new 0.7 s: a minute leaves room for slower machines and bigger
+  // releases, and stops a run gone wrong sooner than the 5-minute maximum.
+  "limits": {"cpu_ms": 60000},
+  // Only on its own hostname, which an Access application guards: no
+  // workers.dev or preview URL, which it wouldn't.
+  "routes": [{"pattern": "army-updater.infinitythecalculator.com", "custom_domain": true}],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {"enabled": true}
+}

@@ -19,6 +19,6 @@
     // allowed: positional signatures like (x, y, side, ctx) are the house style.
     "noUnusedLocals": true
   },
-  "include": ["src", "worker"],
+  "include": ["src", "worker", "updater"],
   "exclude": ["src/engine/wasm/*.js", "**/*.test.mjs"]
 }

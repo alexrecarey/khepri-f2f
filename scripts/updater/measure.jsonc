@@ -1,0 +1,10 @@
+// wrangler dev only: scripts/updater/measure.mjs runs the updater's check in
+// workerd with this (measureWorker.mjs). Its bucket is wrangler dev's local
+// R2, never khepri-army.
+{
+  "name": "khepri-army-updater-measure",
+  "main": "measureWorker.mjs",
+  "compatibility_date": "2026-09-01",
+  "r2_buckets": [{"binding": "ARMY", "bucket_name": "khepri-army-measure"}],
+  "triggers": {"crons": ["23 5 * * *"]}
+}
