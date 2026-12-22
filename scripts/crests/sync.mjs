@@ -23,8 +23,9 @@
 // What R2 holds is recorded in manifest.json in the same bucket: per slug,
 // CB's ETag and Last-Modified when it was fetched, the sizes, how it was
 // optimized and how different it looked (0 = identical), and the format R2
-// serves (svg, or webp with its own size and difference). A run reads that one
-// file, so a run with nothing to do makes one request.
+// serves (svg, or webp with its own size and difference). A run first reads
+// and builds the army data (as a build does), then reads that one file: a run
+// with nothing to do uploads nothing.
 //
 // Auth: wrangler's (`wrangler login` locally; CLOUDFLARE_API_TOKEN and
 // CLOUDFLARE_ACCOUNT_ID in CI, a token with R2 edit), and the army data's
