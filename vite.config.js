@@ -2,9 +2,9 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { execSync } from 'node:child_process'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
-import { openArmySource } from './scripts/army/source.mjs'
+import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
 // Shown in the menu and About: which build this is (armyModules below adds
@@ -106,10 +106,17 @@ function armyModules() {
       // speed wins over the larger chunk (unlike the search index above).
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(lang ? data.split.names : data.split.core))})`
     },
-    // `vite build` only: the Worker's army.json, the same text the app's came from.
+    // A build's record of its army data (BUILT_FROM) goes first: one that
+    // fails leaves none, not the last build's.
+    async buildStart() {
+      if (!serve) await rm(BUILT_FROM, {force: true})
+    },
+    // `vite build` only: the Worker's army.json, the same text the app's came
+    // from, then the record of which data that was, for the deploy.
     async writeBundle() {
       await mkdir(new URL('.', WORKER_ARMY), {recursive: true})
       await writeFile(WORKER_ARMY, (await armyData()).files['army.json'])
+      await writeFile(BUILT_FROM, `${JSON.stringify((await source()).builtFrom)}\n`)
     },
   }
 }

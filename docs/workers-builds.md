@@ -21,8 +21,11 @@ PR; `scripts/preview-url.sh` waits for the check run and prints the URL.
   key, else the tests' fixture with a warning.
 - `deploy:production` / `deploy:preview` run `wrangler deploy` / `wrangler
   preview` (the version `scripts/crests/config.mjs` pins) with the message
-  `<sha7> army <snapshot>`; production refuses a build that didn't copy R2's
-  snapshot (`scripts/cloudflare/deploy.mjs`).
+  `<sha7> army <snapshot>`, from the record each build writes of the army
+  data it built (`dist-worker/army-source.json`, `scripts/army/source.mjs`
+  `BUILT_FROM`). Production refuses a build that record doesn't name as
+  R2's snapshot, the fixture or a folder included
+  (`scripts/cloudflare/deploy.mjs`).
 
 ## Settings
 
