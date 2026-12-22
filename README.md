@@ -115,13 +115,30 @@ expect) is listed apart, by name: fix the check. When it passes,
 `.cache/army/live.json` names the snapshot, `yarn fetch-army --offline`
 checks it again after a code change without hitting the API, and
 `ARMY_DATA=.cache/army yarn build` (or `yarn dev`) builds the app from it.
-`--publish` also uploads it to the R2 bucket `khepri-army` and makes it
-live (`live.json`), with wrangler as whoever is logged in; the next deploy
-of main (a push, or a run of the deploy workflow on main:
-`gh workflow run deploy.yml --ref main`) ships it. `--fixture` also
-writes its army.json and names files to `src/army/`. The unit crests are a
-separate step, `yarn crests` (`scripts/crests/sync.mjs`), which uploads any
-crest R2 doesn't have yet.
+`--fixture` also writes its army.json and names files to `src/army/`.
+
+Releasing it, from a checkout of main (`git fetch && git switch --detach
+origin/main`: main's code is what builds production, so `--publish` refuses
+any other commit unless given `--force-branch`):
+
+```
+yarn fetch-army --offline <id> --publish   # or --publish on a new download
+gh workflow run deploy.yml --ref main      # production rebuilds from it
+yarn crests                                # any new unit crests to R2
+npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
+```
+
+`--publish` uploads the snapshot to the R2 bucket `khepri-army` and makes it
+live (`live.json`), with wrangler as whoever is logged in; the last line
+shows what is live. Snapshots never change: `--publish` refuses a snapshot
+whose id R2 already holds with other files. Rolling back is publishing an
+older snapshot again, which only moves `live.json`, then deploying:
+`yarn fetch-army --offline <old id> --publish` (the snapshot must be in
+`.cache/army`). The bucket is private: never turn on its public access or
+r2.dev URL.
+
+`wrangler dev` and `wrangler deploy` need a `yarn build` first: the Worker
+bundles the `dist-worker/army.json` the build writes.
 
 Where a build takes its data (`ARMY_DATA`, `scripts/army/source.mjs`): the
 live snapshot in R2 when the environment has the bucket's read key (copied

@@ -25,7 +25,9 @@ const commit = () => {
 // src/army/localize.js and src/search/indexes.js are imported only then, by
 // a URL the config's bundler can't follow: they and the app's copy they read
 // (src/i18n/en.js...) stay out of this config, so editing them hot-updates
-// the page instead of restarting the dev server.
+// the page instead of restarting the dev server. The flip side: the dev
+// server's search indexes, built once, keep the copy they were built with
+// until it restarts (a build always builds them afresh).
 /** @param {string} file */
 const SRC = (file) => new URL(`./src/${file}`, import.meta.url)
 /** @param {import('./scripts/army/source.mjs').OpenSource} source */
