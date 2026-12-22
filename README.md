@@ -117,7 +117,8 @@ checks it again after a code change without hitting the API, and
 `ARMY_DATA=.cache/army yarn build` (or `yarn dev`) builds the app from it.
 `--publish` also uploads it to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the next deploy
-of main (a push, or re-running the last deploy) ships it. `--fixture` also
+of main (a push, or a run of the deploy workflow on main:
+`gh workflow run deploy.yml --ref main`) ships it. `--fixture` also
 writes its army.json and names files to `src/army/`. The unit crests are a
 separate step, `yarn crests` (`scripts/crests/sync.mjs`), which uploads any
 crest R2 doesn't have yet.

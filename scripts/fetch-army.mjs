@@ -21,7 +21,8 @@
 // `ARMY_DATA=.cache/army yarn build` builds the app from it, as production
 // will once it is published. Until the updater Worker does it, --publish is
 // how a new Army release goes live; deploying is then a push to main or a
-// re-run of the last deploy (.github/workflows/deploy.yml).
+// run of the deploy workflow on main (`gh workflow run deploy.yml --ref
+// main`, .github/workflows/deploy.yml).
 // The crests are a separate step: `yarn crests` (scripts/crests/sync.mjs)
 // uploads any new unit crests to R2, those of src/army/army.json (the
 // fixture's, so after --fixture). It isn't chained here: yarn hands a
