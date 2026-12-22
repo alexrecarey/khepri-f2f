@@ -49,7 +49,9 @@ test('a failed, cancelled or skipped build says so, with its log', () => {
   }
 });
 
-test('a successful build with no Preview (main) is not a preview', () => {
-  assert.match(/** @type {{fail: string}} */ (commitPreview([run({details_url: `${DASH}/builds/${BUILD}`})])).fail, /no Preview/);
+// The link's shape is observed, not documented: if it changes, say so.
+test('a successful build with no Preview in its link (main, or a new link shape) is not a preview', () => {
+  assert.match(/** @type {{fail: string}} */ (commitPreview([run({details_url: `${DASH}/builds/${BUILD}`})])).fail,
+    /no Preview .*the check run's link no longer has the shape .*\/previews\/<preview>\/builds\/<id>; the PR's Cloudflare comment has the URL/);
   assert.match(/** @type {{fail: string}} */ (commitPreview([run({details_url: null})])).fail, /no Preview/);
 });
