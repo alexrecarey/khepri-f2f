@@ -43,7 +43,7 @@ test('without the key or ARMY_DATA, only the dev server and PR previews take the
   assert.throws(() => armyData({PREVIEW: ''}, {serve: false}), /No army data for this build/);
 });
 
-// What deploy.yml asks for production: never the fixture in its place.
+// What yarn build:production asks for: never the fixture in its place.
 test('ARMY_DATA=r2 without the key stops the build', () => {
   assert.throws(() => armyData({ARMY_DATA: 'r2'}), /ARMY_DATA=r2 needs CLOUDFLARE_ACCOUNT_ID, ARMY_R2_ACCESS_KEY_ID and ARMY_R2_SECRET_ACCESS_KEY/);
   assert.throws(() => armyData({ARMY_DATA: 'r2', CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id'}), /needs/);

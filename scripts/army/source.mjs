@@ -4,9 +4,9 @@
 //   r2        the snapshot live.json names in the R2 bucket khepri-army
 //             (scripts/army/r2.mjs: needs its key in the environment),
 //             copied to .cache/army-r2 and built by this build
-//             (buildSnapshot). What production builds: deploy.yml sets it,
-//             so a production build without R2 fails instead of shipping
-//             other data.
+//             (buildSnapshot). What production builds: yarn
+//             build:production sets it, so a production build without R2
+//             fails instead of shipping other data.
 //   fixture   src/army/army.json and names.es.json as committed: the
 //             tests' data, frozen, updated only on purpose
 //             (yarn fetch-army --fixture). test.yml sets it.
@@ -15,8 +15,8 @@
 //             (R2's, as the last build from R2 copied it), to build offline
 //
 // Unset: r2 when the environment has the R2 key. Without it, the fixture
-// (with a warning) only for the dev server and PR previews (PREVIEW=1),
-// which work before the key exists and in a fork, which gets no secrets.
+// (with a warning) only for the dev server and previews (PREVIEW=1, yarn
+// build:preview), which work before the key exists and without it.
 // Any other build stops: a production build (Workers Builds, a forgotten
 // variable) never ships the fixture by default.
 //
