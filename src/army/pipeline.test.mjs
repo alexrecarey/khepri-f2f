@@ -1,12 +1,13 @@
 // Run with: yarn test:js
 // The Army data pipeline: normalize.js (used by src/pipeline/buildArmy.js) and
-// the checks in rules/validateArmy.js, the Team-Ops shape and the units'
-// armies (army/invariants.js).
+// the checks in rules/validateArmy.js, the Team-Ops shape, the units'
+// armies and the army chunk's size (army/invariants.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UnknownValue, fixName, normalizeAmmo, normalizeSave, normalizeWeaponRow, statOverrides} from './normalize.js';
 import {validateArmy} from '../rules/validateArmy.js';
-import {factionIdProblems, teamOpsGroupProblems} from './invariants.js';
+import {ARMY_CHUNK_MARGIN, armyChunkBytes, armyChunkProblems, factionIdProblems, teamOpsGroupProblems} from './invariants.js';
+import {PRECACHE_MAX_BYTES} from '../lib/precache.js';
 import {army} from './testArmy.mjs';
 import {SKILL} from './ids.js';
 
@@ -122,4 +123,18 @@ test('a unit\'s armies are in army.factions, and inFactions lists byFaction\'s',
   const extra = {...fusiliers, inFactions: [999, ...fusiliers.inFactions]};
   assert.deepEqual(factionIdProblems({...army, units: [extra]}),
     [`Fusiliers: inFactions 999, ${fusiliers.inFactions.join(', ')}, byFaction ${Object.keys(fusiliers.byFaction).join(', ')}`]);
+});
+
+// A release too big for the PWA precache (army/invariants.js
+// armyChunkProblems) fails its checks: the army updater holds it instead of
+// shipping a site that is no longer whole offline.
+test('the army data chunk, with its margin, fits the PWA precache', () => {
+  assert.deepEqual(armyChunkProblems(army), []);
+  // The fixture grown to the largest estimate the margin allows, then one byte past it.
+  const bound = Math.floor(PRECACHE_MAX_BYTES / ARMY_CHUNK_MARGIN); // 4 MiB / 1.1 = 3,813,003
+  const grown = (/** @type {number} */ bytes) => ({...army, generatedAt: army.generatedAt + 'x'.repeat(bytes - armyChunkBytes(army))});
+  assert.deepEqual(armyChunkProblems(grown(bound)), []);
+  assert.deepEqual(armyChunkProblems(grown(bound + 1)), [
+    'the army data chunk would be about 3.64 MB: with its 10% margin, over the 4.00 MB the PWA precaches for offline use (src/lib/precache.js)',
+  ]);
 });

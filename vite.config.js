@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
-import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
+import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
 import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
@@ -100,6 +100,8 @@ function armyModules() {
       // JSON.parse of a string literal parses faster than the same object as
       // JS: every screen that shows a trooper waits on the core, so here parse
       // speed wins over the larger chunk (unlike the search index above).
+      // The army checks estimate the chunk's size from this form
+      // (army/invariants.js armyChunkBytes; scripts/check-build.mjs checks it).
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(lang ? data.split.names : data.split.core))})`
     },
     // A build's record of its army data (BUILT_FROM) goes first: one that
@@ -180,8 +182,10 @@ export default defineConfig({
         globIgnores: ['**/lang-*'],
         // Unit crests come from the Worker (/crests/*, R2): too many to
         // precache; each is cached the first time it shows (runtimeCaching).
-        // The army data chunk (~2.7 MB minified) stays precached for offline
-        // use; scripts/check-build.mjs fails the build check if it outgrows this.
+        // The army data chunk (~1.9 MB minified) stays precached for offline
+        // use: a release too big for it fails the army checks
+        // (army/invariants.js armyChunkProblems), and scripts/check-build.mjs
+        // fails the build check if any file outgrows this.
         maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         cleanupOutdatedCaches: true,
         runtimeCaching: [

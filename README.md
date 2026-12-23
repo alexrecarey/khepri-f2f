@@ -124,7 +124,8 @@ passed. It fixes the data's known quirks (misspelt names, joined ammo, the
 Saving Roll columns, "BS=12" loadout skills; see `src/army/normalize.js`) and checks the army invariants
 (`src/data/invariants.js`): every value the rules read is one they understand
 (`src/rules/validateArmy.js`), and every shape and bound the code assumes holds
-(at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`...).
+(at most one ammo extra on a loadout weapon, ARM inputs within `LIMITS`, an
+army data chunk small enough to precache for offline use...).
 Anything new stops the script with a list to look at: teach the rules about
 it, or mark it as known. A check that throws on a release (a shape it doesn't
 expect) is listed apart, by name: fix the check. When it passes,
