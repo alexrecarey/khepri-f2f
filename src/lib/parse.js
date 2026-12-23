@@ -21,6 +21,25 @@ export function parseOr(schema, value, fallback) {
 }
 
 /**
+ * parseOr on the value JSON `text` holds; `fallback` when it isn't JSON.
+ * @template {v.GenericSchema} S
+ * @template F
+ * @param {S} schema
+ * @param {string} text
+ * @param {F} fallback
+ * @returns {v.InferOutput<S> | F}
+ */
+export function parseJsonOr(schema, text, fallback) {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+  return parseOr(schema, value, fallback);
+}
+
+/**
  * An integer of at least `min`.
  * @param {number} min
  */

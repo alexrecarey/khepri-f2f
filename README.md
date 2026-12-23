@@ -192,24 +192,30 @@ rest of the copy (`src/i18n`, docs/i18n.md).
 Army release, so nobody has to. Once a day (05:23 UTC) and whenever its
 status page's "Check now" is pressed, it runs `updater/check.js`:
 
-1. It asks the Army API for each of the 94 files, one at a time, and
+1. It writes its state, `updater/state.json`, as running (`checking`),
+   then asks the Army API for each of the 94 files, one at a time, and
    compares each with the newest whole snapshot in R2. Only a language's
    metadata answers `If-None-Match` with 304; an army's file comes back
    whole whatever is sent (`src/pipeline/armyApi.js`), so a day with
    nothing new downloads every army: 22 MB, 3 MB on the wire (gzip), and
-   one write, `updater/state.json`. A baseline file that isn't the one its
-   manifest names counts as changed, so the new snapshot holds it whole.
+   two writes of the state. No cheaper signal is reliable: an army's
+   version is in its first bytes, but a Range request gets the whole file
+   too, and the metadata holds no army's units.
 2. When something is new, the download becomes a new snapshot `raw/<id>/`,
-   written as `yarn fetch-army` writes one, by the same code
-   (`src/pipeline/armyApi.js`): the changed files from the API, the others
-   copied, the manifest last. A file the API fails on, or one that isn't
-   an Army file, stops it before the manifest: no snapshot.
-3. It builds the snapshot and runs the army invariants, as a production
-   build does (`buildSnapshot`).
+   written as `yarn fetch-army` writes one, by the same code: the changed
+   files from the API, the others copied, the manifest last. A file the
+   API fails on, or one that isn't an Army file, stops it before the
+   manifest: no whole snapshot. The files it had downloaded stay in
+   `raw/<id>/` with no manifest, which no check or build reads; delete
+   such a folder by hand if you like. A baseline file that isn't the one
+   its manifest names counts as changed, so the new snapshot holds it
+   whole.
+3. It says so in its state (`building`), builds the snapshot and runs the
+   army invariants, as a production build does (`buildSnapshot`).
 4. It writes a report, `reports/<id>.json`: the release's version, whether
-   the checks pass and their problems, and what changed since the live
+   the checks pass and their problems, what changed since the live
    snapshot (`src/pipeline/changelog.js`: units, profiles and loadouts
-   added or removed, points, SWC, weapons...). Its summary goes by email.
+   added or removed, points, SWC, weapons...) and the email it sends.
 
 It never writes `live.json`: a release still goes live by hand, as above
 (`yarn fetch-army --publish` from main, then main's deploy hook). That download
@@ -218,35 +224,50 @@ fails the checks is kept: it is what the API serves, and the next check
 compares with it rather than report the same release again.
 
 `GET /` shows what is live, the last check and the last report;
-`GET /reports/<id>.json` a report; `POST /check` runs a check (and refuses
-a POST from another site's page). A GET writes nothing.
+`GET /reports/<id>.json` a report. "Check now" (`POST /check`) puts a
+message on the queue `khepri-army-checks` and answers at once; the check
+runs as the queue's consumer, with a Queue consumer's 15 minutes (work a
+request leaves running is cancelled 30 s after the answer, too soon for a
+release). It is refused from another site's page, without a token Access
+signed for the application (`updater/access.js`), and within 10 minutes of
+the last check's start. A GET writes nothing.
 
-A check that runs out of memory or CPU time is stopped with no chance to
-report. So before it builds, a check writes its state as `building`, and
-the check after it reports that snapshot ("checks did not finish") instead
-of asking the API.
+A check can be stopped anywhere (out of memory or CPU time) with no chance
+to report, and its state then still says it runs. A state that says so for
+less than 15 minutes is a check still running: another (the cron during a
+manual check, "Check now" twice) writes and sends nothing. Older, the next
+check finishes what it left before it asks the API: the email of the report
+it wrote; else the report on the snapshot it made, built and checked, or,
+if the build is where it stopped, reported without one ("checks did not
+finish"). An email that couldn't be sent is sent again by the next check.
 
 Measured in workerd (`node scripts/updater/measure.mjs`: wrangler dev, its
-local R2 and a fake Army API serving the 2026-12-17 snapshot, then that
-snapshot with every file changed): a day with nothing new takes 0.7 s of
-CPU, a 24 MB heap and 94 + 99 subrequests (API, R2). A release takes 7 to
-9 s of CPU and 94 + 434 subrequests. It passes with V8's heap held to
-128 MB (peaks of 81 to 105 MB: V8 collects late when it has room) and
-even to 64 MB, but not to 40 MB. A Worker's limits are 128 MB, 1000
-subrequests and the CPU time in its config (`cpu_ms`: 60 s).
+local R2 and a fake Army API that answers as CB's does, serving the
+2026-12-17 snapshot, then that snapshot with every file changed): a day
+with nothing new takes 0.7 to 0.9 s of CPU, a 24 MB heap, 3 MB from the
+API and 94 + 100 subrequests (API, R2). A release takes 7 to 9 s of CPU
+and 94 + 435 subrequests. It passes with V8's heap held to 128 MB (peaks
+of 95 to 104 MB: V8 collects late when it has room) and even to 64 MB (a
+61 MB peak). A Worker's limits are 128 MB of memory and the CPU time in
+its config (`cpu_ms`: 60 s).
 
 Setting it up, by hand (neither Workers Builds nor CI deploys it), on the
-zone infinitythecalculator.com:
+zone infinitythecalculator.com, on Workers Paid (Free allows 10 ms of CPU
+and 50 subrequests; a release's check needs about 9 s and 530):
 
 1. A Cloudflare Access application on `army-updater.infinitythecalculator.com`,
-   allowing only the owner, before the first deploy: the Worker itself
-   asks no one who they are.
+   allowing only the owner, before the first deploy. Its AUD tag and the
+   team's domain (`<name>.cloudflareaccess.com`) go in `ACCESS_AUD` and
+   `ACCESS_TEAM` in `updater/wrangler.jsonc`; empty, "Check now" is
+   refused.
 2. Email Routing on the zone, with the address the reports go to as a
    verified destination. The sender is `REPORT_FROM` in
    `updater/wrangler.jsonc`.
 3. The address, as a secret (never in the repo):
    `npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`
-4. From a checkout of main:
+4. The queue "Check now" uses:
+   `npx wrangler@4.149.0 queues create khepri-army-checks`
+5. From a checkout of main:
    `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`.
    `npx wrangler@4.149.0 tail --config updater/wrangler.jsonc` follows its
    logs.

@@ -1,10 +1,18 @@
 // The army updater, a Worker of its own (wrangler.jsonc here): once a day
-// (its Cron Trigger) and on a POST from its status page, it checks whether
-// Corvus Belli's Army files changed, and if so keeps them as a new snapshot
-// in R2, checks it with the build's code and emails a report (check.js).
-// Report-only: it never makes a snapshot live. This file only wires the
-// bindings to check.js and status.js, which the tests run without them.
+// (its Cron Trigger) and when its status page's "Check now" asks, it checks
+// whether Corvus Belli's Army files changed, and if so keeps them as a new
+// snapshot in R2, checks it with the build's code and emails a report
+// (check.js). Report-only: it never makes a snapshot live. This file only
+// wires the bindings to check.js, status.js and access.js, which the tests
+// run without them.
+//
+// "Check now" (POST /check) puts a message on the queue CHECKS, and the
+// check runs as its consumer: a Queue consumer has 15 minutes of wall time,
+// where work a request leaves running (ctx.waitUntil) is cancelled 30 s
+// after the answer, too soon for a release's check. The page answers at
+// once, and closing it stops nothing.
 import {EmailMessage} from 'cloudflare:email';
+import {fromAccess} from './access.js';
 import {armyBucket, check} from './check.js';
 import {mimeMessage} from './report.js';
 import {handle} from './status.js';
@@ -34,8 +42,30 @@ export default {
     await check(io(env));
   },
   /**
+   * One check for a batch, however many presses it holds; check.js refuses
+   * one too soon after the last. Never retried: a check reports its own
+   * failures, and the next day's runs anyway.
+   * @param {{ackAll(): void}} batch
+   * @param {UpdaterEnv} env
+   */
+  async queue(batch, env) {
+    try {
+      await check(io(env), {manual: true});
+    } catch (e) {
+      console.error('The check asked for by hand stopped:', e);
+    }
+    batch.ackAll();
+  },
+  /**
    * @param {Request} request
    * @param {UpdaterEnv} env
    */
-  fetch: (request, env) => handle(request, io(env)),
+  fetch: (request, env) => handle(request, {
+    bucket: armyBucket(env.ARMY),
+    now: () => new Date(),
+    fromAccess: (r) => fromAccess(r, {team: env.ACCESS_TEAM, aud: env.ACCESS_AUD}, (input, init) => fetch(input, init), new Date()),
+    start: async () => {
+      await env.CHECKS.send('check');
+    },
+  }),
 };

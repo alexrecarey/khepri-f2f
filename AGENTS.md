@@ -38,9 +38,10 @@ GAME_RULES.md.
   workflow runs it daily.
 - `node scripts/updater/measure.mjs` — the army updater's check in workerd
   (wrangler dev and its local R2, no account) on `.cache/army`'s snapshot:
-  peak heap and CPU against a Worker's limits. Run it after a change to
-  what the updater runs (`updater/`, `src/pipeline/`, the invariants), and
-  edit none of those files while it runs (wrangler reloads)
+  peak heap, CPU, peak RSS, subrequests and bytes downloaded, against a
+  Worker's limits. Run it after a change to what the updater runs
+  (`updater/`, `src/pipeline/`, the invariants), and edit none of those
+  files while it runs (wrangler reloads)
 - The app's army data is built from a snapshot of the Army files: the live
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
@@ -307,9 +308,10 @@ The army updater is a Worker of its own, `khepri-army-updater`
 (`updater/wrangler.jsonc`): a daily Cron Trigger, the R2 bucket
 `khepri-army` (it writes `raw/`, `reports/` and `updater/state.json`,
 never `live.json`), Email Routing for its reports (the recipient is the
-secret `REPORT_TO`) and a status page on
-`army-updater.infinitythecalculator.com` behind Cloudflare Access. Deployed
-by hand, never by Workers Builds or CI (README "The army updater").
+secret `REPORT_TO`), the queue `khepri-army-checks` its "Check now" runs
+on, and a status page on `army-updater.infinitythecalculator.com` behind
+Cloudflare Access (whose token the Worker checks too). On Workers Paid;
+deployed by hand, never by Workers Builds or CI (README "The army updater").
 
 ## Claude cloud sessions
 

@@ -1,7 +1,8 @@
 // The army updater (index.js), its own Worker: a check of Corvus Belli's
-// Army files once a day, and on a POST from its status page. Report-only:
-// it writes new snapshots and reports to R2, never live.json. Deployed by
-// hand, not by Workers Builds or CI (README "The army updater"):
+// Army files once a day, and when its status page's "Check now" asks.
+// Report-only: it writes new snapshots and reports to R2, never live.json.
+// Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
+// "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
 {
   "name": "khepri-army-updater",
@@ -14,16 +15,33 @@
     // and the updater's state.
     {"binding": "ARMY", "bucket_name": "khepri-army"}
   ],
+  // "Check now" puts a message on this queue and the Worker, its consumer,
+  // runs the check (index.js): one at a time, at once, never retried.
+  // Made once: npx wrangler@4.149.0 queues create khepri-army-checks
+  "queues": {
+    "producers": [{"binding": "CHECKS", "queue": "khepri-army-checks"}],
+    "consumers": [{"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1}]
+  },
   // Email Routing on the zone; the recipient must be one of its verified
   // addresses. It is the secret REPORT_TO
   // (`npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`),
   // never written here.
   "send_email": [{"name": "REPORT_EMAIL"}],
-  "vars": {"REPORT_FROM": "army-updater@infinitythecalculator.com"},
-  // A release's check (download, build, checks, diff) took 7 to 9 s of CPU in
-  // workerd (scripts/updater/measure.mjs, 2026-12-22), a day with nothing
-  // new 0.7 s: a minute leaves room for slower machines and bigger
-  // releases, and stops a run gone wrong sooner than the 5-minute maximum.
+  "vars": {
+    "REPORT_FROM": "army-updater@infinitythecalculator.com",
+    // The Access application on the Worker's hostname (access.js): the
+    // team's domain (<name>.cloudflareaccess.com) and the application's
+    // AUD tag, from its settings. Empty, "Check now" is refused.
+    "ACCESS_TEAM": "",
+    "ACCESS_AUD": ""
+  },
+  // A release's check (download, build, checks, diff) took 7 to 9 s of CPU
+  // in workerd, a day with nothing new 0.7 to 0.9 s: every army is
+  // downloaded and compared, as only the metadata answers 304
+  // (scripts/updater/measure.mjs, 2026-12-23). A minute leaves room for
+  // slower machines and bigger releases, and stops a run gone wrong sooner
+  // than the 5-minute maximum. Workers Free allows 10 ms (and 50
+  // subrequests, where a release makes about 530).
   "limits": {"cpu_ms": 60000},
   // Only on its own hostname, which an Access application guards: no
   // workers.dev or preview URL, which it wouldn't.

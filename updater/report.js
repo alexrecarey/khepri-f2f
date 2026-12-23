@@ -106,13 +106,14 @@ export function reportMail(report) {
         '',
         `  ${report.error}`,
         '',
-        `No snapshot was written; the newest is still ${report.baseline ?? 'none'}. It tries again tomorrow, or now from its status page.`,
+        `No whole snapshot was written: the newest is still ${report.baseline ?? 'none'}. A download cut short leaves its files in ` +
+          `raw/${report.id}/ with no manifest, which no check or build reads. It tries again tomorrow, or now from its status page.`,
         '',
         where,
       ].join('\n'),
     };
   }
-  // No checks: the check was stopped while it built (check.js stoppedReport).
+  // No checks: the check was stopped while it built (check.js leftReport).
   const checks = !report.check ? 'did not finish' : report.check.passed ? 'pass' : 'FAIL';
   const release = report.version ? `release ${report.version}` : 'Army files';
   return {
