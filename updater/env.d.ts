@@ -4,8 +4,9 @@
 
 /** The parts of the R2 bucket binding (ARMY) armyBucket uses. */
 interface ArmyR2Bucket {
-  get(key: string): Promise<{text(): Promise<string>} | null>;
-  put(key: string, value: string, options?: {httpMetadata?: {contentType?: string}}): Promise<unknown>;
+  get(key: string): Promise<{text(): Promise<string>; etag: string} | null>;
+  // Null, and nothing written, when onlyIf fails.
+  put(key: string, value: string, options?: {httpMetadata?: {contentType?: string}; onlyIf?: {etagMatches?: string; etagDoesNotMatch?: string}}): Promise<{etag: string} | null>;
   list(options: {prefix?: string; delimiter?: string; cursor?: string}): Promise<{delimitedPrefixes: string[]; truncated: boolean; cursor?: string}>;
 }
 

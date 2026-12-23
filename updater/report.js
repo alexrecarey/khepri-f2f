@@ -106,8 +106,12 @@ export function reportMail(report) {
         '',
         `  ${report.error}`,
         '',
-        `No whole snapshot was written: the newest is still ${report.baseline ?? 'none'}. A download cut short leaves its files in ` +
-          `raw/${report.id}/ with no manifest, which no check or build reads. It tries again tomorrow, or now from its status page.`,
+        // Finishing what an earlier check left (check.js leftBehind): it is not reported yet.
+        report.snapshot
+          ? `It was finishing snapshot ${report.snapshot}, which an earlier check downloaded and did not report: the next check reports it ` +
+            '(tomorrow, or now from its status page).'
+          : `No whole snapshot was written: the newest is still ${report.baseline ?? 'none'}. A download cut short leaves its files in ` +
+            `raw/${report.id}/ with no manifest, which no check or build reads. It tries again tomorrow, or now from its status page.`,
         '',
         where,
       ].join('\n'),

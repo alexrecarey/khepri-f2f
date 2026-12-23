@@ -71,7 +71,8 @@ function outcomeLine(state, now) {
   switch (state.outcome) {
     case 'unchanged': return `nothing new since snapshot ${state.baseline}.`;
     case 'changed': return 'new files: a new snapshot and a report.';
-    case 'failed': return 'it failed: see the report.';
+    case 'failed': return state.snapshot ? `it failed while it finished snapshot ${state.snapshot}: see the report. The next check finishes it.`
+      : 'it failed: see the report.';
     case 'checking': return runs ? 'asking the Army API: it is still running.'
       : 'it was stopped (out of memory or CPU time) before it finished: the next check finishes what it left.';
     case 'building': return runs ? `building and checking the new snapshot ${state.snapshot}.`

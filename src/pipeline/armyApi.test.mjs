@@ -13,7 +13,9 @@ const OLD_AT = '2026-12-17T15:56:16.834Z';
 const OLD = '20261217T155616Z';
 
 /**
- * A store in memory, holding `keys`; records each put.
+ * A store in memory, holding `keys`; records each put. `get` rejects for a
+ * key it doesn't hold (a snapshot.js Get), `find` answers null (a
+ * Baseline's).
  * @param {Map<string, string>} [keys]
  */
 function store(keys = new Map()) {
@@ -28,6 +30,8 @@ function store(keys = new Map()) {
       if (text === undefined) throw new Error(`${key} is not in the store`);
       return text;
     },
+    /** @param {string} key */
+    find: async (key) => keys.get(key) ?? null,
     /** @param {string} key @param {string} text */
     put: async (key, text) => {
       puts.push(key);
@@ -41,7 +45,7 @@ async function baselineStore() {
   const s = store(new Map([...SERVED].map(([p, text]) => [snapshotKey(OLD, p), text])));
   const manifest = await makeManifest(s.get, {fetchedAt: OLD_AT, languages: LANGS, factions: FACTIONS});
   s.keys.set(snapshotKey(OLD, 'manifest'), JSON.stringify(manifest));
-  return {store: s, baseline: {snapshot: {id: OLD, manifest}, get: s.get}};
+  return {store: s, baseline: {snapshot: {id: OLD, manifest}, get: s.find}};
 }
 
 test('a metadata file\'s ETag is Express\'s: the length in hex and the SHA-1, base64, cut to 27 characters', async () => {
@@ -149,4 +153,26 @@ test('a baseline file that isn\'t the one its manifest names is downloaded again
     assert.equal(s.keys.get(snapshotKey(ID, path)), SERVED.get(path));
     assert.deepEqual(snapshot?.manifest.files[path], baseline.snapshot.manifest.files[path]);
   }
+});
+
+test('a baseline file gone from the store (its manifest still names it) is downloaded again, as a change', async () => {
+  const path = factionPath('es', 801);
+  const {store: s, baseline} = await baselineStore();
+  s.keys.delete(snapshotKey(OLD, path));
+  const {snapshot, changed} = await downloadSnapshot({fetch: api(SERVED).fetch, get: s.get, put: s.put}, AT, baseline);
+  assert.deepEqual(changed, [path]);
+  assert.equal(s.keys.get(snapshotKey(ID, path)), SERVED.get(path));
+  assert.deepEqual(snapshot?.manifest.files[path], baseline.snapshot.manifest.files[path]);
+});
+
+test('a store that fails to answer for a baseline file stops the download before the manifest', async () => {
+  const path = factionPath('es', 801);
+  const {store: s, baseline} = await baselineStore();
+  /** @param {string} key */
+  const failing = async (key) => {
+    if (key === snapshotKey(OLD, path)) throw new Error('R2 is down');
+    return s.find(key);
+  };
+  await assert.rejects(downloadSnapshot({fetch: api(SERVED).fetch, get: s.get, put: s.put}, AT, {...baseline, get: failing}), /^Error: R2 is down$/);
+  assert.equal(s.keys.has(snapshotKey(ID, 'manifest')), false);
 });

@@ -193,12 +193,13 @@ Army release, so nobody has to. Once a day (05:23 UTC) and whenever its
 status page's "Check now" is pressed, it runs `updater/check.js`:
 
 1. It writes its state, `updater/state.json`, as running (`checking`),
-   then asks the Army API for each of the 94 files, one at a time, and
+   only over the state it read (R2's `onlyIf` on its ETag, or on there
+   being none yet), then asks the Army API for each of the 94 files, one at a time, and
    compares each with the newest whole snapshot in R2. Only a language's
    metadata answers `If-None-Match` with 304; an army's file comes back
    whole whatever is sent (`src/pipeline/armyApi.js`), so a day with
    nothing new downloads every army: 22 MB, 3 MB on the wire (gzip), and
-   two writes of the state. No cheaper signal is reliable: an army's
+   three writes of the state. No cheaper signal is reliable: an army's
    version is in its first bytes, but a Range request gets the whole file
    too, and the metadata holds no army's units.
 2. When something is new, the download becomes a new snapshot `raw/<id>/`,
@@ -208,10 +209,11 @@ status page's "Check now" is pressed, it runs `updater/check.js`:
    manifest: no whole snapshot. The files it had downloaded stay in
    `raw/<id>/` with no manifest, which no check or build reads; delete
    such a folder by hand if you like. A baseline file that isn't the one
-   its manifest names counts as changed, so the new snapshot holds it
-   whole.
+   its manifest names, or is gone from R2, counts as changed, so the new
+   snapshot holds it whole.
 3. It says so in its state (`building`), builds the snapshot and runs the
-   army invariants, as a production build does (`buildSnapshot`).
+   army invariants, as a production build does (`buildSnapshot`), then
+   says `checking` again: `building` covers the build only.
 4. It writes a report, `reports/<id>.json`: the release's version, whether
    the checks pass and their problems, what changed since the live
    snapshot (`src/pipeline/changelog.js`: units, profiles and loadouts
@@ -235,11 +237,15 @@ the last check's start. A GET writes nothing.
 A check can be stopped anywhere (out of memory or CPU time) with no chance
 to report, and its state then still says it runs. A state that says so for
 less than 15 minutes is a check still running: another (the cron during a
-manual check, "Check now" twice) writes and sends nothing. Older, the next
+manual check, "Check now" twice) writes and sends nothing; of two begun
+at once, the one whose state R2 takes second does nothing. Older, the next
 check finishes what it left before it asks the API: the email of the report
 it wrote; else the report on the snapshot it made, built and checked, or,
 if the build is where it stopped, reported without one ("checks did not
-finish"). An email that couldn't be sent is sent again by the next check.
+finish"). A check that fails while it finishes one (R2 doesn't answer)
+mails its failure, and its state still names the snapshot, for the next
+check to report. An email that couldn't be sent is sent again by the next
+check.
 
 Measured in workerd (`node scripts/updater/measure.mjs`: wrangler dev, its
 local R2 and a fake Army API that answers as CB's does, serving the
