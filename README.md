@@ -140,7 +140,7 @@ any other commit unless given `--force-branch`):
 
 ```
 yarn fetch-army --offline <id> --publish   # or --publish on a new download
-curl -fsS -X POST "$DEPLOY_HOOK"           # production rebuilds from it (main's deploy hook)
+curl -fsS -X POST "$DEPLOY_HOOK"           # production rebuilds from it (main's deploy hook, or the updater's "Rebuild now")
 gh workflow run crests.yml                 # its new unit crests to R2 now (see below)
 npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
 ```
@@ -224,7 +224,8 @@ status page's "Check now" is pressed, it runs `updater/check.js`:
    added or removed, points, SWC, weapons...) and the email it sends.
 
 It never writes `live.json`: a release still goes live by hand, as above
-(`yarn fetch-army --publish` from main, then main's deploy hook). That download
+(`yarn fetch-army --publish` from main, then main's deploy hook, which the
+status page's "Rebuild now" POSTs to). That download
 has the same files, so the next check finds nothing new. A snapshot that
 fails the checks is kept: it is what the API serves, and the next check
 compares with it rather than report the same release again.
@@ -237,6 +238,25 @@ request leaves running is cancelled 30 s after the answer, too soon for a
 release). It is refused from another site's page, without a token Access
 signed for the application (`updater/access.js`), and within 10 minutes of
 the last check's start. A GET writes nothing.
+
+"Rebuild now" (`POST /rebuild`, `updater/deploy.js`) POSTs to main's deploy
+hook, once: Workers Builds builds main with the snapshot `live.json` names
+and deploys it, as a push to main does. It is refused as `POST /check` is
+(another site's page, no Access token), but not while a check runs: it
+writes `updater/deploy.json` (the snapshot, the build's id, when, how the
+hook answered and its status code), never the check's state, then sends
+the browser back to the status page (a 303), which shows that record, so a
+reload asks for no second build. The record is written even if the tab
+is closed while the hook answers (`ctx.waitUntil`). A build of main still
+queued is handed back rather than a second one started, and the page says
+so. A hook that answers an error, or doesn't answer in 20 s (it may have
+started one all the same: the dashboard says), is not retried: press it
+again. With no hook, or no `live.json` it can read (that build would stop
+before it deploys), nothing is asked for: a 502 that says why. The hook's
+URL is its credential, the secret `DEPLOY_HOOK`, which the Worker never
+writes to R2, mails, shows or logs
+(a failed fetch's message can name it, so only the status code is kept);
+its traces, which record each fetch's URL, are off (`updater/wrangler.jsonc`).
 
 A check can be stopped anywhere (out of memory or CPU time) with no chance
 to report, and its state then still says it runs. A state that says so for
@@ -287,13 +307,19 @@ and 50 subrequests; a release's check needs about 9 s and 530):
    `npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`
 4. The queue "Check now" uses:
    `npx wrangler@4.149.0 queues create khepri-army-checks`
-5. From a checkout of main:
+5. Main's deploy hook ("Rebuild now"; docs/workers-builds.md), as a secret
+   piped from where its URL is kept, never typed on a command line or in
+   the repo:
+   `npx wrangler@4.149.0 secret put DEPLOY_HOOK --config updater/wrangler.jsonc`.
+   Without it "Rebuild now" answers that there is no hook.
+6. From a checkout of main:
    `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`.
    `npx wrangler@4.149.0 tail --config updater/wrangler.jsonc` follows its
    logs.
 
 It reads and writes the R2 bucket `khepri-army` (binding `ARMY`), but
-writes only `raw/`, `reports/` and `updater/state.json`.
+writes only `raw/`, `reports/`, `updater/state.json` (a check's) and
+`updater/deploy.json` ("Rebuild now"'s).
 
 # Contributing
 

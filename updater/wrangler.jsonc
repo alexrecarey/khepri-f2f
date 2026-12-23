@@ -1,6 +1,7 @@
 // The army updater (index.js), its own Worker: a check of Corvus Belli's
 // Army files once a day, and when its status page's "Check now" asks.
 // Report-only: it writes new snapshots and reports to R2, never live.json.
+// Its "Rebuild now" POSTs to main's deploy hook, the secret DEPLOY_HOOK.
 // Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
 // "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
@@ -55,5 +56,7 @@
   "routes": [{"pattern": "army-updater.infinitythecalculator.com", "custom_domain": true}],
   "workers_dev": false,
   "preview_urls": false,
-  "observability": {"enabled": true}
+  // Logs on; traces off: a trace records each fetch's whole URL, and the
+  // deploy hook's URL is its credential (deploy.js).
+  "observability": {"enabled": true, "traces": {"enabled": false}}
 }
