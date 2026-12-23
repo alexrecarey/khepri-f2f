@@ -29,11 +29,13 @@
   "send_email": [{"name": "REPORT_EMAIL"}],
   "vars": {
     "REPORT_FROM": "army-updater@infinitythecalculator.com",
-    // The Access application on the Worker's hostname (access.js): the
-    // team's domain (<name>.cloudflareaccess.com) and the application's
-    // AUD tag, from its settings. Empty, "Check now" is refused.
-    "ACCESS_TEAM": "",
-    "ACCESS_AUD": ""
+    // The Access application on the Worker's hostname (access.js), made
+    // 2026-12-23: the Zero Trust team's domain and the application's AUD
+    // tag, both from the Zero Trust dashboard. Neither is a secret: access.js
+    // checks the token against the team's public keys. A new application
+    // means new values; empty, "Check now" is refused.
+    "ACCESS_TEAM": "kheprinanotech.cloudflareaccess.com",
+    "ACCESS_AUD": "0159f620f96cd20a914ffd174b6b6acf0dfc7607582fc38ded8ae7898b1b788e"
   },
   // A release's check (download, build, checks, diff) took 7 to 9 s of CPU
   // in workerd, a day with nothing new 0.7 to 0.9 s: every army is
