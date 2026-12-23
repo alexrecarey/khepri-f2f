@@ -17,6 +17,11 @@ interface UpdaterEnv {
   REPORT_FROM: string;
   // A secret: who they go to.
   REPORT_TO: string;
+  // The queue "Check now" asks on (its producer binding).
+  CHECKS: {send(body: string): Promise<void>};
+  // vars: the Access team's domain and the application's AUD tag (access.js).
+  ACCESS_TEAM: string;
+  ACCESS_AUD: string;
 }
 
 declare module 'cloudflare:email' {

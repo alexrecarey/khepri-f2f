@@ -4,9 +4,10 @@
 //
 //   1. The newest snapshot in R2 (khepri-army) is the baseline: what the Army
 //      API looked like when last downloaded, by fetch-army or by this Worker.
-//   2. downloadSnapshot (src/pipeline/armyApi.js, fetch-army's download)
-//      compares each file the API serves with the baseline's.
-//      Nothing new: nothing is written but the state (STATE).
+//   2. The state says the check runs (checking), then downloadSnapshot
+//      (src/pipeline/armyApi.js, fetch-army's download) compares each file
+//      the API serves with the baseline's. Nothing new: nothing else is
+//      written.
 //   3. Something new: the download is a new snapshot raw/<id>/ (whole once
 //      its manifest is written), and the state says it is being built
 //      (building). It is built and checked by buildSnapshot, as a
@@ -14,47 +15,88 @@
 //      names (src/pipeline/changelog.js); the report goes to
 //      reports/<id>.json and by email.
 //   4. A failure before the snapshot is whole (the API answers an error, a
-//      file isn't an army) writes no snapshot; it is reported the same way.
+//      file isn't an army) leaves no whole snapshot; it is reported the same
+//      way.
 //
 // A check that fails the checks keeps its snapshot: it is still what the
 // API serves, so the next check compares with it and doesn't report the same
-// release again. So does a check stopped while it builds (a Worker out of
-// memory or CPU time ends where it is): the state still says building, and
-// the next check reports that snapshot instead of asking the API.
+// release again.
+//
+// A check can be stopped anywhere: a Worker out of memory or CPU time ends
+// where it is, with no chance to report. Its state still says it runs and
+// names the snapshot it was making, so the next check finishes what it left
+// (leftBehind) before it asks the API: the email of the report it wrote, or
+// the report on the snapshot it made, built and checked unless the build is
+// where it stopped (it would stop the same way). A state that says a check
+// runs and is younger than RUN_MS is a check still running: another writes
+// and sends nothing.
 //
 // Memory: a Worker has 128 MB. The build holds the most (both languages'
 // files and the army), so it runs alone and only the army leaves it; the
 // live snapshot's army is built after (English only, unchecked) for the diff.
 import * as v from 'valibot';
-import {parseOr} from '../src/lib/parse.js';
+import {parseJsonOr} from '../src/lib/parse.js';
 import {downloadSnapshot} from '../src/pipeline/armyApi.js';
 import {compactArmy} from '../src/pipeline/buildArmy.js';
 import {armyChangelog, versionRange} from '../src/pipeline/changelog.js';
 import {builtReport} from '../src/pipeline/report.js';
-import {LIVE, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
+import {LIVE, SNAPSHOT_ID, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {changeSummary, reportMail, utcTime} from './report.js';
 
 // The last check, for the status page and the next check.
 export const STATE = 'updater/state.json';
-/** @param {string} id a check's id (snapshotId of when it ran) */
+/** @param {string} id a report's: the check that found it (snapshotId of when it ran) */
 export const reportKey = (id) => `reports/${id}.json`;
 
+// The longest a check can run: the wall time Cloudflare gives a Cron
+// Trigger and a Queue consumer (15 minutes). A state that says a check runs
+// and is older than this is a check that was stopped.
+export const RUN_MS = 15 * 60_000;
+// A check asked for by hand (POST /check, status.js) starts no sooner than
+// this after the last one began, so pressing "Check now" again, or anyone
+// Access lets in by mistake, never downloads the Army more often.
+export const MANUAL_GAP_MS = 10 * 60_000;
 export const StateSchema = v.object({
+  // When the check began.
   checkedAt: v.pipe(v.string(), v.isoTimestamp()),
   // unchanged: nothing new; changed: a new snapshot; failed: none could be
-  // made; building: a new snapshot, snapshotId(checkedAt), being built and
-  // checked. A check stopped there (out of memory or CPU time) leaves it so,
-  // and the next check reports that snapshot.
-  outcome: v.picklist(['unchanged', 'changed', 'failed', 'building']),
+  // made; checking: asking the API; building: building and checking a new
+  // snapshot. The last two are a check that runs, or one that was stopped
+  // (older than RUN_MS): the next check finishes what it left.
+  outcome: v.picklist(['unchanged', 'changed', 'failed', 'checking', 'building']),
   // The snapshot the API was compared with.
   baseline: v.nullable(v.string()),
+  // While it runs: the snapshot it makes (checking) or builds (building).
+  snapshot: v.nullable(v.pipe(v.string(), v.regex(SNAPSHOT_ID))),
   // The newest report (this check's or an earlier one's) and its subject.
   report: v.nullable(v.string()),
   subject: v.nullable(v.string()),
-  // Why that report's email wasn't sent.
+  // Why that report's email wasn't sent: the next check sends it again.
   mailError: v.nullable(v.string()),
 });
 /** @typedef {v.InferOutput<typeof StateSchema>} State */
+// A stored report as the next check reads it, to send its email again.
+const StoredMailSchema = v.looseObject({mail: v.object({subject: v.string(), text: v.string()})});
+
+/**
+ * Whether a check ran with this state: it runs, or ran until it was stopped.
+ * @param {State | null} state
+ * @returns {state is State}
+ */
+const ran = (state) => state?.outcome === 'checking' || state?.outcome === 'building';
+/**
+ * Whether the state is of a check that still runs at `at`.
+ * @param {State | null} state
+ * @param {Date} at
+ */
+export const isRunning = (state, at) => ran(state) && at.getTime() - Date.parse(state.checkedAt) < RUN_MS;
+/**
+ * When (ms since the epoch) a check asked for by hand may start after the
+ * one `state` is of: once that one can't be running any more, and
+ * MANUAL_GAP_MS after it began.
+ * @param {State | null} state
+ */
+export const manualFrom = (state) => (state === null ? 0 : Date.parse(state.checkedAt) + (ran(state) ? RUN_MS : MANUAL_GAP_MS));
 
 /**
  * The R2 bucket khepri-army, as the updater reads and writes it.
@@ -97,13 +139,13 @@ export const armyBucket = (r2) => ({
  * @property {Bucket} bucket
  * @property {typeof fetch} fetch the Army API's
  * @property {() => Date} now
- * @property {(mail: {subject: string, text: string}) => Promise<void>} send emails the owner (REPORT_TO)
+ * @property {(mail: Mail) => Promise<void>} send emails the owner (REPORT_TO)
  * @property {typeof buildSnapshot} [build] for the tests
  */
 
 /**
  * @typedef {object} Report reports/<id>.json
- * @property {string} id the check's: when it ran, as a snapshot id
+ * @property {string} id the check's that found it: when it ran, as a snapshot id
  * @property {string} checkedAt
  * @property {'changed' | 'failed'} outcome a new snapshot, or a check that couldn't make one
  * @property {string | null} snapshot the new snapshot (raw/<id>/)
@@ -116,6 +158,7 @@ export const armyBucket = (r2) => ({
  * @property {ReturnType<typeof changeSummary> | null} summary the changes counted, with names
  * @property {string | null} error what stopped the check or one of its steps
  */
+/** @typedef {{subject: string, text: string}} Mail */
 
 const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));
 
@@ -144,19 +187,21 @@ export async function newestSnapshot(bucket) {
 }
 
 /**
+ * What a key the updater wrote holds, read with `schema`; null when it isn't
+ * there or can't be read.
+ * @template {v.GenericSchema} S
+ * @param {S} schema
+ * @param {string | null} text the key's
+ * @returns {v.InferOutput<S> | null}
+ */
+const stored = (schema, text) => (text === null ? null : parseJsonOr(schema, text, null));
+
+/**
  * The last check's state, or null when there is none it can read.
  * @param {Bucket} bucket
  * @returns {Promise<State | null>}
  */
-export async function lastState(bucket) {
-  const text = await bucket.get(STATE);
-  if (text === null) return null;
-  try {
-    return parseOr(StateSchema, JSON.parse(text), null);
-  } catch {
-    return null;
-  }
-}
+export const lastState = async (bucket) => stored(StateSchema, await bucket.get(STATE));
 
 /**
  * The new snapshot built and checked as a production build would. Only the
@@ -201,7 +246,7 @@ async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot) 
   const {army, check} = await buildChecked(reader(bucket), snapshot, build);
   /** @type {Report} */
   const report = {...found, outcome: 'changed', snapshot: snapshot.id, live: null, version: null, check, changes: null, summary: null, error: null};
-  if (!army) return report;
+  if (!army) return {...report, error: 'No army was built, so what changed since the live snapshot is not known.'};
   try {
     const {live, changes} = await sinceLive(bucket, army);
     return {...report, live, version: versionRange(army), changes, summary: changes && changeSummary(changes)};
@@ -211,59 +256,116 @@ async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot) 
 }
 
 /**
- * The report on the snapshot a check made and never finished building: a
- * Worker over its memory or CPU time is stopped where it is, with no chance
- * to report. It isn't built again (it would stop the same way, and never be
- * reported); its files are compared with the baseline's by their manifests.
+ * The API paths whose file in `snapshot` isn't the one in `baseline`, by
+ * their manifests.
  * @param {Bucket} bucket
- * @param {State} last the stopped check's state (outcome building)
- * @param {{id: string, checkedAt: string}} found
+ * @param {import('../src/pipeline/snapshot.js').Snapshot} snapshot
+ * @param {string | null} baseline
+ */
+async function changedSince(bucket, {manifest: {files: after}}, baseline) {
+  const before = baseline === null ? {} : (await openSnapshot(reader(bucket), baseline)).manifest.files;
+  return Object.keys(after).filter((p) => !sameFile(after[p], before[p]));
+}
+
+/**
+ * What a stopped check (its state says it runs, older than RUN_MS) left for
+ * the next to finish: the report it wrote, whose email may not have gone;
+ * else the snapshot it made, whole, and whether the build is where it
+ * stopped, with the snapshot it was compared with; else nothing (it stopped
+ * before its snapshot was whole, or found nothing new: the next check asks
+ * the API again).
+ * @param {Bucket} bucket
+ * @param {State} last
+ * @returns {Promise<{reported: string} | Left | null>}
+ */
+async function leftBehind(bucket, last) {
+  // A check's snapshot is named after its time (downloadSnapshot).
+  const id = last.snapshot ?? snapshotId(last.checkedAt);
+  if (await bucket.get(reportKey(id)) !== null) return {reported: id};
+  const manifest = await bucket.get(snapshotKey(id, 'manifest'));
+  return manifest === null ? null : {snapshot: await openSnapshot(async () => manifest, id), built: last.outcome === 'building', baseline: last.baseline};
+}
+/** @typedef {{snapshot: import('../src/pipeline/snapshot.js').Snapshot, built: boolean, baseline: string | null}} Left */
+
+/**
+ * The report on the snapshot a stopped check made, written by the next
+ * check as the stopped one's (its id and time). It is built and checked,
+ * unless the build is where the check stopped: a Worker over its memory or
+ * CPU time is stopped where it is, so it isn't built again (it would stop
+ * the same way, and never be reported), and the report says so.
+ * @param {IO} io
+ * @param {Left} left
  * @returns {Promise<Report>}
  */
-async function stoppedReport(bucket, last, found) {
-  const read = reader(bucket);
-  // A check's snapshot is named after its time (downloadSnapshot).
-  const made = snapshotId(last.checkedAt);
-  const files = async (/** @type {string | null} */ id) => (id === null ? {} : (await openSnapshot(read, id)).manifest.files);
-  const [after, before] = await Promise.all([files(made), files(last.baseline)]);
-  const changedFiles = Object.keys(after).filter((p) => !sameFile(after[p], before[p]));
-  return {...found, outcome: 'changed', snapshot: made, baseline: last.baseline, changedFiles, live: null, version: null, check: null, changes: null, summary: null,
-    error: `The check of ${utcTime(last.checkedAt)} downloaded this snapshot, then was stopped while it built and checked it: a Worker that runs out of ` +
+async function leftReport(io, {snapshot, built, baseline}) {
+  const {fetchedAt} = snapshot.manifest;
+  const found = {id: snapshot.id, checkedAt: fetchedAt, baseline, changedFiles: await changedSince(io.bucket, snapshot, baseline)};
+  if (!built) return snapshotReport(io, found, snapshot);
+  return {...found, outcome: 'changed', snapshot: snapshot.id, live: null, version: null, check: null, changes: null, summary: null,
+    error: `The check of ${utcTime(fetchedAt)} downloaded this snapshot, then was stopped while it built and checked it: a Worker that runs out of ` +
       'memory (128 MB) or of CPU time (updater/wrangler.jsonc) stops with no chance to report. It is not built again here: yarn fetch-army ' +
       'downloads the same files and checks them locally.'};
 }
 
 /**
- * One check. Returns the state it wrote.
+ * The last report's email, sent again when it wasn't (`mailError`).
  * @param {IO} io
- * @returns {Promise<State>}
+ * @param {{report: string | null, subject: string | null, mailError: string | null}} last
  */
-export async function check(io) {
-  const {bucket, fetch: fetchFn, now, send} = io;
-  const checkedAt = now().toISOString();
-  const id = snapshotId(checkedAt);
+async function sendAgain({bucket, send}, last) {
+  if (last.report === null || last.mailError === null) return last;
+  const report = stored(StoredMailSchema, await bucket.get(reportKey(last.report)));
+  if (!report) return {...last, mailError: `${reportKey(last.report)} can't be read to send its email again`};
+  return {report: last.report, subject: report.mail.subject, mailError: await send(report.mail).then(() => null, message)};
+}
+
+/**
+ * One check, unless another runs (isRunning) or, for one asked for by hand
+ * (`manual`), the last began too recently (manualFrom): then nothing is
+ * written nor sent. Returns the state it wrote, or else the last one.
+ * @param {IO} io
+ * @param {{manual?: boolean}} [how]
+ * @returns {Promise<State | null>}
+ */
+export async function check(io, {manual = false} = {}) {
+  const {bucket} = io;
   const last = await lastState(bucket);
+  const now = io.now();
+  if (isRunning(last, now) || (manual && now.getTime() < manualFrom(last))) return last;
+  const checkedAt = now.toISOString();
+  const id = snapshotId(checkedAt);
   // What the state keeps of the last report while there is no new one.
-  const kept = {report: last?.report ?? null, subject: last?.subject ?? null, mailError: last?.mailError ?? null};
+  let kept = {report: last?.report ?? null, subject: last?.subject ?? null, mailError: last?.mailError ?? null};
+  /** @param {Pick<State, 'outcome' | 'baseline' | 'snapshot'>} running */
+  const save = (running) => bucket.put(STATE, JSON.stringify({checkedAt, ...running, ...kept}));
+  // A state that can't say a snapshot is being built is no reason not to
+  // report it: if this check is stopped, the next builds it again.
+  const saveBuilding = (/** @type {string | null} */ baseline, /** @type {string} */ snapshot) => save({outcome: 'building', baseline, snapshot})
+    .catch((e) => console.error(`The state could not say ${snapshot} is being built: ${message(e)}`));
   /** @type {string | null} */
   let baseline = null;
   /** @type {Report | null} */
   let report = null;
   try {
-    if (last?.outcome === 'building') {
-      // The last check was stopped: its report is this check, and the API
-      // is asked at the next.
-      baseline = last.baseline;
-      report = await stoppedReport(bucket, last, {id, checkedAt});
+    const left = ran(last) ? await leftBehind(bucket, last) : null;
+    // That report's email, sent again if it wasn't, or if its check was
+    // stopped before it could say.
+    kept = await sendAgain(io, left && 'reported' in left ? {report: left.reported, subject: null, mailError: 'Its check was stopped before it could say.'} : kept);
+    if (left && 'snapshot' in left) {
+      // Its report is this check's; the API is asked at the next.
+      baseline = left.baseline;
+      await saveBuilding(baseline, left.snapshot.id);
+      report = await leftReport(io, left);
     } else {
       const base = await newestSnapshot(bucket);
       baseline = base?.id ?? null;
+      // Before anything is downloaded, so a snapshot this check makes is
+      // named by the state until it is reported.
+      await save({outcome: 'checking', baseline, snapshot: id});
       const read = reader(bucket);
-      const {snapshot, changed} = await downloadSnapshot({fetch: fetchFn, get: read, put: bucket.put}, checkedAt, base && {snapshot: base, get: read});
+      const {snapshot, changed} = await downloadSnapshot({fetch: io.fetch, get: read, put: bucket.put}, checkedAt, base && {snapshot: base, get: read});
       if (snapshot) {
-        /** @type {State} */
-        const building = {checkedAt, outcome: 'building', baseline, ...kept};
-        await bucket.put(STATE, JSON.stringify(building));
+        await saveBuilding(baseline, id);
         report = await snapshotReport(io, {id, checkedAt, baseline, changedFiles: changed}, snapshot);
       }
     }
@@ -272,15 +374,16 @@ export async function check(io) {
   }
   if (!report) {
     /** @type {State} */
-    const state = {checkedAt, outcome: 'unchanged', baseline, ...kept};
+    const state = {checkedAt, outcome: 'unchanged', baseline, snapshot: null, ...kept};
     await bucket.put(STATE, JSON.stringify(state));
     return state;
   }
-  await bucket.put(reportKey(id), JSON.stringify(report));
+  // The email is kept in the report, for a check to send it again.
   const mail = reportMail(report);
-  const mailError = await send(mail).then(() => null, message);
+  await bucket.put(reportKey(report.id), JSON.stringify({...report, mail}));
+  const mailError = await io.send(mail).then(() => null, message);
   /** @type {State} */
-  const state = {checkedAt, outcome: report.outcome, baseline, report: id, subject: mail.subject, mailError};
+  const state = {checkedAt, outcome: report.outcome, baseline, snapshot: null, report: report.id, subject: mail.subject, mailError};
   await bucket.put(STATE, JSON.stringify(state));
   return state;
 }
