@@ -16,11 +16,15 @@
     {"binding": "ARMY", "bucket_name": "khepri-army"}
   ],
   // "Check now" puts a message on this queue and the Worker, its consumer,
-  // runs the check (index.js): one at a time, at once, never retried.
+  // runs the check (index.js): one at a time, at once, never retried. The
+  // consumer catches a check's errors and acks the batch, so a retry would
+  // only rerun a check the runtime killed (CPU, memory, 15 minutes, a
+  // deploy); the message is dropped instead, and the next check, the cron
+  // or "Check now", finishes what that one left (check.js).
   // Made once: npx wrangler@4.149.0 queues create khepri-army-checks
   "queues": {
     "producers": [{"binding": "CHECKS", "queue": "khepri-army-checks"}],
-    "consumers": [{"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1}]
+    "consumers": [{"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 0}]
   },
   // Email Routing on the zone; the recipient must be one of its verified
   // addresses. It is the secret REPORT_TO
