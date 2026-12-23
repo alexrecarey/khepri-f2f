@@ -148,8 +148,11 @@ npx wrangler@4.149.0 r2 object get khepri-army/live.json --pipe --remote
 snapshot when the environment has its read key, or what `ARMY_DATA` names
 (`ARMY_DATA=fixture yarn crests --dry-run` for the tests' fixture). The
 crests workflow (`.github/workflows/crests.yml`) runs it on R2's live
-snapshot every day at 07:00 UTC, so a release's new units have their crests
-within a day without that step; until then they show their faction's.
+snapshot every day, from 05:45 UTC (GitHub may start it hours late), so a
+release's new units have their crests within a day without that step; until
+then they show their faction's. 05:45 is after the army updater's 05:23
+check (below), which matters once the updater makes releases live. Mondays it
+also asks Corvus Belli whether any crest changed (`--check-changes`).
 
 `--publish` uploads the snapshot to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the last line

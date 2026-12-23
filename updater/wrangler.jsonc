@@ -8,7 +8,8 @@
   "name": "khepri-army-updater",
   "main": "index.js",
   "compatibility_date": "2026-09-01",
-  // Daily, at 05:23 UTC.
+  // Daily, at 05:23 UTC. The crests workflow (.github/workflows/crests.yml)
+  // runs from 05:45 UTC, after it: move both together.
   "triggers": {"crons": ["23 5 * * *"]},
   "r2_buckets": [
     // scripts/army/r2.mjs ARMY_BUCKET: the snapshots, live.json, reports/

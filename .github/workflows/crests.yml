@@ -6,10 +6,15 @@ name: crests
 # of units new in it, so a new unit has its crest within a day of its data.
 # Mondays, and by hand (Actions › crests › Run workflow): also ask Corvus
 # Belli (headers only) whether any crest changed and redo those; or, with
-# force, redo all crests, or the slugs given.
+# force, redo all crests, or the slugs given. From 05:45 UTC, the earliest
+# GitHub may start it (scheduled runs here have started hours late), after
+# the army updater's 05:23 check (updater/wrangler.jsonc). Monday is its own
+# schedule, and the step reads which one fired, not the date it runs on: a
+# run started late, past midnight, still checks on Monday's.
 on:
   schedule:
-    - cron: '0 7 * * *'   # daily, 07:00 UTC
+    - cron: '45 5 * * 1'       # Mondays: also --check-changes
+    - cron: '45 5 * * 0,2-6'   # the other days
   workflow_dispatch:
     inputs:
       force:
@@ -53,11 +58,12 @@ jobs:
         env:
           FORCE: ${{ inputs.force }}
           SLUGS: ${{ inputs.slugs }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ "$FORCE" = true ]; then
             # shellcheck disable=SC2086 # one argument per slug
             yarn crests --force $SLUGS
-          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$(date -u +%u)" = 1 ]; then
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$SCHEDULE" = '45 5 * * 1' ]; then
             yarn crests --check-changes
           else
             yarn crests
