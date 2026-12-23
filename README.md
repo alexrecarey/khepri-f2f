@@ -237,15 +237,16 @@ the last check's start. A GET writes nothing.
 A check can be stopped anywhere (out of memory or CPU time) with no chance
 to report, and its state then still says it runs. A state that says so for
 less than 15 minutes is a check still running: another (the cron during a
-manual check, "Check now" twice) writes and sends nothing; of two begun
-at once, the one whose state R2 takes second does nothing. Older, the next
+manual check, "Check now" twice) writes and sends nothing; of two begun at
+once, the one whose state R2 takes second does nothing. Older, the next
 check finishes what it left before it asks the API: the email of the report
 it wrote; else the report on the snapshot it made, built and checked, or,
 if the build is where it stopped, reported without one ("checks did not
 finish"). A check that fails while it finishes one (R2 doesn't answer)
 mails its failure, and its state still names the snapshot, for the next
 check to report. An email that couldn't be sent is sent again by the next
-check.
+check. The queue never retries a stopped check (`max_retries` 0): the
+next one, the cron or "Check now", finishes what it left.
 
 Measured in workerd (`node scripts/updater/measure.mjs`: wrangler dev, its
 local R2 and a fake Army API that answers as CB's does, serving the

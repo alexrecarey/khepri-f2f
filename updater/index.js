@@ -43,8 +43,9 @@ export default {
   },
   /**
    * One check for a batch, however many presses it holds; check.js refuses
-   * one too soon after the last. Never retried: a check reports its own
-   * failures, and the next day's runs anyway.
+   * one too soon after the last. Never retried (wrangler.jsonc
+   * max_retries 0): a check reports its own failures, and the next check
+   * finishes one the runtime killed.
    * @param {{ackAll(): void}} batch
    * @param {UpdaterEnv} env
    */
