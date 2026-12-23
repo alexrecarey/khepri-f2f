@@ -22,8 +22,9 @@ check run and prints the URL.
   key, else the tests' fixture with a warning.
 - `deploy:production` / `deploy:preview` run `wrangler deploy` / `wrangler
   preview` (the version `scripts/crests/config.mjs` pins) with the message
-  `<sha7> army <snapshot>`, from the record each build writes of the army
-  data it built (`dist-worker/army-source.json`, `scripts/army/source.mjs`
+  `<sha7> army <snapshot>`: the commit from `scripts/commit.mjs`, which
+  About shows too, and the army data from the record each build writes of
+  the data it built (`dist-worker/army-source.json`, `scripts/army/source.mjs`
   `BUILT_FROM`). Production refuses a build that record doesn't name as
   R2's snapshot, the fixture or a folder included
   (`scripts/cloudflare/deploy.mjs`).
@@ -68,7 +69,14 @@ token has no zone permissions, and the rule almost never changes.
   variables (`production_settings`, `previews_base_config`):
   [Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/),
   [configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
-  Builds sets `WORKERS_CI_COMMIT_SHA` and `WORKERS_CI_BRANCH`.
+  Builds sets `WORKERS_CI_COMMIT_SHA` and `WORKERS_CI_BRANCH`. Not
+  documented, observed 2026-12-23: a build the deploy hook starts sets
+  `WORKERS_CI_COMMIT_SHA` to the branch, `main`, not the commit (a push's
+  build sets the sha). `scripts/commit.mjs` uses it only when it is a sha,
+  and asks git otherwise. Documented: Builds clones the repository, and
+  git is in the image. Not yet observed: `git rev-parse HEAD` answering in
+  a hook's build. If it doesn't, the label is `main` and the deploy goes
+  ahead, with a warning in the build log.
 - Node from `.nvmrc` or `NODE_VERSION`; yarn from `packageManager` or
   `YARN_VERSION`, default 4.18.1; Ubuntu 24.04, no ImageMagick (the crests
   stay in GitHub Actions):
