@@ -4,6 +4,7 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
@@ -25,28 +26,41 @@ const NEXT_DAY = after(24 * 3600_000);
 
 /**
  * The R2 binding, as much of it as the updater uses, over a Map; records
- * each put. list() answers two folders a page, so the cursor is followed.
- * `stop` says what a put does instead: 'stop' never returns (the Worker is
- * stopped there), 'fail' rejects.
+ * each put. An object's ETag is its MD5, as R2's for a put; a put with
+ * onlyIf writes nothing and answers null unless the key's ETag is
+ * etagMatches, or isn't etagDoesNotMatch ('*': any, so only a key that
+ * isn't there). list() answers two folders a page, so the cursor is
+ * followed. `stop` says what a put does instead: 'stop' never returns (the
+ * Worker is stopped there), 'fail' rejects; `getFails`, which gets reject.
  * @param {Map<string, string>} [keys]
  * @param {(key: string, value: string) => 'stop' | 'fail' | undefined} [stop]
+ * @param {(key: string) => boolean} [getFails]
  */
-function fakeR2(keys = new Map(), stop = () => undefined) {
+function fakeR2(keys = new Map(), stop = () => undefined, getFails = () => false) {
   /** @type {string[]} */
   const puts = [];
+  const etag = (/** @type {string} */ key) => {
+    const text = keys.get(key);
+    return text === undefined ? null : createHash('md5').update(text).digest('hex');
+  };
   return {
     keys,
     puts,
     get: async (/** @type {string} */ key) => {
+      if (getFails(key)) throw new Error('R2 is down');
       const text = keys.get(key);
-      return text === undefined ? null : {text: async () => text};
+      return text === undefined ? null : {text: async () => text, etag: /** @type {string} */ (etag(key))};
     },
-    put: async (/** @type {string} */ key, /** @type {string} */ value) => {
+    put: async (/** @type {string} */ key, /** @type {string} */ value, /** @type {{onlyIf?: {etagMatches?: string, etagDoesNotMatch?: string}}} */ {onlyIf} = {}) => {
       const how = stop(key, value);
       if (how === 'stop') return new Promise(() => {});
       if (how === 'fail') throw new Error('R2 is down');
+      const now = etag(key);
+      if (onlyIf?.etagMatches !== undefined && now !== onlyIf.etagMatches) return null;
+      if (onlyIf?.etagDoesNotMatch !== undefined && now !== null && (onlyIf.etagDoesNotMatch === '*' || now === onlyIf.etagDoesNotMatch)) return null;
       puts.push(key);
       keys.set(key, value);
+      return {etag: /** @type {string} */ (etag(key))};
     },
     list: async (/** @type {{prefix?: string, delimiter?: string, cursor?: string}} */ {prefix = '', delimiter = '/', cursor}) => {
       const folders = [...new Set([...keys.keys()].filter((k) => k.startsWith(prefix) && k.indexOf(delimiter, prefix.length) >= 0)
@@ -166,15 +180,15 @@ function pages(r2, {at = new Date(AT), access = true} = {}) {
 const json = (/** @type {ReturnType<typeof fakeR2>} */ r2, /** @type {string} */ key) => JSON.parse(/** @type {string} */ (r2.keys.get(key)));
 const newFiles = [...PATHS.map((p) => snapshotKey(ID, p)), snapshotKey(ID, 'manifest')].sort();
 
-test('nothing new: one request per file (an ETag only for the metadata), and two writes, the state', async () => {
+test('nothing new: one request per file (an ETag only for the metadata), and three writes, the state', async () => {
   const r2 = await liveR2();
   const api = fakeApi(SERVED);
   const run = io(r2, api);
   const state = await checked(run.io);
   assert.equal(api.asked.length, PATHS.length);
   assert.ok(api.asked.every((a) => (a.etag !== null) === isMetadataPath(a.path)));
-  // The check runs, then nothing new.
-  assert.deepEqual(r2.puts, [STATE, STATE]);
+  // The check runs (the state it puts over the one it read), compares with OLD, then nothing new.
+  assert.deepEqual(r2.puts, [STATE, STATE, STATE]);
   assert.deepEqual(run.mails, []);
   assert.deepEqual(state, {checkedAt: AT, outcome: 'unchanged', baseline: OLD, snapshot: null, report: null, subject: null, mailError: null});
   assert.deepEqual(json(r2, STATE), state);
@@ -184,12 +198,12 @@ test('a new release that passes: its snapshot, then the report and the email; li
   const r2 = await liveR2();
   const run = io(r2, fakeApi(dearer()), {build: passingBuild});
   const state = await checked(run.io);
-  // The state while it checks, the snapshot (the manifest after its files),
-  // the state while it builds, then the report and the state.
-  assert.equal(r2.puts[0], STATE);
-  assert.deepEqual(r2.puts.slice(1, -3).sort(), newFiles);
-  assert.equal(r2.puts.indexOf(snapshotKey(ID, 'manifest')), PATHS.length + 1);
-  assert.deepEqual(r2.puts.slice(-3), [STATE, reportKey(ID), STATE]);
+  // The state that it runs, then that it checks against OLD, the snapshot (the manifest after its files),
+  // the state while it builds, then built, then the report and the state.
+  assert.deepEqual(r2.puts.slice(0, 2), [STATE, STATE]);
+  assert.deepEqual(r2.puts.slice(2, -4).sort(), newFiles);
+  assert.equal(r2.puts.indexOf(snapshotKey(ID, 'manifest')), PATHS.length + 2);
+  assert.deepEqual(r2.puts.slice(-4), [STATE, STATE, reportKey(ID), STATE]);
   assert.equal(r2.keys.get(LIVE), `{"snapshot":"${OLD}"}`);
   const report = json(r2, reportKey(ID));
   assert.deepEqual([report.outcome, report.snapshot, report.baseline, report.live, report.changedFiles], ['changed', ID, OLD, OLD, [factionPath('en', 101)]]);
@@ -304,7 +318,7 @@ test('stopped after its report was written: the next check sends the email again
   const r2 = await liveR2();
   void check(io(r2, fakeApi(dearer()), {build: passingBuild, mailStops: true}).io);
   for (let i = 0; i < 1000 && !r2.keys.has(reportKey(ID)); i++) await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.equal(json(r2, STATE).outcome, 'building');
+  assert.equal(json(r2, STATE).outcome, 'checking');
   const writes = r2.puts.length;
   const next = io(r2, fakeApi(dearer()), {build: async () => assert.fail('built again'), at: NEXT_DAY});
   const state = await checked(next.io);
@@ -351,7 +365,7 @@ test('a newer snapshot than live, with what the API serves: nothing is written a
   await holding(r2.keys, NEWER, NEWER_AT, dearer());
   const state = await checked(io(r2, fakeApi(dearer())).io);
   assert.deepEqual([state.outcome, state.baseline], ['unchanged', NEWER]);
-  assert.deepEqual(r2.puts, [STATE, STATE]);
+  assert.deepEqual(r2.puts, [STATE, STATE, STATE]);
 });
 
 test('an email that can\'t be sent: the report is written all the same, the state says why, and the next check sends it again', async () => {
@@ -397,6 +411,82 @@ test('no snapshot in R2 yet: every file is downloaded, and there is no live one 
   const report = json(r2, reportKey(ID));
   assert.deepEqual([report.baseline, report.live, report.changes, report.changedFiles.length], [null, null, null, PATHS.length]);
   assert.match(run.mails[0].text, /No live snapshot to compare with/);
+});
+
+test('a check that fails (R2 doesn\'t answer) while it finishes a snapshot a stopped one left: its state still names it, and the next reports it', async () => {
+  // What R2 fails to answer: the report the stopped check may have written
+  // (leftBehind), the baseline's manifest (the files changed since it).
+  for (const failing of [reportKey(ID), snapshotKey(OLD, 'manifest')]) {
+    // Stopped between its snapshot's manifest and the state that says it builds.
+    const r2 = await liveR2((key, value) => (stateSays('building')(key, value) ? 'stop' : undefined));
+    void check(io(r2, fakeApi(dearer()), {build: passingBuild}).io);
+    for (let i = 0; i < 1000 && !r2.keys.has(snapshotKey(ID, 'manifest')); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(json(r2, STATE).outcome, 'checking');
+    const failed = io(fakeR2(r2.keys, undefined, (key) => key === failing), fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+    const day2 = await checked(failed.io);
+    assert.deepEqual([day2.outcome, day2.snapshot, day2.baseline], ['failed', ID, OLD]);
+    assert.equal(r2.keys.has(reportKey(ID)), false);
+    assert.match(failed.mails[0].text, /It was finishing snapshot 20261222T052300Z, which an earlier check downloaded and did not report: the next check reports it/);
+    const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
+    assert.match(page, /it failed while it finished snapshot 20261222T052300Z: see the report\. The next check finishes it\./);
+    // R2 answers again: the snapshot is reported, as its check's, against
+    // OLD, and the API isn't asked.
+    const api = fakeApi(dearer());
+    const run = io(fakeR2(r2.keys), api, {build: passingBuild, at: after(2 * 24 * 3600_000)});
+    const day3 = await checked(run.io);
+    assert.deepEqual(api.asked, []);
+    const report = json(r2, reportKey(ID));
+    assert.deepEqual([report.outcome, report.snapshot, report.baseline, report.changedFiles, report.check.passed], ['changed', ID, OLD, [factionPath('en', 101)], true]);
+    assert.deepEqual(run.mails.map((m) => m.subject), ['Army data: new release 7.26351.308–7.26356.1, checks pass']);
+    assert.deepEqual([day3.outcome, day3.snapshot, day3.report], ['changed', null, ID]);
+    const day4 = await checked(io(fakeR2(r2.keys), fakeApi(dearer()), {at: after(3 * 24 * 3600_000)}).io);
+    assert.deepEqual([day4.outcome, day4.baseline, day4.report], ['unchanged', ID, ID]);
+  }
+});
+
+test('a build that passed and a report R2 doesn\'t take: the next check builds and reports it, not as stopped while it built', async () => {
+  const r2 = await liveR2((key) => (key === reportKey(ID) ? 'fail' : undefined));
+  await assert.rejects(check(io(r2, fakeApi(dearer()), {build: passingBuild}).io), /R2 is down/);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', ID]);
+  const api = fakeApi(dearer());
+  const next = io(fakeR2(r2.keys), api, {build: passingBuild, at: NEXT_DAY});
+  const state = await checked(next.io);
+  assert.deepEqual(api.asked, []);
+  const report = json(r2, reportKey(ID));
+  assert.deepEqual([report.outcome, report.check.passed, report.error], ['changed', true, null]);
+  assert.deepEqual(next.mails.map((m) => m.subject), ['Army data: new release 7.26351.308–7.26356.1, checks pass']);
+  assert.deepEqual([state.outcome, state.report], ['changed', ID]);
+});
+
+test('the cron and "Check now" begun at once, with or without a state yet: one checks and reports, the other writes and sends nothing', async () => {
+  const withState = await liveR2();
+  await check(io(withState, fakeApi(SERVED), {at: after(-24 * 3600_000)}).io);
+  for (const r2 of [await liveR2(), withState]) {
+    const cron = io(r2, fakeApi(dearer()), {build: passingBuild});
+    const manual = io(r2, fakeApi(dearer()), {build: passingBuild, at: after(1000)});
+    await Promise.all([check(cron.io), check(manual.io, {manual: true})]);
+    const made = [...r2.keys.keys()].filter((k) => k.endsWith('/manifest.json') && k !== snapshotKey(OLD, 'manifest'));
+    assert.equal(made.length, 1, made.join());
+    assert.equal([...r2.keys.keys()].filter((k) => k.startsWith('reports/')).length, 1);
+    assert.equal(cron.mails.length + manual.mails.length, 1);
+    assert.equal(json(r2, STATE).outcome, 'changed');
+  }
+});
+
+test('a baseline file gone from R2 is downloaded again, as a change, so the checks don\'t all fail; R2 failing to answer still fails the check', async () => {
+  const path = factionPath('es', 801);
+  const r2 = await liveR2();
+  r2.keys.delete(snapshotKey(OLD, path));
+  const run = io(r2, fakeApi(SERVED), {build: passingBuild});
+  const state = await checked(run.io);
+  assert.deepEqual([state.outcome, state.baseline, json(r2, reportKey(ID)).changedFiles], ['changed', OLD, [path]]);
+  assert.equal(r2.keys.get(snapshotKey(ID, path)), SERVED.get(path));
+  const day2 = await checked(io(r2, fakeApi(SERVED), {at: NEXT_DAY}).io);
+  assert.deepEqual([day2.outcome, day2.baseline], ['unchanged', ID]);
+  const down = await liveR2();
+  const failed = await checked(io(fakeR2(down.keys, undefined, (key) => key === snapshotKey(OLD, path)), fakeApi(SERVED)).io);
+  assert.equal(failed.outcome, 'failed');
+  assert.match(json(down, reportKey(ID)).error, /R2 is down/);
 });
 
 test('the status page and a report are read without a write or a request; GET /check does nothing', async () => {

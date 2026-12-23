@@ -78,19 +78,22 @@ async function apiFile(fetchFn, path, etag) {
 /**
  * @typedef {object} Baseline the snapshot a download is compared with
  * @property {Snapshot} snapshot
- * @property {Get} get the store that holds it
+ * @property {(key: string) => Promise<string | null>} get the store that
+ *   holds it: a key's text, or null when it isn't there; rejects on any
+ *   other failure
  */
 
 /**
  * The baseline's copy of a file, or null when it isn't the file its
- * manifest names (cut short, edited): such a copy is never sent as an ETag
- * nor copied into a new snapshot, and the file counts as changed.
+ * manifest names (gone, cut short, edited): such a copy is never sent as an
+ * ETag nor copied into a new snapshot, and the file counts as changed. A
+ * store that fails to answer still stops the download.
  * @param {Baseline} baseline
  * @param {string} path
  */
 async function baselineFile({snapshot, get}, path) {
   const text = await get(snapshotKey(snapshot.id, path));
-  return sameFile(await fileDigest(text), snapshot.manifest.files[path]) ? text : null;
+  return text !== null && sameFile(await fileDigest(text), snapshot.manifest.files[path]) ? text : null;
 }
 
 /**
@@ -140,7 +143,9 @@ export async function downloadSnapshot({fetch: fetchFn, get, put}, fetchedAt, ba
   for (const path of paths) {
     if (changed.includes(path)) continue;
     const {snapshot, get: getBaseline} = /** @type {Baseline} */ (baseline);
-    const text = await getBaseline(snapshotKey(snapshot.id, path));
+    const key = snapshotKey(snapshot.id, path);
+    const text = await getBaseline(key);
+    if (text === null) throw new Error(`${key} is gone from the baseline since it was compared`);
     await checkFile(snapshot, path, text);
     await put(snapshotKey(id, path), text);
   }
