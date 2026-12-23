@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FACTIONS, apiEtag, downloadSnapshot} from './armyApi.js';
-import {factionPath, makeManifest, metadataPath, snapshotKey} from './snapshot.js';
+import {factionPath, isMetadataPath, makeManifest, metadataPath, snapshotKey} from './snapshot.js';
 import {LANGS, PATHS, RAW as raw, SERVED, fakeApi as api} from './testArmyApi.mjs';
 
 const AT = '2026-12-22T05:23:00.000Z';
@@ -44,7 +44,7 @@ async function baselineStore() {
   return {store: s, baseline: {snapshot: {id: OLD, manifest}, get: s.get}};
 }
 
-test('the API\'s ETag is Express\'s: the length in hex and the SHA-1, base64, cut to 27 characters', async () => {
+test('a metadata file\'s ETag is Express\'s: the length in hex and the SHA-1, base64, cut to 27 characters', async () => {
   // As the etag package makes it for "hello world" (11 bytes).
   assert.equal(await apiEtag('hello world'), '"b-Kq5sNclPz7QV2+lfQIuc6R7oRu0"');
   // UTF-8 bytes: 'ñ' is 2.
@@ -65,14 +65,16 @@ test('without a baseline, every file is downloaded, one request each, then the m
   for (const p of PATHS) assert.equal(s.keys.get(snapshotKey(ID, p)), SERVED.get(p));
 });
 
-test('nothing new since the baseline: each file asked for with its ETag, answered 304, nothing written', async () => {
+test('nothing new since the baseline: the metadata asked for with its ETag (304), each army downloaded and compared by hash, nothing written', async () => {
   const cb = api(SERVED);
   const {store: s, baseline} = await baselineStore();
   const result = await downloadSnapshot({fetch: cb.fetch, get: s.get, put: s.put}, AT, baseline);
   assert.deepEqual(result, {snapshot: null, changed: []});
   assert.deepEqual(s.puts, []);
   assert.equal(cb.asked.length, PATHS.length);
-  for (const {path, etag} of cb.asked) assert.equal(etag, await apiEtag(/** @type {string} */ (SERVED.get(path))));
+  // The armies' ETags are of no use (they always come back whole): none is sent.
+  for (const {path, etag} of cb.asked) assert.equal(etag, isMetadataPath(path) ? await apiEtag(/** @type {string} */ (SERVED.get(path))) : null);
+  assert.deepEqual(cb.asked.filter((a) => a.etag !== null).map((a) => a.path), LANGS.map(metadataPath));
 });
 
 test('an API that answers 200 all the same: the files are compared by hash, nothing written', async () => {
@@ -135,10 +137,16 @@ test('an id the store already holds stops before any request: snapshots never ch
   assert.deepEqual([cb.asked, s.puts], [[], []]);
 });
 
-test('a baseline file that isn\'t the one its manifest names stops the download: it is never sent nor copied', async () => {
-  const {store: s, baseline} = await baselineStore();
-  s.keys.set(snapshotKey(OLD, metadataPath('en')), '{"factions": [], "weapons": []}');
-  await assert.rejects(downloadSnapshot({fetch: api(SERVED).fetch, get: s.get, put: s.put}, AT, baseline),
-    /raw\/20261217T155616Z\/infinity\/en\/metadata\.json: not the file the manifest names/);
-  assert.deepEqual(s.puts, []);
+test('a baseline file that isn\'t the one its manifest names is downloaded again, as a change: never sent as an ETag nor copied', async () => {
+  for (const path of [metadataPath('en'), factionPath('es', 801)]) {
+    const {store: s, baseline} = await baselineStore();
+    s.keys.set(snapshotKey(OLD, path), '{"version": "cut');
+    const cb = api(SERVED);
+    const {snapshot, changed} = await downloadSnapshot({fetch: cb.fetch, get: s.get, put: s.put}, AT, baseline);
+    assert.deepEqual(changed, [path]);
+    assert.equal(cb.asked.find((a) => a.path === path)?.etag, null);
+    // The new snapshot holds the file whole, and is the next baseline.
+    assert.equal(s.keys.get(snapshotKey(ID, path)), SERVED.get(path));
+    assert.deepEqual(snapshot?.manifest.files[path], baseline.snapshot.manifest.files[path]);
+  }
 });

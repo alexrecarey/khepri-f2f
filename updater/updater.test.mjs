@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
-import {LIVE, factionPath, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
+import {LIVE, factionPath, isMetadataPath, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
 import {STATE, armyBucket, check, reportKey} from './check.js';
 import {changeSummary, mimeMessage} from './report.js';
@@ -113,13 +113,13 @@ function io(r2, api, {build, mailFails} = {}) {
 const json = (/** @type {ReturnType<typeof fakeR2>} */ r2, /** @type {string} */ key) => JSON.parse(/** @type {string} */ (r2.keys.get(key)));
 const newFiles = [...PATHS.map((p) => snapshotKey(ID, p)), snapshotKey(ID, 'manifest')].sort();
 
-test('nothing new: one request per file, and one write, the state', async () => {
+test('nothing new: one request per file (an ETag only for the metadata), and one write, the state', async () => {
   const r2 = await liveR2();
   const api = fakeApi(SERVED);
   const run = io(r2, api);
   const state = await check(run.io);
   assert.equal(api.asked.length, PATHS.length);
-  assert.ok(api.asked.every((a) => a.etag !== null));
+  assert.ok(api.asked.every((a) => (a.etag !== null) === isMetadataPath(a.path)));
   assert.deepEqual(r2.puts, [STATE]);
   assert.deepEqual(run.mails, []);
   assert.deepEqual(state, {checkedAt: AT, outcome: 'unchanged', baseline: OLD, report: null, subject: null, mailError: null});
@@ -227,12 +227,9 @@ test('an API error or a file that isn\'t an army: no snapshot, a failure reporte
 test('a newer snapshot than live, with what the API serves: nothing is written again', async () => {
   const r2 = await liveR2();
   await holding(r2.keys, NEWER, NEWER_AT, dearer());
-  const api = fakeApi(dearer());
-  const state = await check(io(r2, api).io);
+  const state = await check(io(r2, fakeApi(dearer())).io);
   assert.deepEqual([state.outcome, state.baseline], ['unchanged', NEWER]);
   assert.deepEqual(r2.puts, [STATE]);
-  // The newer snapshot's ETags were sent, not live's.
-  assert.equal(api.asked.filter((a) => a.etag === null).length, 0);
 });
 
 test('an email that can\'t be sent: the report is written all the same, and the state says why', async () => {

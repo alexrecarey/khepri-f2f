@@ -192,11 +192,13 @@ rest of the copy (`src/i18n`, docs/i18n.md).
 Army release, so nobody has to. Once a day (05:23 UTC) and whenever its
 status page's "Check now" is pressed, it runs `updater/check.js`:
 
-1. It asks the Army API for each of the 94 files of the newest whole
-   snapshot in R2, each with the ETag of that snapshot's copy
-   (`If-None-Match`; the API answers 304 to a file that hasn't changed). A
-   day with nothing new is 94 empty answers and one write,
-   `updater/state.json`.
+1. It asks the Army API for each of the 94 files, one at a time, and
+   compares each with the newest whole snapshot in R2. Only a language's
+   metadata answers `If-None-Match` with 304; an army's file comes back
+   whole whatever is sent (`src/pipeline/armyApi.js`), so a day with
+   nothing new downloads every army: 22 MB, 3 MB on the wire (gzip), and
+   one write, `updater/state.json`. A baseline file that isn't the one its
+   manifest names counts as changed, so the new snapshot holds it whole.
 2. When something is new, the download becomes a new snapshot `raw/<id>/`,
    written as `yarn fetch-army` writes one, by the same code
    (`src/pipeline/armyApi.js`): the changed files from the API, the others
