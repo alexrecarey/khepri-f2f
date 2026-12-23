@@ -223,7 +223,8 @@ contributor PRs (#117, #118).
 - Long lists are capped (or virtualised).
 - Watch the main chunk (`yarn build`): don't ship disabled SDKs, whole icon
   packs, or dependencies nothing imports. Big data stays in lazy chunks and
-  under the PWA precache limit.
+  under the PWA precache limit (`src/lib/precache.js`; a release's army
+  chunk is held to it by `army/invariants.js` `armyChunkProblems`).
 
 ## Components and CSS
 - Components stay under ~200 lines; behaviour goes in hooks, repeated JSX in
