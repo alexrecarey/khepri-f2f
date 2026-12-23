@@ -2,7 +2,7 @@
 // README "The army updater"):
 //
 //   GET  /                     the status: what is live, the last check,
-//                              the last report
+//                              the last report, the emails not sent yet
 //   GET  /reports/<id>.json    a report as stored
 //   POST /check                asks for a check now (check.js), which runs
 //                              on its own (index.js): the page can close
@@ -89,9 +89,11 @@ async function statusPage({bucket, now}) {
   const last = state
     ? `<p>${escapeHtml(state.checkedAt)}: ${escapeHtml(outcomeLine(state, now()))}</p>`
     : '<p>None yet.</p>';
+  const link = (/** @type {string} */ id) => `<a href="/reports/${escapeHtml(id)}.json">${escapeHtml(id)}</a>`;
   const report = state?.report
-    ? `<p><a href="/reports/${escapeHtml(state.report)}.json">${escapeHtml(state.report)}</a>: ${escapeHtml(state.subject ?? '')}</p>` +
-      (state.mailError ? `<p>Its email was not sent: ${escapeHtml(state.mailError)} The next check sends it again.</p>` : '')
+    ? `<p>${link(state.report)}: ${escapeHtml(state.subject ?? '')}</p>` +
+      (state.unsent.length ? `<p>Emails not sent yet: ${state.unsent.map(link).join(', ')}${state.mailError ? ` (last failure: ${escapeHtml(state.mailError)})` : ''}. ` +
+        'The next check sends them again, oldest first.</p>' : '')
     : '<p>None yet.</p>';
   return page(`<p>Checks Corvus Belli's Army files once a day and reports what changed. Report-only: it never changes what production builds.</p>
 <h2>Live</h2>

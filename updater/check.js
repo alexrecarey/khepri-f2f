@@ -22,6 +22,12 @@
 // API serves, so the next check compares with it and doesn't report the same
 // release again.
 //
+// An email that can't be sent is named by the state (unsent) until a check
+// sends it: each check sends those again, oldest first, before it asks the
+// API, however many newer reports came meanwhile, and its state says at once
+// which went. A report R2 doesn't read is kept as an email not sent; one
+// gone from R2 is dropped, and so is the oldest past UNSENT_MAX.
+//
 // A check can be stopped anywhere: a Worker out of memory or CPU time ends
 // where it is, with no chance to report. Its state still says it runs and
 // names the snapshot it was making, so the next check finishes what it left
@@ -61,7 +67,10 @@ export const RUN_MS = 15 * 60_000;
 // this after the last one began, so pressing "Check now" again, or anyone
 // Access lets in by mistake, never downloads the Army more often.
 export const MANUAL_GAP_MS = 10 * 60_000;
-export const StateSchema = v.object({
+// The most emails not sent the state keeps, for each check to send again
+// (capped): a month of daily reports.
+export const UNSENT_MAX = 30;
+const StateFields = v.object({
   // When the check began.
   checkedAt: v.pipe(v.string(), v.isoTimestamp()),
   // unchanged: nothing new; changed: a new snapshot; failed: none could be
@@ -77,10 +86,21 @@ export const StateSchema = v.object({
   // The newest report (this check's or an earlier one's) and its subject.
   report: v.nullable(v.string()),
   subject: v.nullable(v.string()),
-  // Why that report's email wasn't sent: the next check sends it again.
+  // Why the last email that failed, of those the check tried, wasn't sent
+  // (R2 didn't read its report, or the email didn't go); null when all went.
   mailError: v.nullable(v.string()),
+  // The reports whose emails weren't sent, oldest first (in the order they
+  // were written), UNSENT_MAX at most: the next check sends each again.
+  unsent: v.optional(v.array(v.pipe(v.string(), v.regex(SNAPSHOT_ID)))),
 });
+// A state from before `unsent` (2026-12-23) has one email not sent at most:
+// its newest report's, when it says why (mailError).
+export const StateSchema = v.pipe(StateFields, v.transform(({unsent, ...state}) => ({
+  ...state,
+  unsent: unsent ?? (state.report !== null && state.mailError !== null ? [state.report] : []),
+})));
 /** @typedef {v.InferOutput<typeof StateSchema>} State */
+/** @typedef {Pick<State, 'report' | 'subject' | 'mailError' | 'unsent'>} Kept what a state keeps of the reports */
 // A stored report as the next check reads it, to send its email again.
 const StoredMailSchema = v.looseObject({mail: v.object({subject: v.string(), text: v.string()})});
 
@@ -338,15 +358,61 @@ async function leftReport(bucket, {snapshot, built}, baseline, buildReport) {
 }
 
 /**
- * The last report's email, sent again when it wasn't (`mailError`).
- * @param {IO} io
- * @param {{report: string | null, subject: string | null, mailError: string | null}} last
+ * `unsent` with the report `id` last, if it isn't there yet.
+ * @param {string[]} unsent
+ * @param {string} id
  */
-async function sendAgain({bucket, send}, last) {
-  if (last.report === null || last.mailError === null) return last;
-  const report = stored(StoredMailSchema, await bucket.get(reportKey(last.report)));
-  if (!report) return {...last, mailError: `${reportKey(last.report)} can't be read to send its email again`};
-  return {report: last.report, subject: report.mail.subject, mailError: await send(report.mail).then(() => null, message)};
+const andUnsent = (unsent, id) => (unsent.includes(id) ? unsent : [...unsent, id]);
+/**
+ * The newest UNSENT_MAX of `unsent`: each costs every check an R2 read and
+ * an email, so mail that keeps failing costs a check UNSENT_MAX of each at
+ * most, however long it fails. An older one is dropped (logged): its report
+ * stays in R2.
+ * @param {string[]} unsent
+ */
+function capped(unsent) {
+  for (const old of unsent.slice(0, -UNSENT_MAX)) console.error(`${reportKey(old)}'s email is not sent again: more than ${UNSENT_MAX} were not sent`);
+  return unsent.slice(-UNSENT_MAX);
+}
+
+/**
+ * The emails of the reports `kept` names as unsent, sent again oldest first;
+ * those that still can't be stay unsent, for the next check, each failure on
+ * its own: a report R2 doesn't read (it is read again) as an email not sent.
+ * A report that isn't there (deleted by hand) or keeps no email has none to
+ * send, now or later: it is dropped (logged). The newest report's subject is
+ * read from its email (a stopped check didn't say it). Never rejects.
+ * @param {IO} io
+ * @param {Kept} kept
+ * @returns {Promise<Kept>}
+ */
+async function sendAgain({bucket, send}, kept) {
+  let {subject} = kept;
+  /** @type {string[]} */
+  const unsent = [];
+  /** @type {string | null} */
+  let mailError = null;
+  for (const id of kept.unsent) {
+    const key = reportKey(id);
+    /** @type {string | null} */
+    let error;
+    try {
+      const report = stored(StoredMailSchema, await bucket.get(key));
+      if (report === null) {
+        console.error(`${key} is not in R2 khepri-army, or keeps no email: it is not sent again`);
+        continue;
+      }
+      if (id === kept.report) subject = report.mail.subject;
+      error = await send(report.mail).then(() => null, message);
+    } catch (e) {
+      error = `${key} could not be read to send its email again: ${message(e)}`;
+    }
+    if (error !== null) {
+      unsent.push(id);
+      mailError = error;
+    }
+  }
+  return {report: kept.report, subject, mailError, unsent};
 }
 
 /**
@@ -364,8 +430,9 @@ export async function check(io, {manual = false} = {}) {
   if (isRunning(last, now) || (manual && now.getTime() < manualFrom(last))) return last;
   const checkedAt = now.toISOString();
   const id = snapshotId(checkedAt);
-  // What the state keeps of the last report while there is no new one.
-  let kept = {report: last?.report ?? null, subject: last?.subject ?? null, mailError: last?.mailError ?? null};
+  // What the state keeps of the reports while there is no new one.
+  /** @type {Kept} */
+  let kept = {report: last?.report ?? null, subject: last?.subject ?? null, mailError: last?.mailError ?? null, unsent: last?.unsent ?? []};
   // The snapshot a check that was stopped or failed left unreported, if its
   // state names one: this check's state names it until it is reported.
   let owed = last?.snapshot ?? null;
@@ -398,9 +465,20 @@ export async function check(io, {manual = false} = {}) {
   try {
     const left = owed === null ? null : await leftBehind(bucket, /** @type {State} */ (last), owed);
     if (!left || 'reported' in left) owed = null;
-    // That report's email, sent again if it wasn't, or if its check was
-    // stopped before it could say.
-    kept = await sendAgain(io, left && 'reported' in left ? {report: left.reported, subject: null, mailError: 'Its check was stopped before it could say.'} : kept);
+    // The emails not sent, again; with a report a stopped check wrote, its
+    // email last: the check was stopped before it could say it went. Each is
+    // tried before the oldest past UNSENT_MAX is dropped.
+    const resend = left && 'reported' in left ? {...kept, report: left.reported, subject: null, unsent: andUnsent(kept.unsent, left.reported)} : kept;
+    const sent = await sendAgain(io, resend);
+    kept = {...sent, unsent: capped(sent.unsent)};
+    // Said at once whenever it had something to send, even if none went, so
+    // a check stopped from here on doesn't send again those that went. A
+    // state R2 doesn't take doesn't stop the check: at worst, the next sends
+    // them again.
+    if (resend.unsent.length) {
+      await bucket.put(STATE, stateText({outcome: owed === null ? 'checking' : first, snapshot: owed ?? id}))
+        .catch((e) => console.error(`The state could not say which emails were sent again: ${message(e)}`));
+    }
     if (left && 'snapshot' in left) {
       // Its report is this check's; the API is asked at the next.
       report = await leftReport(bucket, left, baseline, buildReport);
@@ -431,7 +509,8 @@ export async function check(io, {manual = false} = {}) {
   const mailError = await io.send(mail).then(() => null, message);
   /** @type {State} */
   // A failed check's state names the snapshot it was finishing, for the next.
-  const state = {checkedAt, outcome: report.outcome, baseline, snapshot: report.outcome === 'failed' ? report.snapshot : null, report: report.id, subject: mail.subject, mailError};
+  const state = {checkedAt, outcome: report.outcome, baseline, snapshot: report.outcome === 'failed' ? report.snapshot : null, report: report.id, subject: mail.subject,
+    mailError: mailError ?? kept.mailError, unsent: mailError === null ? kept.unsent : capped(andUnsent(kept.unsent, report.id))};
   await bucket.put(STATE, JSON.stringify(state));
   return state;
 }
