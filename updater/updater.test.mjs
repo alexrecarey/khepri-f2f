@@ -5,12 +5,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
 import {LIVE, factionPath, isMetadataPath, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
-import {MANUAL_GAP_MS, RUN_MS, STATE, armyBucket, check, reportKey} from './check.js';
+import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, reportKey} from './check.js';
 import {changeSummary, mimeMessage} from './report.js';
 import {handle} from './status.js';
 
@@ -93,12 +94,15 @@ const liveR2 = async (stop) => fakeR2(new Map([...await holding(new Map(), OLD, 
 /** A put of the state that says `outcome`. @param {string} outcome */
 const stateSays = (outcome) => (/** @type {string} */ key, /** @type {string} */ value) => key === STATE && JSON.parse(value).outcome === outcome;
 
-/** What the API serves with Fusiliers' first loadout 2 points dearer: PanOceania's English file, as a new version. */
-function dearer() {
+/**
+ * What the API serves with Fusiliers' first loadout `by` points dearer: PanOceania's English file, as a new version.
+ * @param {number} [by] 4 for a later release than the 2 of most tests
+ */
+function dearer(by = 2) {
   const file = {...structuredClone(RAW.en.factions[101]), version: '7.26356.1'};
   const fusiliers = /** @type {import('../src/pipeline/raw.js').RawUnit} */ (file.units.find((u) => u.id === 1));
   const option = /** @type {import('../src/pipeline/raw.js').RawOption[]} */ (fusiliers.profileGroups?.[0].options)[0];
-  option.points += 2;
+  option.points += by;
   return new Map([...SERVED, [factionPath('en', 101), JSON.stringify(file)]]);
 }
 
@@ -178,6 +182,12 @@ function pages(r2, {at = new Date(AT), access = true} = {}) {
   };
 }
 const json = (/** @type {ReturnType<typeof fakeR2>} */ r2, /** @type {string} */ key) => JSON.parse(/** @type {string} */ (r2.keys.get(key)));
+/**
+ * The report each email is of: the key of the report in `r2` that keeps it.
+ * @param {ReturnType<typeof fakeR2>} r2
+ * @param {{subject: string, text: string}[]} mails
+ */
+const mailedReports = (r2, mails) => mails.map((mail) => [...r2.keys.keys()].find((k) => k.startsWith('reports/') && isDeepStrictEqual(json(r2, k).mail, mail)));
 const newFiles = [...PATHS.map((p) => snapshotKey(ID, p)), snapshotKey(ID, 'manifest')].sort();
 
 test('nothing new: one request per file (an ETag only for the metadata), and three writes, the state', async () => {
@@ -190,7 +200,7 @@ test('nothing new: one request per file (an ETag only for the metadata), and thr
   // The check runs (the state it puts over the one it read), compares with OLD, then nothing new.
   assert.deepEqual(r2.puts, [STATE, STATE, STATE]);
   assert.deepEqual(run.mails, []);
-  assert.deepEqual(state, {checkedAt: AT, outcome: 'unchanged', baseline: OLD, snapshot: null, report: null, subject: null, mailError: null});
+  assert.deepEqual(state, {checkedAt: AT, outcome: 'unchanged', baseline: OLD, snapshot: null, report: null, subject: null, mailError: null, unsent: []});
   assert.deepEqual(json(r2, STATE), state);
 });
 
@@ -216,7 +226,7 @@ test('a new release that passes: its snapshot, then the report and the email; li
   assert.match(run.mails[0].text, /New snapshot: 20261222T052300Z .*1 file\(s\) changed since 20261217T155616Z/);
   assert.match(run.mails[0].text, /Not live: production still builds 20261217T155616Z/);
   assert.match(run.mails[0].text, /Points changed: 1\n {4}Fusiliers \(PanOceania\): FUSILIER/);
-  assert.deepEqual(state, {checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: run.mails[0].subject, mailError: null});
+  assert.deepEqual(state, {checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: run.mails[0].subject, mailError: null, unsent: []});
 });
 
 test('a release the checks fail: the snapshot is kept, the report lists the problems, and it is not reported again', async () => {
@@ -374,7 +384,7 @@ test('an email that can\'t be sent: the report is written all the same, the stat
   assert.ok(r2.keys.has(reportKey(ID)));
   assert.equal(state.mailError, 'destination address not verified');
   const page = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
-  assert.match(page, /Its email was not sent: destination address not verified The next check sends it again/);
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a> \(last failure: destination address not verified\)\. The next check sends them again/);
   // Still failing the next day: the error stays, for the day after.
   const day2 = await checked(io(r2, fakeApi(dearer()), {mailFails: new Error('still not verified'), at: NEXT_DAY}).io);
   assert.deepEqual([day2.outcome, day2.report, day2.mailError], ['unchanged', ID, 'still not verified']);
@@ -387,6 +397,246 @@ test('an email that can\'t be sent: the report is written all the same, the stat
   const day4 = io(r2, fakeApi(dearer()), {at: after(3 * 24 * 3600_000)});
   await check(day4.io);
   assert.deepEqual(day4.mails, []);
+});
+
+test('emails not sent before a newer report: each is kept until it is sent, oldest first', async () => {
+  const r2 = await liveR2();
+  const notVerified = new Error('destination address not verified');
+  // R0 (ID): its email fails, and again the next day.
+  await check(io(r2, fakeApi(dearer()), {mailFails: notVerified}).io);
+  await check(io(r2, fakeApi(dearer()), {mailFails: notVerified, at: NEXT_DAY}).io);
+  // Day 3: R1, a newer release, and the email still fails.
+  const R1 = '20261224T052300Z';
+  const day3 = await checked(io(r2, fakeApi(dearer(4)), {mailFails: notVerified, at: after(2 * 24 * 3600_000)}).io);
+  const page = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
+  // Day 4: the email works again: R0's, then R1's.
+  const run = io(r2, fakeApi(dearer(4)), {at: after(3 * 24 * 3600_000)});
+  const day4 = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID), reportKey(R1)]);
+  assert.deepEqual([day3.outcome, day3.report, day3.unsent, day3.mailError], ['changed', R1, [ID, R1], 'destination address not verified']);
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>, <a href="\/reports\/20261224T052300Z\.json">20261224T052300Z<\/a> \(last failure: destination address not verified\)\. The next check sends them again, oldest first\./);
+  assert.deepEqual([day4.outcome, day4.report, day4.unsent, day4.mailError], ['unchanged', R1, [], null]);
+  const day5 = io(r2, fakeApi(dearer(4)), {at: after(4 * 24 * 3600_000)});
+  await check(day5.io);
+  assert.deepEqual(day5.mails, []);
+});
+
+test('an email not sent, then a check stopped after a newer report: the next check sends both, oldest first', async () => {
+  const r2 = await liveR2();
+  const notVerified = new Error('destination address not verified');
+  await check(io(r2, fakeApi(dearer()), {mailFails: notVerified}).io);
+  // The next day: R1, its report written, then the Worker is stopped before the state says so.
+  const R1 = '20261223T052300Z';
+  const stopped = fakeR2(r2.keys, (key, value) => (stateSays('changed')(key, value) ? 'stop' : undefined));
+  void check(io(stopped, fakeApi(dearer(4)), {mailFails: notVerified, at: NEXT_DAY}).io);
+  for (let i = 0; i < 1000 && !r2.keys.has(reportKey(R1)); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', R1]);
+  const run = io(fakeR2(r2.keys), fakeApi(dearer(4)), {build: async () => assert.fail('built again'), at: after(2 * 24 * 3600_000)});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID), reportKey(R1)]);
+  assert.deepEqual([state.outcome, state.baseline, state.report, state.unsent, state.mailError], ['unchanged', R1, R1, [], null]);
+});
+
+test('a state from before `unsent` (phase 5) is read, and its report\'s email that wasn\'t sent is sent again', async () => {
+  const r2 = await liveR2();
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  // The state as phase 5 wrote it.
+  r2.keys.set(STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: json(r2, reportKey(ID)).mail.subject,
+    mailError: 'destination address not verified'}));
+  const page = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a> \(last failure: destination address not verified\)\. The next check/);
+  const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([state.outcome, state.report, state.unsent, state.mailError], ['unchanged', ID, [], null]);
+});
+
+test('an email sent again, then a report R2 doesn\'t read: the one sent isn\'t sent again, the other is kept', async () => {
+  const r2 = await liveR2();
+  const notVerified = new Error('destination address not verified');
+  // R0 (ID), then R1 the next day: neither email is sent.
+  await check(io(r2, fakeApi(dearer()), {mailFails: notVerified}).io);
+  const R1 = '20261223T052300Z';
+  await check(io(r2, fakeApi(dearer(4)), {mailFails: notVerified, at: NEXT_DAY}).io);
+  // The email works again, but R2 doesn't answer for R1's report.
+  const run = io(fakeR2(r2.keys, undefined, (key) => key === reportKey(R1)), fakeApi(dearer(4)), {at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([day3.outcome, day3.report, day3.unsent], ['unchanged', R1, [R1]]);
+  assert.equal(day3.mailError, 'reports/20261223T052300Z.json could not be read to send its email again: R2 is down');
+  // R2 answers again: R1's alone.
+  const day4 = io(r2, fakeApi(dearer(4)), {at: after(3 * 24 * 3600_000)});
+  const state = await checked(day4.io);
+  assert.deepEqual(mailedReports(r2, day4.mails), [reportKey(R1)]);
+  assert.deepEqual([state.unsent, state.mailError], [[], null]);
+});
+
+test('a check stopped after a newer report, and an older email whose report R2 doesn\'t read: the newer is sent, the older kept', async () => {
+  const r2 = await liveR2();
+  const notVerified = new Error('destination address not verified');
+  await check(io(r2, fakeApi(dearer()), {mailFails: notVerified}).io);
+  // The next day: R1, its report written, then the Worker is stopped before the state says so.
+  const R1 = '20261223T052300Z';
+  const stopped = fakeR2(r2.keys, (key, value) => (stateSays('changed')(key, value) ? 'stop' : undefined));
+  void check(io(stopped, fakeApi(dearer(4)), {mailFails: notVerified, at: NEXT_DAY}).io);
+  for (let i = 0; i < 1000 && !r2.keys.has(reportKey(R1)); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  // The email works again, but R2 doesn't answer for R0's report.
+  const run = io(fakeR2(r2.keys, undefined, (key) => key === reportKey(ID)), fakeApi(dearer(4)), {build: async () => assert.fail('built again'), at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(R1)]);
+  assert.deepEqual([day3.outcome, day3.baseline, day3.snapshot, day3.report, day3.unsent], ['unchanged', R1, null, R1, [ID]]);
+  // R2 answers again: R0's alone.
+  const day4 = io(r2, fakeApi(dearer(4)), {at: after(3 * 24 * 3600_000)});
+  const state = await checked(day4.io);
+  assert.deepEqual(mailedReports(r2, day4.mails), [reportKey(ID)]);
+  assert.deepEqual(state.unsent, []);
+});
+
+test('a report gone from R2 (deleted by hand): its email is no longer kept to send again', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const r2 = await liveR2();
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  r2.keys.delete(reportKey(ID));
+  const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual(run.mails, []);
+  assert.deepEqual([state.outcome, state.unsent, state.mailError], ['unchanged', [], null]);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments[0]), ['reports/20261222T052300Z.json is not in R2 khepri-army, or keeps no email: it is not sent again']);
+});
+
+test(`at most ${UNSENT_MAX} emails are kept to send again: a newer one drops the oldest`, async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const r2 = await liveR2();
+  const notVerified = new Error('destination address not verified');
+  // UNSENT_MAX reports of 2026-11-01, oldest first, none of their emails sent.
+  const old = Array.from({length: UNSENT_MAX}, (_, i) => `20261101T05${String(i).padStart(4, '0')}Z`);
+  for (const id of old) r2.keys.set(reportKey(id), JSON.stringify({id, mail: {subject: id, text: id}}));
+  r2.keys.set(STATE, JSON.stringify({checkedAt: '2026-11-02T05:23:00.000Z', outcome: 'unchanged', baseline: OLD, snapshot: null, report: old.at(-1), subject: old.at(-1),
+    mailError: notVerified.message, unsent: old}));
+  const state = await checked(io(r2, fakeApi(dearer()), {mailFails: notVerified}).io);
+  assert.deepEqual([state.outcome, state.report, state.unsent], ['changed', ID, [...old.slice(1), ID]]);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments[0]), [`reports/${old[0]}.json's email is not sent again: more than ${UNSENT_MAX} were not sent`]);
+});
+
+test('a state that names a report both as unsent and as a stopped check\'s: its email is sent once', async () => {
+  const r2 = await liveR2();
+  const unsent = await checked(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  // Written by hand: the check as if stopped after its report.
+  r2.keys.set(STATE, JSON.stringify({...unsent, outcome: 'checking', snapshot: ID}));
+  const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([state.outcome, state.unsent], ['unchanged', []]);
+});
+
+test('a check stopped after it sent the emails not sent before: the next doesn\'t send them again', async () => {
+  const r2 = await liveR2();
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  // The next day the email works, and the Worker is stopped at the state
+  // put before the download (the first that names a baseline).
+  let stopped = false;
+  const stopping = fakeR2(r2.keys, (key, value) => {
+    if (key !== STATE || JSON.parse(value).baseline === null) return undefined;
+    stopped = true;
+    return 'stop';
+  });
+  const day2 = io(stopping, fakeApi(dearer()), {at: NEXT_DAY});
+  void check(day2.io);
+  for (let i = 0; i < 1000 && !stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(mailedReports(r2, day2.mails), [reportKey(ID)]);
+  const run = io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(run.mails, []);
+  assert.deepEqual([day3.outcome, day3.unsent], ['unchanged', []]);
+});
+
+/**
+ * R2 over `keys` where the Worker is stopped at the `n`th put of the state
+ * (1: the one that says the check runs), or at the put of `key`.
+ * @param {Map<string, string>} keys
+ * @param {{n?: number, key?: string}} at
+ */
+function stoppingAt(keys, {n = Infinity, key: at}) {
+  const seen = {states: 0, stopped: false};
+  const r2 = fakeR2(keys, (key) => {
+    if (key === STATE) seen.states++;
+    if (seen.states !== n && key !== at) return undefined;
+    seen.stopped = true;
+    return 'stop';
+  });
+  return {r2, seen};
+}
+
+test('a check stopped right after it said it sent a stopped check\'s email: the next doesn\'t send it again', async () => {
+  const r2 = await liveR2();
+  // Day 1: stopped after its report was written, before its email went.
+  void check(io(r2, fakeApi(dearer()), {build: passingBuild, mailStops: true}).io);
+  for (let i = 0; i < 1000 && !r2.keys.has(reportKey(ID)); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  // Day 2: sends it, says so (its second state), and is stopped at the next state.
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {n: 3});
+  const day2 = io(stopping, fakeApi(dearer()), {at: NEXT_DAY});
+  void check(day2.io);
+  for (let i = 0; i < 1000 && !seen.stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(mailedReports(r2, day2.mails), [reportKey(ID)]);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', '20261223T052300Z']);
+  const run = io(r2, fakeApi(dearer()), {build: async () => assert.fail('built again'), at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(run.mails, []);
+  assert.deepEqual([day3.outcome, day3.report, day3.unsent], ['unchanged', ID, []]);
+});
+
+test('a check stopped right after it said it sent the emails, while it reported a snapshot whose build was stopped: the next doesn\'t build it', async () => {
+  const r2 = await liveR2();
+  // Day 1: R0 (ID), its email not sent.
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  // Day 2: R0's email fails again; R1, a newer release, stopped while it builds.
+  const R1 = '20261223T052300Z';
+  await stoppedWhile(r2, io(r2, fakeApi(dearer(4)), {build: stoppedBuild, mailFails: new Error('destination address not verified'), at: NEXT_DAY}).io, 'building');
+  // Day 3: R0's email sent and said so, then stopped as it writes R1's report.
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {key: reportKey(R1)});
+  const day3 = io(stopping, fakeApi(dearer(4)), {at: after(2 * 24 * 3600_000)});
+  void check(day3.io);
+  for (let i = 0; i < 1000 && !seen.stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(mailedReports(r2, day3.mails), [reportKey(ID)]);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, json(r2, STATE).unsent], ['building', R1, []]);
+  // Day 4: R1 reported without a build, as stopped while it built; R0's not sent again.
+  const api = fakeApi(dearer(4));
+  const run = io(r2, api, {build: async () => assert.fail('built again'), at: after(3 * 24 * 3600_000)});
+  const day4 = await checked(run.io);
+  assert.deepEqual(api.asked, []);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(R1)]);
+  const report = json(r2, reportKey(R1));
+  assert.deepEqual([report.outcome, report.check], ['changed', null]);
+  assert.match(report.error, /^The check of 2026-12-23 05:23 UTC downloaded this snapshot, then was stopped/);
+  assert.deepEqual([day4.outcome, day4.report, day4.unsent], ['changed', R1, []]);
+});
+
+test(`${UNSENT_MAX} emails not sent and a stopped check's: each is sent again, the oldest too`, async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const r2 = await liveR2();
+  const old = Array.from({length: UNSENT_MAX + 1}, (_, i) => `20261101T05${String(i).padStart(4, '0')}Z`);
+  for (const id of old) r2.keys.set(reportKey(id), JSON.stringify({id, mail: {subject: id, text: id}}));
+  // Stopped after the last's report: its state still says it runs, and names that report's snapshot.
+  r2.keys.set(STATE, JSON.stringify({checkedAt: '2026-11-02T05:23:00.000Z', outcome: 'checking', baseline: OLD, snapshot: old.at(-1), report: old.at(-2), subject: old.at(-2),
+    mailError: 'destination address not verified', unsent: old.slice(0, -1)}));
+  const run = io(r2, fakeApi(SERVED));
+  const state = await checked(run.io);
+  assert.deepEqual(run.mails.map((m) => m.subject), old);
+  assert.deepEqual([state.outcome, state.report, state.unsent, state.mailError], ['unchanged', old.at(-1), [], null]);
+  assert.deepEqual(errors.mock.calls, []);
+});
+
+test('a report that keeps no email: it is no longer kept to send again', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const r2 = await liveR2();
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  const {mail: _, ...report} = json(r2, reportKey(ID));
+  r2.keys.set(reportKey(ID), JSON.stringify(report));
+  const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual(run.mails, []);
+  assert.deepEqual([state.outcome, state.unsent, state.mailError], ['unchanged', [], null]);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments[0]), ['reports/20261222T052300Z.json is not in R2 khepri-army, or keeps no email: it is not sent again']);
 });
 
 test('a check asked for by hand starts no sooner than ten minutes after the last began; the cron\'s always runs', async () => {

@@ -225,7 +225,7 @@ has the same files, so the next check finds nothing new. A snapshot that
 fails the checks is kept: it is what the API serves, and the next check
 compares with it rather than report the same release again.
 
-`GET /` shows what is live, the last check and the last report;
+`GET /` shows what is live, the last check and report, emails not sent yet;
 `GET /reports/<id>.json` a report. "Check now" (`POST /check`) puts a
 message on the queue `khepri-army-checks` and answers at once; the check
 runs as the queue's consumer, with a Queue consumer's 15 minutes (work a
@@ -244,19 +244,27 @@ it wrote; else the report on the snapshot it made, built and checked, or,
 if the build is where it stopped, reported without one ("checks did not
 finish"). A check that fails while it finishes one (R2 doesn't answer)
 mails its failure, and its state still names the snapshot, for the next
-check to report. An email that couldn't be sent is sent again by the next
-check. The queue never retries a stopped check (`max_retries` 0): the
-next one, the cron or "Check now", finishes what it left.
+check to report. An email that couldn't be sent is named by the state
+(`unsent`) until it is: each check sends those again, oldest first, before
+it asks the API, however many newer reports came meanwhile, and its state
+says at once which went. Each costs every check one R2 read and one email,
+so while email fails the state keeps the newest 30 (`UNSENT_MAX`, a month
+of daily reports): a check then tries 30 of each at most, and an older one
+is dropped (logged; its report stays in R2). So is one whose report is
+gone from R2; one R2 doesn't read is kept, for the next check. The queue
+never retries a stopped check (`max_retries` 0): the next one, the cron
+or "Check now", finishes what it left.
 
-Measured in workerd (`node scripts/updater/measure.mjs`: wrangler dev, its
-local R2 and a fake Army API that answers as CB's does, serving the
-2026-12-17 snapshot, then that snapshot with every file changed): a day
-with nothing new takes 0.7 to 0.9 s of CPU, a 24 MB heap, 3 MB from the
-API and 94 + 100 subrequests (API, R2). A release takes 7 to 9 s of CPU
-and 94 + 435 subrequests. It passes with V8's heap held to 128 MB (peaks
-of 95 to 104 MB: V8 collects late when it has room) and even to 64 MB (a
-61 MB peak). A Worker's limits are 128 MB of memory and the CPU time in
-its config (`cpu_ms`: 60 s).
+Measured on 2026-12-23 in workerd (`node scripts/updater/measure.mjs`:
+wrangler dev, its local R2 and a fake Army API that answers as CB's does,
+serving the 2026-12-17 snapshot, then that snapshot with every file
+changed): a day with nothing new takes 0.8 to 0.9 s of CPU, a 24 MB heap,
+3 MB from the API and 94 + 101 subrequests (API, R2). A release takes 8
+to 8.5 s of CPU and 94 + 437 subrequests. It passes with V8's heap held
+to 128 MB (peaks of 82 to 104 MB; 119 to 138 MB uncapped: V8 collects
+late when it has room) and even to 64 MB (a 61 MB peak, 9.4 s of CPU).
+A Worker's limits are 128 MB of memory and the CPU time in its config
+(`cpu_ms`: 60 s).
 
 Setting it up, by hand (neither Workers Builds nor CI deploys it), on the
 zone infinitythecalculator.com, on Workers Paid (Free allows 10 ms of CPU
