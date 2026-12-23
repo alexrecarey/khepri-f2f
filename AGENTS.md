@@ -307,11 +307,13 @@ rewrite rule on the zone sends link-preview bots asking for `/?<setup>` to
 
 The army updater is a Worker of its own, `khepri-army-updater`
 (`updater/wrangler.jsonc`): a daily Cron Trigger, the R2 bucket
-`khepri-army` (it writes `raw/`, `reports/` and `updater/state.json`,
-never `live.json`), Email Routing for its reports (the recipient is the
-secret `REPORT_TO`), the queue `khepri-army-checks` its "Check now" runs
-on, and a status page on `army-updater.infinitythecalculator.com` behind
-Cloudflare Access (whose token the Worker checks too). On Workers Paid;
+`khepri-army` (it writes `raw/`, `reports/`, `updater/state.json` and
+`updater/deploy.json`, never `live.json`), Email Routing for its reports
+(the recipient is the secret `REPORT_TO`), the queue `khepri-army-checks`
+its "Check now" runs on, main's deploy hook its "Rebuild now" POSTs to
+(the secret `DEPLOY_HOOK`), and a status page on
+`army-updater.infinitythecalculator.com` behind Cloudflare Access (whose
+token the Worker checks too). On Workers Paid;
 deployed by hand, never by Workers Builds or CI (README "The army updater").
 
 ## Claude cloud sessions

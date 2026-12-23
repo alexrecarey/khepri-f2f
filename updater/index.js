@@ -2,9 +2,10 @@
 // (its Cron Trigger) and when its status page's "Check now" asks, it checks
 // whether Corvus Belli's Army files changed, and if so keeps them as a new
 // snapshot in R2, checks it with the build's code and emails a report
-// (check.js). Report-only: it never makes a snapshot live. This file only
-// wires the bindings to check.js, status.js and access.js, which the tests
-// run without them.
+// (check.js). Report-only: it never makes a snapshot live. Its "Rebuild
+// now" asks main's deploy hook for a production build (deploy.js). This
+// file only wires the bindings to check.js, deploy.js, status.js and
+// access.js, which the tests run without them.
 //
 // "Check now" (POST /check) puts a message on the queue CHECKS, and the
 // check runs as its consumer: a Queue consumer has 15 minutes of wall time,
@@ -14,8 +15,14 @@
 import {EmailMessage} from 'cloudflare:email';
 import {fromAccess} from './access.js';
 import {armyBucket, check} from './check.js';
+import {rebuild} from './deploy.js';
 import {mimeMessage} from './report.js';
 import {handle} from './status.js';
+
+// Wrapped: workerd's fetch throws "Illegal invocation" if called as
+// another object's method (io.fetch(...)).
+/** @type {typeof fetch} */
+const fetchFn = (input, init) => fetch(input, init);
 
 /**
  * @param {UpdaterEnv} env
@@ -23,9 +30,7 @@ import {handle} from './status.js';
  */
 const io = (env) => ({
   bucket: armyBucket(env.ARMY),
-  // Wrapped: workerd's fetch throws "Illegal invocation" if called as
-  // another object's method (io.fetch(...)).
-  fetch: (input, init) => fetch(input, init),
+  fetch: fetchFn,
   now: () => new Date(),
   send: async ({subject, text}) => {
     const raw = mimeMessage({from: env.REPORT_FROM, to: env.REPORT_TO, subject, text, date: new Date(), messageId: crypto.randomUUID()});
@@ -60,13 +65,21 @@ export default {
   /**
    * @param {Request} request
    * @param {UpdaterEnv} env
+   * @param {{waitUntil(promise: Promise<unknown>): void}} ctx
    */
-  fetch: (request, env) => handle(request, {
-    bucket: armyBucket(env.ARMY),
-    now: () => new Date(),
-    fromAccess: (r) => fromAccess(r, {team: env.ACCESS_TEAM, aud: env.ACCESS_AUD}, (input, init) => fetch(input, init), new Date()),
-    start: async () => {
-      await env.CHECKS.send('check');
-    },
-  }),
+  fetch(request, env, ctx) {
+    const bucket = armyBucket(env.ARMY);
+    const now = () => new Date();
+    return handle(request, {
+      bucket,
+      now,
+      fromAccess: (r) => fromAccess(r, {team: env.ACCESS_TEAM, aud: env.ACCESS_AUD}, fetchFn, now()),
+      start: async () => {
+        await env.CHECKS.send('check');
+      },
+      rebuild: () => rebuild({bucket, fetch: fetchFn, now, hook: env.DEPLOY_HOOK}),
+      // A method of ctx's: called on it, as fetch is wrapped above.
+      waitUntil: (promise) => ctx.waitUntil(promise),
+    });
+  },
 };

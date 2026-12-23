@@ -198,7 +198,7 @@ export const armyBucket = (r2) => ({
  */
 /** @typedef {{subject: string, text: string}} Mail */
 
-const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));
+export const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));
 
 /**
  * The bucket as a snapshot.js Get: rejects for a key it doesn't hold.
@@ -232,7 +232,7 @@ export async function newestSnapshot(bucket) {
  * @param {string | null} text the key's
  * @returns {v.InferOutput<S> | null}
  */
-const stored = (schema, text) => (text === null ? null : parseJsonOr(schema, text, null));
+export const stored = (schema, text) => (text === null ? null : parseJsonOr(schema, text, null));
 
 /**
  * The last check's state, or null when there is none it can read.

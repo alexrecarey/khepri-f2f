@@ -1,17 +1,19 @@
-// The army updater (check.js, status.js, report.js) over a fake R2 binding,
-// a fake Army API (src/pipeline/testArmyApi.mjs: the pipeline fixture's
-// three armies and a small army for each other) and a fake email.
+// The army updater (check.js, deploy.js, status.js, report.js) over a fake
+// R2 binding, a fake Army API (src/pipeline/testArmyApi.mjs: the pipeline
+// fixture's three armies and a small army for each other), a fake deploy
+// hook and a fake email.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {isDeepStrictEqual} from 'node:util';
+import {format, isDeepStrictEqual} from 'node:util';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
 import {LIVE, factionPath, isMetadataPath, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
 import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, reportKey} from './check.js';
+import {DEPLOY, rebuild} from './deploy.js';
 import {changeSummary, mimeMessage} from './report.js';
 import {handle} from './status.js';
 
@@ -32,9 +34,10 @@ const NEXT_DAY = after(24 * 3600_000);
  * etagMatches, or isn't etagDoesNotMatch ('*': any, so only a key that
  * isn't there). list() answers two folders a page, so the cursor is
  * followed. `stop` says what a put does instead: 'stop' never returns (the
- * Worker is stopped there), 'fail' rejects; `getFails`, which gets reject.
+ * Worker is stopped there), 'fail' rejects, a promise holds it until it
+ * settles; `getFails`, which gets reject.
  * @param {Map<string, string>} [keys]
- * @param {(key: string, value: string) => 'stop' | 'fail' | undefined} [stop]
+ * @param {(key: string, value: string) => 'stop' | 'fail' | Promise<unknown> | undefined} [stop]
  * @param {(key: string) => boolean} [getFails]
  */
 function fakeR2(keys = new Map(), stop = () => undefined, getFails = () => false) {
@@ -56,6 +59,7 @@ function fakeR2(keys = new Map(), stop = () => undefined, getFails = () => false
       const how = stop(key, value);
       if (how === 'stop') return new Promise(() => {});
       if (how === 'fail') throw new Error('R2 is down');
+      if (how instanceof Promise) await how;
       const now = etag(key);
       if (onlyIf?.etagMatches !== undefined && now !== onlyIf.etagMatches) return null;
       if (onlyIf?.etagDoesNotMatch !== undefined && now !== null && (onlyIf.etagDoesNotMatch === '*' || now === onlyIf.etagDoesNotMatch)) return null;
@@ -169,16 +173,51 @@ async function stoppedWhile(r2, checkIo, outcome) {
   }
   assert.equal(json(r2, STATE).outcome, outcome);
 }
+// A stand-in for main's deploy hook: its URL is the credential, so the
+// tests look for it, and its id, everywhere the updater writes or shows.
+const HOOK_ID = 'stub-hook-id-7f3a9c';
+const HOOK = `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/${HOOK_ID}`;
+const BUILD = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
+// What the hook answers a POST (developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
+const HOOK_ANSWER = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, branch: 'main', worker: 'khepri-f2f'}})};
 /**
- * What the Worker hands the pages, over `r2`; records each start.
+ * What the Worker hands the pages, over `r2`; records each start, each
+ * promise handed to the runtime to see through (`kept`), and each POST to
+ * the deploy hook, which answers `answer`, or with 'throws' throws as a
+ * fetch that gets no answer does, naming the URL. `hook` is the secret
+ * DEPLOY_HOOK, HOOK unless given (undefined: not put).
  * @param {ReturnType<typeof fakeR2>} r2
- * @param {{at?: Date, access?: boolean}} [how]
+ * @param {{at?: Date, access?: boolean, hook?: string, answer?: {status: number, body: string} | 'throws'}} [how]
  */
-function pages(r2, {at = new Date(AT), access = true} = {}) {
+function pages(r2, how = {}) {
+  const {at = new Date(AT), access = true, answer = HOOK_ANSWER} = how;
+  const hook = 'hook' in how ? how.hook : HOOK;
   const started = {count: 0};
+  /** @type {{url: string, method: string | undefined}[]} */
+  const posted = [];
+  /** @type {(AbortSignal | null | undefined)[]} */
+  const signals = [];
+  /** @type {Promise<unknown>[]} */
+  const kept = [];
+  /** @type {typeof fetch} */
+  const hookFetch = async (input, init) => {
+    posted.push({url: String(input), method: init?.method});
+    signals.push(init?.signal);
+    if (answer === 'throws') throw new TypeError(`fetch failed: ${input} did not answer`);
+    return new Response(answer.body, {status: answer.status});
+  };
+  const bucket = armyBucket(r2);
+  const now = () => at;
   return {
     started,
-    pages: {bucket: armyBucket(r2), now: () => at, fromAccess: async () => access, start: async () => { started.count++; }},
+    posted,
+    signals,
+    kept,
+    pages: {
+      bucket, now, fromAccess: async () => access, start: async () => { started.count++; },
+      rebuild: () => rebuild({bucket, fetch: hookFetch, now, hook}),
+      waitUntil: (/** @type {Promise<unknown>} */ promise) => { kept.push(promise); },
+    },
   };
 }
 const json = (/** @type {ReturnType<typeof fakeR2>} */ r2, /** @type {string} */ key) => JSON.parse(/** @type {string} */ (r2.keys.get(key)));
@@ -786,11 +825,171 @@ test('POST /check starts a check and answers at once; refused from another site\
   assert.equal(later.started.count, 1);
 });
 
+/**
+ * POST `path` to the pages, from the updater's own page unless `origin`.
+ * @param {ReturnType<typeof pages>['pages']} io
+ * @param {string} path
+ * @param {string | null} [origin]
+ */
+const postTo = (io, path, origin = 'https://army-updater.example') =>
+  handle(new Request(`https://army-updater.example${path}`, {method: 'POST', headers: origin ? {Origin: origin} : {}}), io);
+const statusText = async (/** @type {ReturnType<typeof pages>['pages']} */ io) => (await handle(new Request('https://army-updater.example/'), io)).text();
+
+test('POST /rebuild asks the deploy hook once, then sends the browser back to the status, which shows the build; deploy.json says so, the check\'s state is untouched', async () => {
+  const r2 = await liveR2();
+  await check(io(r2, fakeApi(SERVED)).io);
+  const state = r2.keys.get(STATE);
+  const puts = r2.puts.length;
+  const run = pages(r2, {at: after(60_000)});
+  assert.match(await statusText(run.pages), /<h2>Production build<\/h2>\n<p>None asked for from here yet\.<\/p>\n<form method="post" action="\/rebuild">/);
+  const res = await postTo(run.pages, '/rebuild');
+  assert.deepEqual([res.status, res.headers.get('location'), await res.text()], [303, '/', '']);
+  assert.deepEqual(run.posted, [{url: HOOK, method: 'POST'}]);
+  // With a timeout: a hook that never answers would outlast what the runtime keeps of a closed tab's request.
+  assert.ok(run.signals[0] instanceof AbortSignal);
+  assert.equal(run.signals[0].aborted, false);
+  assert.deepEqual(r2.puts.slice(puts), [DEPLOY]);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: after(60_000).toISOString(), status: 'started', code: 200});
+  assert.equal(r2.keys.get(STATE), state);
+  assert.match(await statusText(run.pages), new RegExp(`<h2>Production build</h2>\n<p>2026-12-22 05:24 UTC: Production build ${BUILD} started, of snapshot ${OLD}: Workers Builds builds and deploys it`));
+  assert.equal(run.started.count, 0);
+});
+
+test('a closed tab loses no record: POST /rebuild hands the runtime the build and its record (ctx.waitUntil), which outlive the request', async () => {
+  /** @type {() => void} */
+  let release = () => {};
+  const held = new Promise((resolve) => { release = () => resolve(undefined); });
+  const r2 = await liveR2((key) => (key === DEPLOY ? held : undefined));
+  const run = pages(r2);
+  // The tab closes: its answer is never read, and the runtime sees through only what it was handed.
+  void postTo(run.pages, '/rebuild');
+  for (let i = 0; i < 1000 && run.posted.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(run.posted.length, 1);
+  assert.equal(run.kept.length, 1);
+  const settles = (/** @type {Promise<unknown>} */ p) => Promise.race([p.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 20))]);
+  // Still running while the record's put waits.
+  assert.equal(await settles(run.kept[0]), false);
+  assert.equal(r2.keys.has(DEPLOY), false);
+  release();
+  assert.equal(await settles(run.kept[0]), true);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: AT, status: 'started', code: 200});
+});
+
+test('POST /rebuild while a check runs: the build is asked for, and the check\'s state and deploy.json both stay as each wrote them', async () => {
+  const r2 = await liveR2();
+  /** @type {() => void} */
+  let finish = () => {};
+  const held = new Promise((resolve) => { finish = () => resolve(undefined); });
+  /** @type {typeof passingBuild} */
+  const build = async (get, snapshot) => {
+    await held;
+    return passingBuild(get, snapshot);
+  };
+  const running = check(io(r2, fakeApi(dearer()), {build}).io);
+  for (let i = 0; i < 1000 && !(r2.keys.has(STATE) && json(r2, STATE).outcome === 'building'); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(json(r2, STATE).outcome, 'building');
+  const run = pages(r2, {at: after(60_000)});
+  assert.equal((await postTo(run.pages, '/rebuild')).status, 303);
+  const deploy = json(r2, DEPLOY);
+  finish();
+  const state = await running;
+  assert.equal(state?.outcome, 'changed');
+  assert.deepEqual(json(r2, STATE), state);
+  assert.deepEqual(json(r2, DEPLOY), deploy);
+  assert.equal(r2.puts.filter((k) => k === DEPLOY).length, 1);
+  assert.equal(run.posted.length, 1);
+});
+
+test('a build of main still queued: the hook hands it back (already_exists), and the status page says no second one was started', async () => {
+  const r2 = await liveR2();
+  const queued = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, status: 'queued', created_on: '2026-12-22T05:20:00Z', already_exists: true}})};
+  const run = pages(r2, {answer: queued});
+  assert.equal((await postTo(run.pages, '/rebuild')).status, 303);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: AT, status: 'queued', code: 200});
+  assert.match(await statusText(run.pages), new RegExp(`<p>2026-12-22 05:23 UTC: Production build ${BUILD} was already queued, so no second one was started\\. It builds the snapshot live\\.json names when it runs \\(${OLD} when asked\\)\\.</p>`));
+});
+
+test('POST /rebuild is refused from another site\'s page, past Access, and as a GET: nothing asked, nothing written', async () => {
+  const r2 = await liveR2();
+  const run = pages(r2);
+  assert.equal((await postTo(run.pages, '/rebuild', 'https://evil.example')).status, 403);
+  const outside = pages(r2, {access: false});
+  assert.equal((await postTo(outside.pages, '/rebuild')).status, 403);
+  for (const method of ['GET', 'HEAD']) {
+    const res = await handle(new Request('https://army-updater.example/rebuild', {method}), run.pages);
+    assert.deepEqual([res.status, res.headers.get('allow')], [405, 'POST']);
+  }
+  assert.deepEqual([run.posted, outside.posted, r2.puts], [[], [], []]);
+});
+
+test('a deploy hook that answers an error or doesn\'t answer: asked once, no retry, and the status page says so', async () => {
+  for (const [answer, code, says] of /** @type {const} */ ([
+    [{status: 500, body: 'Internal Server Error'}, 500, 'No build started, as the deploy hook answered HTTP 500\\. Press &#34;Rebuild now&#34; again\\.'],
+    // It may have queued one before the timeout, or before the connection dropped.
+    ['throws', null, 'The deploy hook did not answer, so the build may not have started: Workers Builds&#39; dashboard shows whether it did\\. If not, press &#34;Rebuild now&#34; again\\.'],
+  ])) {
+    const r2 = await liveR2();
+    const run = pages(r2, {answer});
+    const res = await postTo(run.pages, '/rebuild');
+    assert.deepEqual([res.status, res.headers.get('location')], [303, '/']);
+    assert.equal(run.posted.length, 1);
+    assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: null, at: AT, status: 'not-started', code});
+    assert.match(await statusText(run.pages), new RegExp(`<h2>Production build</h2>\n<p>2026-12-22 05:23 UTC: ${says}</p>`));
+  }
+});
+
+test('no hook, or no live.json it can read: not started, and the answer says why; nothing asked, nothing written', async () => {
+  const r2 = await liveR2();
+  const unset = pages(r2, {hook: undefined});
+  const res = await postTo(unset.pages, '/rebuild');
+  assert.equal(res.status, 502);
+  assert.match(await res.text(), /<p>Not started: the Worker has no deploy hook \(the secret DEPLOY_HOOK, README &#34;The army updater&#34;\)\.<\/p>/);
+  assert.deepEqual([unset.posted, r2.puts], [[], []]);
+  // The build reads that snapshot, and stops without it.
+  for (const [live, why] of [[null, 'live\\.json is not in R2 khepri-army'], ['{"snapshot":"<script>x</script>"}', 'live\\.json: snapshot: .*&#60;script&#62;x&#60;/script&#62;']]) {
+    const broken = await liveR2();
+    if (live === null) broken.keys.delete(LIVE);
+    else broken.keys.set(LIVE, live);
+    const run = pages(broken);
+    const res = await postTo(run.pages, '/rebuild');
+    assert.equal(res.status, 502);
+    const body = await res.text();
+    assert.match(body, new RegExp(`<p>Not started: the build reads the snapshot live\\.json names, and live\\.json can&#39;t be read: ${why}`));
+    assert.equal(body.includes('<script>'), false);
+    assert.deepEqual([run.posted, broken.puts], [[], []]);
+  }
+});
+
+test('the deploy hook\'s URL is in no R2 write, mail, page or console line', async (t) => {
+  const logs = ['log', 'info', 'warn', 'error', 'debug'].map((m) => t.mock.method(console, /** @type {'log'} */ (m), () => {}));
+  const r2 = await liveR2();
+  /** @type {string[]} */
+  const seen = [];
+  const written = () => [...r2.keys.values()];
+  for (const answer of [HOOK_ANSWER, {status: 500, body: `no hook at ${HOOK}`}, /** @type {const} */ ('throws')]) {
+    const run = pages(r2, {answer});
+    const res = await postTo(run.pages, '/rebuild');
+    seen.push(await res.text(), JSON.stringify([...res.headers]), await statusText(run.pages), ...written());
+    assert.equal(run.posted[0].url, HOOK);
+  }
+  // A check after a rebuild: its writes and its email.
+  const day = io(r2, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  await check(day.io);
+  seen.push(...day.mails.flatMap((m) => [m.subject, m.text]), ...written(), await statusText(pages(r2).pages));
+  seen.push(...logs.flatMap((m) => m.mock.calls.map((c) => format(...c.arguments))));
+  assert.ok(seen.length > 10);
+  assert.deepEqual(seen.filter((s) => s.includes(HOOK_ID)), []);
+});
+
 test('the page escapes what it shows', async () => {
-  const r2 = fakeR2(new Map([[STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: '<script>x</script>', mailError: null})]]));
+  const r2 = fakeR2(new Map([
+    [STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: '<script>x</script>', mailError: null})],
+    [DEPLOY, JSON.stringify({snapshot: OLD, build: '<script>y</script>', at: AT, status: 'started', code: 200})],
+  ]));
   const body = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
   assert.equal(body.includes('<script>'), false);
   assert.match(body, /&#60;script&#62;x&#60;\/script&#62;/);
+  assert.match(body, /Production build &#60;script&#62;y&#60;\/script&#62; started/);
 });
 
 test('the summary counts lines by what they are about, never their text', () => {
