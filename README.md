@@ -263,9 +263,10 @@ and 50 subrequests; a release's check needs about 9 s and 530):
 
 1. A Cloudflare Access application on `army-updater.infinitythecalculator.com`,
    allowing only the owner, before the first deploy. Its AUD tag and the
-   team's domain (`<name>.cloudflareaccess.com`) go in `ACCESS_AUD` and
-   `ACCESS_TEAM` in `updater/wrangler.jsonc`; empty, "Check now" is
-   refused.
+   team's domain (`<name>.cloudflareaccess.com`) are `ACCESS_AUD` and
+   `ACCESS_TEAM` in `updater/wrangler.jsonc`, filled in for the
+   application made 2026-12-23. A new application means new values there;
+   empty, "Check now" is refused.
 2. Email Routing on the zone, with the address the reports go to as a
    verified destination. The sender is `REPORT_FROM` in
    `updater/wrangler.jsonc`.
