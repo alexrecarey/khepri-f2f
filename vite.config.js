@@ -1,20 +1,16 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { execSync } from 'node:child_process'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './scripts/precache.mjs'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
+import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
 // Shown in the menu and About: which build this is (armyModules below adds
-// which army data). Workers Builds sets WORKERS_CI_COMMIT_SHA, GitHub
-// Actions GITHUB_SHA (test.yml); locally, ask git.
-const commit = () => {
-  const sha = process.env.GITHUB_SHA || process.env.WORKERS_CI_COMMIT_SHA
-  if (sha) return sha.slice(0, 7)
-  try { return execSync('git rev-parse --short HEAD').toString().trim() } catch { return 'dev' }
-}
+// which army data). The commit CI names or git's HEAD; when git can't say,
+// what CI gave or "unknown" (scripts/commit.mjs).
+const commit = () => commitSha().slice(0, 7)
 
 // The army data the app ships: army.json and each other language's names
 // file, from where ARMY_DATA says (scripts/army/source.mjs: the committed

@@ -5,13 +5,15 @@
 //   yarn deploy:preview      wrangler preview: any other branch, to its Preview
 //
 // The version's message says which code and which army data: "<sha7> army
-// <snapshot>", from the record the build wrote of the data it built
-// (BUILT_FROM, scripts/army/source.mjs), not from what .cache holds: a
-// laptop's copy of R2 can be older than its last build. Production deploys
-// only a build from R2's live snapshot: any other build stops here, before
-// wrangler runs, and the site stays as it was. A Preview may come from the
-// tests' fixture (no R2 key): "army fixture".
-import {execFileSync, spawnSync} from 'node:child_process';
+// <snapshot>". The commit is scripts/commit.mjs's (a build the deploy hook
+// starts names the branch where the sha should be), which never stops a
+// deploy: at worst the message says "main". The data is the record
+// the build wrote of the data it built (BUILT_FROM, scripts/army/source.mjs),
+// not what .cache holds: a laptop's copy of R2 can be older than its last
+// build. Production deploys only a build from R2's live snapshot: any other
+// build stops here, before wrangler runs, and the site stays as it was. A
+// Preview may come from the tests' fixture (no R2 key): "army fixture".
+import {spawnSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +21,7 @@ import * as v from 'valibot';
 import {LiveSchema} from '../../src/pipeline/snapshot.js';
 import {BUILT_FROM} from '../army/source.mjs';
 import {ROOT} from '../army/store.mjs';
+import {commitSha} from '../commit.mjs';
 import {WRANGLER} from '../crests/config.mjs';
 
 // The record's shape (source.mjs BuiltFrom), with live.json's snapshot id.
@@ -43,7 +46,7 @@ export function deployMessage(sha, record, {preview = false} = {}) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const preview = process.argv.includes('--preview');
-  const sha = process.env.WORKERS_CI_COMMIT_SHA || execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+  const sha = commitSha();
   try {
     const message = deployMessage(sha, existsSync(BUILT_FROM) ? readFileSync(BUILT_FROM, 'utf8') : null, {preview});
     console.log(`Deploying ${preview ? 'a Preview' : 'production'}: ${message}`);
