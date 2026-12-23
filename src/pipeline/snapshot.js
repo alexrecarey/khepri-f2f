@@ -24,6 +24,11 @@ export const LIVE = 'live.json';
 /** @param {string} lang */
 export const metadataPath = (lang) => `infinity/${lang}/metadata`;
 /**
+ * Whether an API path is a language's metadata (metadataPath), not an army.
+ * @param {string} path
+ */
+export const isMetadataPath = (path) => path.startsWith('infinity/');
+/**
  * @param {string} lang
  * @param {number | string} faction
  */
@@ -63,7 +68,7 @@ const MetadataSchema = v.looseObject({factions: v.array(v.unknown()), weapons: v
 const FactionSchema = v.looseObject({version: v.string(), units: v.array(v.unknown())});
 // A file's envelope, by its API path: a language's metadata holds the
 // tables, an army's file its units.
-const envelope = (/** @type {string} */ path) => (path.startsWith('infinity/') ? MetadataSchema : FactionSchema);
+const envelope = (/** @type {string} */ path) => (isMetadataPath(path) ? MetadataSchema : FactionSchema);
 
 /** @typedef {v.InferOutput<typeof ManifestSchema>} Manifest */
 /** @typedef {v.InferOutput<typeof FileSchema>} SnapshotFile */

@@ -5,7 +5,7 @@
 //   1. The newest snapshot in R2 (khepri-army) is the baseline: what the Army
 //      API looked like when last downloaded, by fetch-army or by this Worker.
 //   2. downloadSnapshot (src/pipeline/armyApi.js, fetch-army's download)
-//      asks the API for each file with the ETag of the baseline's copy.
+//      compares each file the API serves with the baseline's.
 //      Nothing new: nothing is written but the state (STATE).
 //   3. Something new: the download is a new snapshot raw/<id>/ (whole once
 //      its manifest is written), and the state says it is being built

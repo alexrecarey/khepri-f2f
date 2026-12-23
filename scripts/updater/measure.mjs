@@ -7,12 +7,14 @@
 //
 // The snapshot the folder's live.json names (default .cache/army, as
 // fetch-army leaves it) is put in wrangler dev's local R2, never the real
-// bucket, and made live. A fake Army API serves it as it is (nothing new),
-// then as a release: every file changed (each army a new version, every
-// loadout a point dearer, the metadata a byte longer), the worst case for the
-// download, the build and the diff. wrangler dev runs measureWorker.mjs,
-// which runs check() from its Cron Trigger (--test-scheduled) with the API's
-// address swapped. Each run reports:
+// bucket, and made live. A fake Army API answers as Corvus Belli's does
+// (src/pipeline/armyApi.js: 304 for a metadata file that hasn't changed,
+// every army whole, compressed as the request accepts) and serves it as it
+// is (nothing new), then as a release: every file changed (each army a new
+// version, every loadout a point dearer, the metadata a byte longer), the
+// worst case for the download, the build and the diff. wrangler dev runs
+// measureWorker.mjs, which runs check() from its Cron Trigger
+// (--test-scheduled) with the API's address swapped. Each run reports:
 //   heap   V8's own figure: workerd runs with --trace-gc, which prints an
 //          isolate's heap at each garbage collection; the peak is the
 //          largest "used before" of the Worker's isolate (MB, 10^6 bytes)
@@ -22,15 +24,21 @@
 //          workerd: its busiest thread (the isolate's, the CPU time a Worker
 //          is charged) and all its threads (V8's GC helpers too)
 //   wall   from the trigger to the end of the check (local disk and API)
-// and the subrequests it made (API, R2) and the state it wrote. Each run's
-// wrangler output is kept in its .cache/measure-* folder (dev.log).
+//   RSS    the Worker's workerd's peak resident memory during the check
+//          (VmHWM, reset before it), and before it: the process's, so
+//          workerd itself too, not only the Worker's isolate
+// and the subrequests it made (API, R2), the bytes the API sent (on the
+// wire, compressed) and the state it wrote. Each run's wrangler output is
+// kept in its .cache/measure-* folder (dev.log).
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
 import {mkdtemp, readFile, readdir, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {apiEtag} from '../../src/pipeline/armyApi.js';
-import {LIVE, liveSnapshot, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {LIVE, isMetadataPath, liveSnapshot, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
 import {CACHE, ROOT, dirStore} from '../army/store.mjs';
 import {WRANGLER} from '../crests/config.mjs';
 
@@ -45,12 +53,21 @@ const NEW_VERSION = '7.99999.1';
 
 // A release made of the snapshot: what the fake API serves when `release`.
 /** @param {string} apiPath @param {string} text */
-const released = (apiPath, text) => (apiPath.startsWith('infinity/') ? `${text}\n`
+const released = (apiPath, text) => (isMetadataPath(apiPath) ? `${text}\n`
   : text.replace(/"version":"[^"]*"/, `"version":"${NEW_VERSION}"`).replace(/"points":(\d+)/g, (_, p) => `"points":${Number(p) + 1}`));
 
-/** The fake Army API, as the real one answers (ETag, If-None-Match -> 304). */
+// What the API compresses an answer with, of what the request accepts: CB's
+// sent deflate to curl's "deflate, gzip, br, zstd" (2026-12-23).
+const ENCODINGS = {deflate: zlib.deflateSync, gzip: zlib.gzipSync};
+
+/**
+ * The fake Army API, as the real one answers (src/pipeline/armyApi.js): a
+ * metadata file with Express's ETag, 304 to If-None-Match; an army's file
+ * with its MD5, always whole; each compressed as the request accepts.
+ * Counts the requests and the bytes it sends.
+ */
 async function fakeApi() {
-  const api = {release: false, requests: 0, port: 0};
+  const api = {release: false, requests: 0, port: 0, sent: 0, encodings: new Set()};
   const server = createServer(async (req, res) => {
     api.requests++;
     const apiPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname.replace(/^\/army\//, ''));
@@ -62,9 +79,17 @@ async function fakeApi() {
       return;
     }
     const body = api.release ? released(apiPath, text) : text;
-    const etag = await apiEtag(body);
-    if (req.headers['if-none-match'] === etag) res.writeHead(304, {etag}).end();
-    else res.writeHead(200, {etag, 'content-type': 'application/json'}).end(body);
+    const etag = isMetadataPath(apiPath) ? await apiEtag(body) : `"${createHash('md5').update(body).digest('hex')}"`;
+    if (isMetadataPath(apiPath) && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, {etag}).end();
+      return;
+    }
+    const accepted = String(req.headers['accept-encoding'] ?? '');
+    api.encodings.add(accepted);
+    const encoding = Object.keys(ENCODINGS).find((e) => accepted.includes(e));
+    const sent = encoding ? ENCODINGS[/** @type {keyof typeof ENCODINGS} */ (encoding)](body) : Buffer.from(body);
+    api.sent += sent.length;
+    res.writeHead(200, {etag, 'content-type': 'application/json', ...(encoding ? {'content-encoding': encoding} : {})}).end(sent);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   api.port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
@@ -86,6 +111,8 @@ async function workerds(/** @type {number} */ group) {
   }
   return pids;
 }
+/** A /proc/<pid>/status figure, in MiB. @param {number} pid @param {string} field */
+const statusMiB = async (pid, field) => Number(new RegExp(`${field}:\\s+(\\d+)`).exec(await readFile(`/proc/${pid}/status`, 'utf8'))?.[1]) / 1024;
 const TICKS_PER_SECOND = 100;
 // Each thread's user + system seconds: the busiest one is the isolate's (the
 // CPU time a Worker is charged), the sum adds V8's GC helpers and workerd's.
@@ -111,7 +138,7 @@ const GC = /\[(\d+):(0x[0-9a-f]+)(?::\d+)?\]\s+\d+ ms: .*? ([\d.]+) \(([\d.]+)\)
 /**
  * One check in a fresh wrangler dev, with `v8Flags`.
  * @param {string} name
- * @param {{release: boolean, requests: number, port: number}} api
+ * @param {Awaited<ReturnType<typeof fakeApi>>['api']} api
  * @param {string} v8Flags
  */
 async function run(name, api, v8Flags) {
@@ -161,8 +188,10 @@ async function run(name, api, v8Flags) {
     const pids = await workerds(/** @type {number} */ (dev.pid));
     if (!pids.length) throw new Error('no workerd process');
     for (const pid of pids) await writeFile(`/proc/${pid}/clear_refs`, '5');
+    const rssBefore = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await statusMiB(pid, 'VmRSS')]))));
     const mark = lines.length;
     const requests = api.requests;
+    const sent = api.sent;
     const before = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await threadSeconds(pid)]))));
     const t0 = Date.now();
     await fetch(`${base}/__scheduled?cron=23+5+*+*+*`);
@@ -182,10 +211,10 @@ async function run(name, api, v8Flags) {
     // new workerd, whose CPU wasn't read before it.
     if (!start) throw new Error(`${name}: the check ran in a workerd that started after it (did wrangler reload?) (${persist}/dev.log)`);
     const cpu = cpuSince(start, await threadSeconds(heap.pid));
-    const rss = Number(/VmHWM:\s+(\d+)/.exec(await readFile(`/proc/${heap.pid}/status`, 'utf8'))?.[1]) / 1024;
+    const rss = {before: /** @type {number} */ (rssBefore.get(heap.pid)), peak: await statusMiB(heap.pid, 'VmHWM')};
     const {state, count} = JSON.parse(done.slice(done.indexOf('MEASURE ') + 'MEASURE '.length));
     const mail = lines.slice(mark).find((l) => l.includes('MEASURE mail:'))?.replace(/^.*MEASURE mail: /, '');
-    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, subrequests: count, mail};
+    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, sent: api.sent - sent, subrequests: count, mail};
   } finally {
     process.kill(-(/** @type {number} */ (dev.pid)), 'SIGTERM');
     if (!(await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 10_000))]))) {
@@ -216,6 +245,7 @@ for (const r of results) {
   }
   console.log(`${r.name} [${r.v8Flags}]: ${r.outcome}`);
   console.log(`  heap peak ${r.heap.peak} MB used, ${r.heap.committed} MB committed (${r.heap.gcs} GCs)`);
-  console.log(`  CPU ${r.cpu.isolate.toFixed(2)} s on the isolate's thread, ${r.cpu.all.toFixed(2)} s on all of workerd's; wall ${r.wall.toFixed(1)} s; peak RSS ${r.rss.toFixed(0)} MiB`);
-  console.log(`  subrequests: ${r.subrequests.api} to the API (${r.api} answered), ${r.subrequests.r2} to R2${r.mail ? `; mail: ${r.mail}` : ''}`);
+  console.log(`  CPU ${r.cpu.isolate.toFixed(2)} s on the isolate's thread, ${r.cpu.all.toFixed(2)} s on all of workerd's; wall ${r.wall.toFixed(1)} s; peak RSS ${r.rss.peak.toFixed(0)} MiB (${r.rss.before.toFixed(0)} before)`);
+  console.log(`  subrequests: ${r.subrequests.api} to the API (${r.api} answered, ${(r.sent / 1e6).toFixed(2)} MB sent), ${r.subrequests.r2} to R2${r.mail ? `; mail: ${r.mail}` : ''}`);
 }
+console.log(`\nThe Worker's Accept-Encoding: ${[...api.encodings].join(' | ') || 'none'}`);
