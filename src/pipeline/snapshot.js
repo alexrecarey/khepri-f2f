@@ -51,6 +51,8 @@ export const snapshotTime = (id) => id.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d
 // A faction id is a small positive integer (101, 1103): it becomes a key.
 const MAX_FACTION = 99999;
 export const LiveSchema = v.object({snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID))});
+/** live.json's text when it names the snapshot `id`. @param {string} id */
+export const liveText = (id) => `${JSON.stringify({snapshot: id})}\n`;
 const FileSchema = v.object({
   sha256: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/)),
   bytes: v.pipe(v.number(), v.integer(), v.minValue(0)),

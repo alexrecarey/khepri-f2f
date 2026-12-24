@@ -1,24 +1,29 @@
 // The updater's pages, behind Cloudflare Access (set up outside the repo;
 // README "The army updater"):
 //
-//   GET  /                     the status: what is live, the last check,
-//                              the last report, the emails not sent yet
+//   GET  /                     the status: what is live and how it got
+//                              there, auto-live, the last check, the last
+//                              report, the emails not sent yet
 //   GET  /reports/<id>.json    a report as stored
 //   POST /check                asks for a check now (check.js), which runs
 //                              on its own (index.js): the page can close
 //   POST /rebuild              asks main's deploy hook for a production
 //                              build (deploy.js), once, then sends the
 //                              browser back to the status, which shows it
+//   POST /pause, /resume       auto-live off or on (release.js SWITCH),
+//                              then back to the status
 //
 // A GET only reads: nothing that writes answers one. A POST from another
 // site's page (its Origin) is refused, so a page the owner visits can't
-// start checks or builds with the owner's Access session; so is one Access
-// didn't let through (access.js), and a check sooner than check.js
-// manualFrom, which the check refuses too.
+// start checks or builds, or turn auto-live on, with the owner's Access
+// session; so is one Access didn't let through (access.js), and a check
+// sooner than check.js manualFrom, which the check refuses too.
 import {LIVE, SNAPSHOT_ID, liveSnapshot} from '../src/pipeline/snapshot.js';
-import {MANUAL_GAP_MS, RUN_MS, isRunning, lastState, manualFrom, message, reader, reportKey} from './check.js';
+import {MANUAL_GAP_MS, RUN_MS, isRunning, lastState, manualFrom} from './check.js';
 import {lastDeploy} from './deploy.js';
-import {utcTime} from './report.js';
+import {message, reader, reportKey} from './r2.js';
+import {SWITCH, landed, liveLog, setSwitch, switchOf} from './release.js';
+import {deployLine, utcTime} from './report.js';
 
 const REPORT = /^\/reports\/([^/]+)\.json$/;
 
@@ -33,6 +38,7 @@ const REPORT = /^\/reports\/([^/]+)\.json$/;
  *   and records it, or says why not (deploy.js rebuild)
  * @property {(promise: Promise<unknown>) => void} waitUntil keeps the Worker running until `promise`
  *   settles, even once the tab that asked is closed (ctx.waitUntil)
+ * @property {boolean} hasHook whether the Worker has its deploy hook (the secret DEPLOY_HOOK)
  */
 
 /** @param {string} s */
@@ -90,26 +96,54 @@ function outcomeLine(state, now) {
 }
 
 /**
- * When a production build was asked for and what became of it, worded.
- * @param {import('./deploy.js').Deploy} deploy
+ * A flip under way, worded. Once live.json named it, the log's last entry
+ * (the line before) says so, and only its report is to come (release.js
+ * makeLive).
+ * @param {import('./release.js').Pending} pending
+ * @param {import('./release.js').Entry[]} log
  */
-function deployLine({at, build, status, code, snapshot}) {
-  const when = `${utcTime(at)}: `;
-  const named = build === null ? 'A production build (the hook gave no id)' : `Production build ${build}`;
-  switch (status) {
-    case 'started': return `${when}${named} started, of snapshot ${snapshot}: Workers Builds builds and deploys it, and its dashboard shows how it goes.`;
-    case 'queued': return `${when}${named} was already queued, so no second one was started. It builds the snapshot live.json names when it runs (${snapshot} when asked).`;
-    case 'not-started': return when + (code === null
-      ? 'The deploy hook did not answer, so the build may not have started: Workers Builds\' dashboard shows whether it did. If not, press "Rebuild now" again.'
-      : `No build started, as the deploy hook answered HTTP ${code}. Press "Rebuild now" again.`);
+const pendingLine = (pending, log) => (landed(log, pending)
+  ? 'Its report is not written yet. If no check runs now, the next writes it and asks for its build, unless one was; a publish by hand since stays, and holds it.'
+  : `Being made live since ${utcTime(pending.at)}: snapshot ${pending.to}, after ${pending.from}. If no check runs now, the next finishes it if live.json names it; ` +
+    'else it decides again, and holds it if a rule does.');
+
+/**
+ * How live.json came to name what it does, and a flip under way, worded
+ * (release.js LIVE_LOG); a log that can't be read says what is wrong.
+ * @param {import('./check.js').Bucket} bucket
+ */
+async function logLines(bucket) {
+  try {
+    const {pending, log} = await liveLog(bucket);
+    const last = log.at(-1);
+    return [
+      ...(last ? [last.by === 'hand' ? `Snapshot ${last.to} was published by hand: the check of ${utcTime(last.at)} saw it.`
+        : `Snapshot ${last.to} was made live by the updater at ${utcTime(last.at)}${last.from ? `, after ${last.from}` : ''}.`] : []),
+      ...(pending ? [pendingLine(pending, log)] : []),
+    ];
+  } catch (e) {
+    return [message(e)];
   }
+}
+
+/**
+ * Auto-live, on or off, worded.
+ * @param {import('./release.js').Switch | null} on the switch
+ * @param {boolean} there whether R2 has a switch, read or not
+ * @param {boolean} hasHook
+ */
+function switchLine(on, there, hasHook) {
+  const line = !on ? (there ? `Off: ${SWITCH} can't be read. "Resume" writes it again, on.` : `Off: it has never been turned on (R2 has no ${SWITCH}). "Resume" turns it on.`)
+    : on.on ? `On since ${utcTime(on.at)} (${on.why}): a release that passes every check is made live in R2, and production is built from it.`
+      : `Paused since ${utcTime(on.at)} (${on.why}): a release is reported, not made live, until "Resume".`;
+  return hasHook ? line : `${line} The Worker has no deploy hook (the secret DEPLOY_HOOK), so every release is held until it has one.`;
 }
 
 /**
  * The status page.
  * @param {Pages} io
  */
-async function statusPage({bucket, now}) {
+async function statusPage({bucket, now, hasHook}) {
   const state = await lastState(bucket);
   const last = state
     ? `<p>${escapeHtml(state.checkedAt)}: ${escapeHtml(outcomeLine(state, now()))}</p>`
@@ -122,9 +156,15 @@ async function statusPage({bucket, now}) {
     : '<p>None yet.</p>';
   const deploy = await lastDeploy(bucket);
   const build = deploy ? `<p>${escapeHtml(deployLine(deploy))}</p>` : '<p>None asked for from here yet.</p>';
-  return page(`<p>Checks Corvus Belli's Army files once a day and reports what changed. Report-only: it never makes a snapshot live. "Rebuild now" builds production again, from main and the snapshot live.json names.</p>
+  const switchText = await bucket.get(SWITCH);
+  const on = switchOf(switchText);
+  const live = [await liveLine(bucket), ...await logLines(bucket)].map((l) => `<p>${escapeHtml(l)}</p>`).join('\n');
+  return page(`<p>Checks Corvus Belli's Army files once a day and reports what changed. While auto-live is on, a release that passes every check is made live in R2 (live.json) and main's deploy hook builds production from it. "Rebuild now" builds production again, from main and the snapshot live.json names.</p>
 <h2>Live</h2>
-<p>${escapeHtml(await liveLine(bucket))}</p>
+${live}
+<h2>Auto-live</h2>
+<p>${escapeHtml(switchLine(on, switchText !== null, hasHook))}</p>
+<form method="post" action="/${on?.on ? 'pause' : 'resume'}"><button>${on?.on ? 'Pause' : 'Resume'}</button></form>
 <h2>Last check</h2>
 ${last}
 <h2>Last report</h2>
@@ -189,8 +229,20 @@ async function startBuild(request, io) {
   return new Response(null, {status: 303, headers: {location: '/'}});
 }
 
+/**
+ * POST /pause or /resume: auto-live off or on, then back to the status
+ * page, which says so.
+ * @param {boolean} on
+ */
+const turn = (on) => async (/** @type {Request} */ request, /** @type {Pages} */ io) => {
+  const refused = await refusal(request, io);
+  if (refused) return refused;
+  await setSwitch(io.bucket, on, io.now());
+  return new Response(null, {status: 303, headers: {location: '/'}});
+};
+
 // What each POST does.
-const POSTS = new Map([['/check', startCheck], ['/rebuild', startBuild]]);
+const POSTS = new Map([['/check', startCheck], ['/rebuild', startBuild], ['/pause', turn(false)], ['/resume', turn(true)]]);
 
 /**
  * @param {Request} request

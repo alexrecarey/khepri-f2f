@@ -1,4 +1,4 @@
-// The army updater (check.js, deploy.js, status.js, report.js) over a fake
+// The army updater (check.js, release.js, deploy.js, status.js, report.js) over a fake
 // R2 binding, a fake Army API (src/pipeline/testArmyApi.mjs: the pipeline
 // fixture's three armies and a small army for each other), a fake deploy
 // hook and a fake email.
@@ -10,10 +10,12 @@ import {format, isDeepStrictEqual} from 'node:util';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
-import {LIVE, factionPath, isMetadataPath, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
+import {LIVE, factionPath, isMetadataPath, liveText, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
-import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, reportKey} from './check.js';
-import {DEPLOY, rebuild} from './deploy.js';
+import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check} from './check.js';
+import {DEPLOY, HOOK_TRIES, rebuild} from './deploy.js';
+import {reportKey} from './r2.js';
+import {LIVE_LOG, SWITCH} from './release.js';
 import {changeSummary, mimeMessage} from './report.js';
 import {handle} from './status.js';
 
@@ -90,11 +92,15 @@ async function holding(keys, id, fetchedAt, served = SERVED) {
   keys.set(snapshotKey(id, 'manifest'), `${JSON.stringify(manifest, null, 1)}\n`);
   return keys;
 }
+// The log as the first check left it: OLD, published by hand (the seed).
+const SEEDED = {pending: null, log: [{at: OLD_AT, from: null, to: OLD, by: 'hand'}]};
 /**
- * R2 with the snapshot OLD of what the API serves, live.
+ * R2 with the snapshot OLD of what the API serves, live, and logged.
  * @param {Parameters<typeof fakeR2>[1]} [stop]
  */
-const liveR2 = async (stop) => fakeR2(new Map([...await holding(new Map(), OLD, OLD_AT), [LIVE, `{"snapshot":"${OLD}"}`]]), stop);
+const liveR2 = async (stop) => fakeR2(new Map([...await holding(new Map(), OLD, OLD_AT), [LIVE, `{"snapshot":"${OLD}"}`], [LIVE_LOG, JSON.stringify(SEEDED)]]), stop);
+/** Auto-live on, in `r2`, as Resume leaves it. @param {ReturnType<typeof fakeR2>} r2 */
+const switchedOn = (r2) => r2.keys.set(SWITCH, JSON.stringify({on: true, at: OLD_AT, by: 'owner', why: 'Resume pressed on the status page'}));
 /** A put of the state that says `outcome`. @param {string} outcome */
 const stateSays = (outcome) => (/** @type {string} */ key, /** @type {string} */ value) => key === STATE && JSON.parse(value).outcome === outcome;
 
@@ -125,22 +131,28 @@ const passingBuild = async (get, snapshot) => {
 const stoppedBuild = () => new Promise(() => {});
 
 /**
- * What a check is handed: the bucket over `r2`, the API, the clock (AT
- * unless `at`) and an email that is recorded (or fails, with `mailFails`,
- * or never returns, with `mailStops`).
+ * What a check is handed: the bucket over `r2`, the API and the deploy hook
+ * (HOOK unless `hook`, answering `answers` in turn: fakeHook), the clock
+ * (AT unless `at`) and an email that is recorded (or fails, with
+ * `mailFails`, or never returns, with `mailStops`).
  * @param {ReturnType<typeof fakeR2>} r2
  * @param {ReturnType<typeof fakeApi>} api
- * @param {{build?: typeof passingBuild, mailFails?: Error, mailStops?: boolean, at?: Date}} [how]
+ * @param {{build?: typeof passingBuild, mailFails?: Error, mailStops?: boolean, at?: Date, hook?: string, answers?: HookAnswer[]}} [how]
  */
-function io(r2, api, {build, mailFails, mailStops, at = new Date(AT)} = {}) {
+function io(r2, api, how = {}) {
+  const {build, mailFails, mailStops, at = new Date(AT), answers = [HOOK_ANSWER]} = how;
+  const hook = 'hook' in how ? how.hook : HOOK;
+  const deployHook = fakeHook(answers);
   /** @type {{subject: string, text: string}[]} */
   const mails = [];
   return {
     mails,
+    posted: deployHook.posted,
     io: {
       bucket: armyBucket(r2),
-      fetch: api.fetch,
+      fetch: /** @type {typeof fetch} */ ((input, init) => (String(input) === HOOK ? deployHook.fetch(input, init) : api.fetch(input, init))),
       now: () => at,
+      hook,
       send: async (/** @type {{subject: string, text: string}} */ mail) => {
         if (mailStops) return new Promise(() => {});
         if (mailFails) throw mailFails;
@@ -180,43 +192,58 @@ const HOOK = `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/$
 const BUILD = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 // What the hook answers a POST (developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
 const HOOK_ANSWER = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, branch: 'main', worker: 'khepri-f2f'}})};
+const HOOK_500 = {status: 500, body: 'Internal Server Error'};
+/** @typedef {{status: number, body: string} | 'throws' | 'stops'} HookAnswer */
+/**
+ * The deploy hook: the nth POST gets the nth of `answers` (the last once
+ * they run out); 'throws' throws as a fetch that gets no answer does,
+ * naming the URL, and 'stops' never answers (the Worker is stopped while
+ * it waits). Records each POST and its signal.
+ * @param {HookAnswer[]} answers
+ */
+function fakeHook(answers) {
+  /** @type {{url: string, method: string | undefined}[]} */
+  const posted = [];
+  /** @type {(AbortSignal | null | undefined)[]} */
+  const signals = [];
+  /** @type {typeof fetch} */
+  const hookFetch = async (input, init) => {
+    posted.push({url: String(input), method: init?.method});
+    signals.push(init?.signal);
+    const answer = answers[Math.min(posted.length, answers.length) - 1];
+    if (answer === 'stops') return new Promise(() => {});
+    if (answer === 'throws') throw new TypeError(`fetch failed: ${input} did not answer`);
+    return new Response(answer.body, {status: answer.status});
+  };
+  return {fetch: hookFetch, posted, signals};
+}
 /**
  * What the Worker hands the pages, over `r2`; records each start, each
  * promise handed to the runtime to see through (`kept`), and each POST to
- * the deploy hook, which answers `answer`, or with 'throws' throws as a
- * fetch that gets no answer does, naming the URL. `hook` is the secret
+ * the deploy hook, which answers `answer` (fakeHook). `hook` is the secret
  * DEPLOY_HOOK, HOOK unless given (undefined: not put).
  * @param {ReturnType<typeof fakeR2>} r2
- * @param {{at?: Date, access?: boolean, hook?: string, answer?: {status: number, body: string} | 'throws'}} [how]
+ * @param {{at?: Date, access?: boolean, hook?: string, answer?: HookAnswer}} [how]
  */
 function pages(r2, how = {}) {
   const {at = new Date(AT), access = true, answer = HOOK_ANSWER} = how;
   const hook = 'hook' in how ? how.hook : HOOK;
   const started = {count: 0};
-  /** @type {{url: string, method: string | undefined}[]} */
-  const posted = [];
-  /** @type {(AbortSignal | null | undefined)[]} */
-  const signals = [];
+  const deployHook = fakeHook([answer]);
   /** @type {Promise<unknown>[]} */
   const kept = [];
-  /** @type {typeof fetch} */
-  const hookFetch = async (input, init) => {
-    posted.push({url: String(input), method: init?.method});
-    signals.push(init?.signal);
-    if (answer === 'throws') throw new TypeError(`fetch failed: ${input} did not answer`);
-    return new Response(answer.body, {status: answer.status});
-  };
   const bucket = armyBucket(r2);
   const now = () => at;
   return {
     started,
-    posted,
-    signals,
+    posted: deployHook.posted,
+    signals: deployHook.signals,
     kept,
     pages: {
       bucket, now, fromAccess: async () => access, start: async () => { started.count++; },
-      rebuild: () => rebuild({bucket, fetch: hookFetch, now, hook}),
+      rebuild: () => rebuild({bucket, fetch: deployHook.fetch, now, hook}),
       waitUntil: (/** @type {Promise<unknown>} */ promise) => { kept.push(promise); },
+      hasHook: hook !== undefined,
     },
   };
 }
@@ -263,7 +290,7 @@ test('a new release that passes: its snapshot, then the report and the email; li
   assert.deepEqual(report.mail, run.mails[0]);
   assert.equal(run.mails[0].subject, 'Army data: new release 7.26351.308–7.26356.1, checks pass');
   assert.match(run.mails[0].text, /New snapshot: 20261222T052300Z .*1 file\(s\) changed since 20261217T155616Z/);
-  assert.match(run.mails[0].text, /Not live: production still builds 20261217T155616Z/);
+  assert.match(run.mails[0].text, /\nNot live: auto-live is paused \("Resume" on the status page turns it on\)\. Production still builds 20261217T155616Z\. To release it by hand/);
   assert.match(run.mails[0].text, /Points changed: 1\n {4}Fusiliers \(PanOceania\): FUSILIER/);
   assert.deepEqual(state, {checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: run.mails[0].subject, mailError: null, unsent: []});
 });
@@ -329,6 +356,7 @@ test('a check stopped while it builds (out of memory, CPU time): the next one re
   assert.deepEqual([report.outcome, report.checkedAt, report.snapshot, report.baseline, report.changedFiles, report.check], ['changed', AT, ID, OLD, [factionPath('en', 101)], null]);
   assert.match(report.error, /^The check of 2026-12-22 05:23 UTC downloaded this snapshot, then was stopped/);
   assert.equal(next.mails[0].subject, 'Army data: new Army files, checks did not finish');
+  assert.match(next.mails[0].text, /\nNot live: its checks did not finish\. Production still builds 20261217T155616Z\.\n/);
   assert.deepEqual([state.outcome, state.baseline, state.report], ['changed', OLD, ID]);
   // The day after, the API is asked again, against that snapshot.
   const day3 = await checked(io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000)}).io);
@@ -733,15 +761,16 @@ test('a check stopped after it sent the emails not sent before: the next doesn\'
 
 /**
  * R2 over `keys` where the Worker is stopped at the `n`th put of the state
- * (1: the one that says the check runs), or at the put of `key`.
+ * (1: the one that says the check runs), at the put of `key`, or at the
+ * first put `when` picks.
  * @param {Map<string, string>} keys
- * @param {{n?: number, key?: string}} at
+ * @param {{n?: number, key?: string, when?: (key: string, value: string) => boolean}} at
  */
-function stoppingAt(keys, {n = Infinity, key: at}) {
+function stoppingAt(keys, {n = Infinity, key: at, when = () => false}) {
   const seen = {states: 0, stopped: false};
-  const r2 = fakeR2(keys, (key) => {
+  const r2 = fakeR2(keys, (key, value) => {
     if (key === STATE) seen.states++;
-    if (seen.states !== n && key !== at) return undefined;
+    if (seen.states !== n && key !== at && !when(key, value)) return undefined;
     seen.stopped = true;
     return 'stop';
   });
@@ -1115,13 +1144,527 @@ test('the deploy hook\'s URL is in no R2 write, mail, page or console line', asy
     seen.push(await res.text(), JSON.stringify([...res.headers]), await statusText(run.pages), ...written());
     assert.equal(run.posted[0].url, HOOK);
   }
-  // A check after a rebuild: its writes and its email.
-  const day = io(r2, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  // A check after a rebuild, auto-live on: the release made live, the hook
+  // asked until it answers; its writes and its email.
+  switchedOn(r2);
+  const day = io(r2, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY, answers: [{status: 500, body: `no hook at ${HOOK}`}, 'throws', HOOK_ANSWER]});
   await check(day.io);
+  assert.deepEqual([day.posted.length, json(r2, DEPLOY).status], [HOOK_TRIES, 'started']);
   seen.push(...day.mails.flatMap((m) => [m.subject, m.text]), ...written(), await statusText(pages(r2).pages));
   seen.push(...logs.flatMap((m) => m.mock.calls.map((c) => format(...c.arguments))));
   assert.ok(seen.length > 10);
   assert.deepEqual(seen.filter((s) => s.includes(HOOK_ID)), []);
+});
+
+/**
+ * Waits until `done()`: a check left running gets there, or is stopped
+ * there.
+ * @param {() => boolean} done
+ */
+async function until(done) {
+  for (let i = 0; i < 1000 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(done());
+}
+// The log once ID is made live by the check of AT.
+const MADE = {pending: null, log: [...SEEDED.log, {at: AT, from: OLD, to: ID, by: 'auto'}]};
+const POINTS = [{title: 'Points changed', count: 1, lines: ['Fusiliers (PanOceania): FUSILIER, 12 pts · 0 SWC · Combi Rifle, Pistol, CC Weapon: Points: 10 → 12']}];
+const LIVE_SUBJECT = 'Army data: new release 7.26351.308–7.26356.1, checks pass, live in R2';
+// The log's put that says live.json names ID (the flip still pending): before the build is asked for.
+const landing = (/** @type {string} */ key, /** @type {string} */ value) => key === LIVE_LOG && JSON.parse(value).log.length === 2;
+
+test('auto-live, stopped between the flip and its report: the next check flips nothing, asks for the build unless it was, and diffs against what was live', async () => {
+  // Stopped at the log that says live.json names it (before the build is asked for), while the
+  // hook is asked (it never answers), at the build's record (asked for, not recorded), or at the
+  // report (both done).
+  /** @type {{where: string, key?: string, stop?: typeof landing, answers: HookAnswer[], posts: number, asks: number}[]} */
+  const cases = [
+    {where: 'the log', stop: landing, answers: [HOOK_ANSWER], posts: 0, asks: 1},
+    {where: 'the POST', answers: ['stops'], posts: 1, asks: 1},
+    {where: 'the record', key: DEPLOY, answers: [HOOK_ANSWER], posts: 1, asks: 1},
+    {where: 'the report', key: reportKey(ID), answers: [HOOK_ANSWER], posts: 1, asks: 0},
+  ];
+  const BEING = 'Being made live since 2026-12-22 05:23 UTC: snapshot 20261222T052300Z, after 20261217T155616Z. If no check runs now, the next finishes it ' +
+    'if live.json names it; else it decides again, and holds it if a rule does.';
+  const LANDED = 'Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z.</p>\n<p>Its report is not ' +
+    'written yet. If no check runs now, the next writes it and asks for its build, unless one was; a publish by hand since stays, and holds it.';
+  for (const {where, key, stop, answers, posts, asks} of cases) {
+    const r2 = await liveR2();
+    switchedOn(r2);
+    const {r2: stopping, seen} = stoppingAt(r2.keys, {key, when: stop});
+    const day1 = io(stopping, fakeApi(dearer()), {build: passingBuild, answers});
+    void check(day1.io);
+    await until(() => (key || stop ? seen.stopped : day1.posted.length === 1));
+    assert.equal(r2.keys.get(LIVE), liveText(ID), where);
+    assert.deepEqual(json(r2, LIVE_LOG).pending, {at: AT, from: OLD, to: ID, by: 'auto'});
+    assert.deepEqual([day1.posted.length, day1.mails], [posts, []], where);
+    assert.ok((await statusText(pages(r2).pages)).includes(stop ? BEING : LANDED), where);
+    const next = fakeR2(r2.keys);
+    const api = fakeApi(dearer());
+    const day2 = io(next, api, {build: passingBuild, at: NEXT_DAY});
+    const state = await checked(day2.io);
+    assert.deepEqual(api.asked, []);
+    assert.equal(next.puts.includes(LIVE), false);
+    assert.equal(day2.posted.length, asks, where);
+    // What changed since OLD, which live.json named before the flip: not since ID itself.
+    const report = json(r2, reportKey(ID));
+    assert.deepEqual([report.live, report.summary], [OLD, POINTS]);
+    const asked = asks ? NEXT_DAY.toISOString() : AT;
+    assert.deepEqual(report.release, {made: true, from: OLD, deploy: {snapshot: ID, build: BUILD, at: asked, status: 'started', code: 200}});
+    assert.deepEqual(json(r2, DEPLOY), report.release.deploy);
+    assert.deepEqual(json(r2, LIVE_LOG), MADE);
+    assert.deepEqual(day2.mails.map((m) => m.subject), [LIVE_SUBJECT]);
+    assert.deepEqual([state.outcome, state.report], ['changed', ID]);
+  }
+});
+
+test('a rollback by hand once a flip made live.json name the release, its check stopped before the report: the next keeps the rollback, holds the release and logs the publish', async () => {
+  // The flip asked for the build (production builds ID), then the check was stopped at the report.
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {key: reportKey(ID)});
+  const day1 = io(stopping, fakeApi(dearer()), {build: passingBuild});
+  void check(day1.io);
+  await until(() => seen.stopped);
+  assert.deepEqual([r2.keys.get(LIVE), day1.posted.length, day1.mails], [liveText(ID), 1, []]);
+  // yarn fetch-army --publish of OLD, without Pause.
+  r2.keys.set(LIVE, liveText(OLD));
+  const next = fakeR2(r2.keys);
+  const day2 = io(next, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  const state = await checked(day2.io);
+  assert.equal(r2.keys.get(LIVE), liveText(OLD));
+  assert.deepEqual([day2.posted, next.puts.includes(LIVE), next.puts.includes(DEPLOY)], [[], false, false]);
+  const report = json(r2, reportKey(ID));
+  assert.deepEqual([report.live, report.summary], [OLD, POINTS]);
+  assert.deepEqual(report.release, {made: false, held: 'older', live: OLD, landed: AT});
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...MADE.log, {at: NEXT_DAY.toISOString(), from: ID, to: OLD, by: 'hand'}]});
+  assert.deepEqual(day2.mails.map((m) => m.subject), ['Army data: new release 7.26351.308–7.26356.1, checks pass']);
+  assert.match(day2.mails[0].text, /\nNot live: it was made live in R2 at 2026-12-22 05:23 UTC, then live\.json was published by hand before this report was written: a publish by hand stays, and auto-live never makes this release live again\. Production now builds 20261217T155616Z\. To release it by hand/);
+  assert.deepEqual([state.outcome, state.report], ['changed', ID]);
+  // A newer release still goes live by itself: Pause holds it.
+  const LATER = '20261224T052300Z';
+  const day3 = io(r2, fakeApi(dearer(4)), {build: passingBuild, at: after(2 * 24 * 3600_000)});
+  await check(day3.io);
+  assert.deepEqual([r2.keys.get(LIVE), json(r2, reportKey(LATER)).release.from], [liveText(LATER), OLD]);
+});
+
+test('auto-live, R2 refusing live.json\'s write: the check stops there, flip pending, and the next makes the release live', async () => {
+  let refused = 0;
+  const r2 = await liveR2((key) => (key === LIVE && refused++ === 0 ? 'fail' : undefined));
+  switchedOn(r2);
+  const day1 = io(r2, fakeApi(dearer()), {build: passingBuild});
+  await assert.rejects(check(day1.io), /R2 is down/);
+  assert.equal(r2.keys.get(LIVE), `{"snapshot":"${OLD}"}`);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', ID]);
+  assert.deepEqual(json(r2, LIVE_LOG).pending, {at: AT, from: OLD, to: ID, by: 'auto'});
+  assert.deepEqual([day1.posted, day1.mails], [[], []]);
+  const day2 = io(r2, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  const state = await checked(day2.io);
+  assert.equal(r2.keys.get(LIVE), liveText(ID));
+  assert.equal(day2.posted.length, 1);
+  const report = json(r2, reportKey(ID));
+  assert.deepEqual([report.live, report.summary, report.release.made, report.release.from], [OLD, POINTS, true, OLD]);
+  // Decided again, and made live, by the check of the next day: the log says when.
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: ID, by: 'auto'}]});
+  assert.deepEqual(day2.mails.map((m) => m.subject), [LIVE_SUBJECT]);
+  assert.deepEqual([state.outcome, state.report], ['changed', ID]);
+});
+
+test('a flip left pending while live.json still names `from` is decided again: a Pause since, checks that fail when it is built again, or that did not finish hold it, and the flip is cleared', async () => {
+  /** @type {{why: string, hold: string, says: RegExp, diffed?: null, stop?: (r2: ReturnType<typeof fakeR2>, key: string, value: string) => 'fail' | undefined, then?: (r2: ReturnType<typeof fakeR2>) => Promise<unknown>, how: Parameters<typeof io>[2]}[]} */
+  const cases = [
+    {why: 'Pause pressed since', hold: 'paused', then: (r2) => postTo(pages(r2, {at: after(3600_000)}).pages, '/pause'), how: {build: passingBuild},
+      says: /\nNot live: auto-live is paused \("Resume" on the status page turns it on\)\. Production still builds 20261217T155616Z\. To release it by hand/},
+    // Built with buildSnapshot itself: a cut of the Army fails the checks that need all of it.
+    {why: 'the checks fail when it is built again', hold: 'checks', how: {}, says: /\nNot live: its checks do not pass\. Production still builds 20261217T155616Z\.\n/},
+    // The state couldn't say the build returned: the next check reports it without building it, nor a diff.
+    {why: 'its checks did not finish', hold: 'checks', diffed: null, how: {build: async () => assert.fail('built again')},
+      stop: (r2, key, value) => (key === STATE && r2.keys.has(STATE) && json(r2, STATE).outcome === 'building' && JSON.parse(value).outcome === 'checking' ? 'fail' : undefined),
+      says: /\nNot live: its checks did not finish\. Production still builds 20261217T155616Z\.\n/},
+  ];
+  for (const c of cases) {
+    let refused = 0;
+    /** @type {ReturnType<typeof fakeR2>} */
+    const r2 = await liveR2((key, value) => c.stop?.(r2, key, value) ?? (key === LIVE && refused++ === 0 ? 'fail' : undefined));
+    switchedOn(r2);
+    await assert.rejects(check(io(r2, fakeApi(dearer()), {build: passingBuild}).io), /R2 is down/);
+    assert.deepEqual([r2.keys.get(LIVE), json(r2, LIVE_LOG).pending?.to], [`{"snapshot":"${OLD}"}`, ID], c.why);
+    await c.then?.(r2);
+    const next = fakeR2(r2.keys);
+    const day2 = io(next, fakeApi(dearer()), {...c.how, at: NEXT_DAY});
+    await check(day2.io);
+    const report = json(r2, reportKey(ID));
+    assert.deepEqual([report.live, report.release], ['diffed' in c ? c.diffed : OLD, {made: false, held: c.hold, live: OLD}], c.why);
+    assert.equal(r2.keys.get(LIVE), `{"snapshot":"${OLD}"}`, c.why);
+    assert.deepEqual([day2.posted, next.puts.includes(LIVE), next.puts.includes(DEPLOY)], [[], false, false], c.why);
+    assert.deepEqual(json(r2, LIVE_LOG), SEEDED, c.why);
+    assert.doesNotMatch(day2.mails[0].subject, /live in R2/, c.why);
+    assert.match(day2.mails[0].text, c.says, c.why);
+  }
+});
+
+test('a hand publish between a resumed flip\'s read of live.json and its write wins: the write is refused, the release held, the publish logged', async () => {
+  let refused = 0;
+  const r2 = await liveR2((key) => (key === LIVE && refused++ === 0 ? 'fail' : undefined));
+  switchedOn(r2);
+  await assert.rejects(check(io(r2, fakeApi(dearer()), {build: passingBuild}).io), /R2 is down/);
+  await holding(r2.keys, NEWER, NEWER_AT, SERVED);
+  // By hand, as the next check writes live.json: after it read it.
+  const racing = fakeR2(r2.keys, (key) => {
+    if (key === LIVE) r2.keys.set(LIVE, liveText(NEWER));
+    return undefined;
+  });
+  const day2 = io(racing, fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  await check(day2.io);
+  assert.deepEqual([r2.keys.get(LIVE), day2.posted], [liveText(NEWER), []]);
+  assert.deepEqual(json(r2, reportKey(ID)).release, {made: false, held: 'moved', live: NEWER});
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: NEWER, by: 'hand'}]});
+  assert.match(day2.mails[0].text, /\nNot live: live\.json changed while it was checked or made live \(published by hand\?\)\. Production still builds 20261220T090000Z\./);
+});
+
+test('R2 refusing deploy.json\'s write after the hook took the build: logged, and the check goes on to report and mail the release; the next asks again', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  let refused = 0;
+  const r2 = await liveR2((key) => (key === DEPLOY && refused++ === 0 ? 'fail' : undefined));
+  switchedOn(r2);
+  const day1 = io(r2, fakeApi(dearer()), {build: passingBuild});
+  const state = await checked(day1.io);
+  assert.deepEqual([r2.keys.get(LIVE), day1.posted.length, r2.keys.has(DEPLOY)], [liveText(ID), 1, false]);
+  const deploy = {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200};
+  assert.deepEqual(json(r2, reportKey(ID)).release, {made: true, from: OLD, deploy});
+  assert.deepEqual(day1.mails.map((m) => m.subject), [LIVE_SUBJECT]);
+  assert.match(day1.mails[0].text, new RegExp(`\n2026-12-22 05:23 UTC: Production build ${BUILD} started`));
+  assert.deepEqual(json(r2, LIVE_LOG), MADE);
+  assert.deepEqual([state.outcome, state.report], ['changed', ID]);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments[0]),
+    [`${DEPLOY} could not record the build of ${ID} asked for at ${AT} (started, HTTP 200): R2 is down. The next check asks for it again.`]);
+  // No record of it: the next check asks for it again, and records it.
+  const day2 = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  await check(day2.io);
+  assert.deepEqual([day2.posted.length, json(r2, DEPLOY).at, day2.mails], [1, NEXT_DAY.toISOString(), []]);
+});
+
+test('a read R2 drops while the diff is worked out is tried again, so the release is made live; one that keeps failing holds it, its checks passed', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  // Read only by the diff, once the new snapshot is whole: the live snapshot's English file.
+  const en = snapshotKey(OLD, factionPath('en', 101));
+  for (const [fails, made] of /** @type {const} */ ([[1, true], [3, false]])) {
+    errors.mock.resetCalls();
+    let failed = 0;
+    const keys = (await liveR2()).keys;
+    const r2 = fakeR2(keys, undefined, (key) => key === en && keys.has(snapshotKey(ID, 'manifest')) && failed++ < fails);
+    switchedOn(r2);
+    const run = io(r2, fakeApi(dearer()), {build: passingBuild});
+    await check(run.io);
+    const report = json(r2, reportKey(ID));
+    assert.deepEqual([report.check.passed, report.release.made, r2.keys.get(LIVE)], [true, made, made ? liveText(ID) : `{"snapshot":"${OLD}"}`]);
+    assert.equal(errors.mock.calls.length, Math.min(fails, 2));
+    if (made) {
+      assert.deepEqual([report.live, report.summary, report.error], [OLD, POINTS, null]);
+    } else {
+      assert.deepEqual(report.release, {made: false, held: 'unknown', live: OLD});
+      assert.match(report.error, /^The changes since the live snapshot could not be worked out: R2 is down$/);
+    }
+  }
+});
+
+test('a flip left once live.json named it, finished by a check with no deploy hook: made, no build asked for, and the next check with a hook asks for it', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {key: DEPLOY});
+  void check(io(stopping, fakeApi(dearer()), {build: passingBuild}).io);
+  await until(() => seen.stopped);
+  // The secret deleted since.
+  const day2 = io(fakeR2(r2.keys), fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY, hook: undefined});
+  await check(day2.io);
+  assert.deepEqual([json(r2, reportKey(ID)).release, day2.posted, r2.keys.has(DEPLOY)], [{made: true, from: OLD, deploy: null}, [], false]);
+  assert.deepEqual(json(r2, LIVE_LOG), MADE);
+  assert.equal(day2.mails[0].subject, LIVE_SUBJECT);
+  assert.match(day2.mails[0].text, /\nLive in R2: live\.json names 20261222T052300Z \(it named 20261217T155616Z\)\.\nNo production build was asked for: the Worker has no deploy hook\. The next check that has one asks for it\.\n/);
+  const day3 = io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000)});
+  await check(day3.io);
+  assert.deepEqual([day3.posted.length, json(r2, DEPLOY).snapshot, json(r2, DEPLOY).status], [1, ID, 'started']);
+});
+
+test('a flip left pending with no report and no check to write it (the state lost): logged as made once live.json named it, its build asked for, and the console says no report comes', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const made = `${LIVE_LOG}: ${ID} was made live at ${AT}, but its check was stopped before its report, and no check's state names it to write one: ` +
+    'the flip is logged, with no report or email';
+  // Stopped at live.json's write (not made), at the log that says it landed (no build asked for
+  // yet), or at the report (the build asked for).
+  const cases = [
+    {where: 'live.json', at: {key: LIVE}, live: `{"snapshot":"${OLD}"}`, log: SEEDED, asks: 0, says: `${LIVE_LOG}: the flip of ${ID} was left with no report to finish it: not made live`},
+    {where: 'the log', at: {when: landing}, live: liveText(ID), log: MADE, asks: 1, says: made},
+    {where: 'the report', at: {key: reportKey(ID)}, live: liveText(ID), log: MADE, asks: 0, says: made},
+  ];
+  for (const c of cases) {
+    errors.mock.resetCalls();
+    const r2 = await liveR2();
+    switchedOn(r2);
+    const {r2: stopping, seen} = stoppingAt(r2.keys, c.at);
+    void check(io(stopping, fakeApi(dearer()), {build: passingBuild}).io);
+    await until(() => seen.stopped);
+    r2.keys.delete(STATE);
+    const run = io(fakeR2(r2.keys), fakeApi(dearer()), {at: NEXT_DAY});
+    const state = await checked(run.io);
+    assert.deepEqual([r2.keys.get(LIVE), json(r2, LIVE_LOG), run.posted.length, run.mails], [c.live, c.log, c.asks, []], c.where);
+    assert.deepEqual([state.outcome, state.baseline], ['unchanged', ID], c.where);
+    assert.deepEqual(errors.mock.calls.map((call) => call.arguments[0]), [c.says], c.where);
+  }
+});
+
+test('a held flip whose report was written, stopped before the log: the next check logs the hand publish that won, not a flip', async () => {
+  const r2 = await liveR2((key, value) => {
+    // By hand, as the flip says it is pending.
+    if (key === LIVE_LOG && JSON.parse(value).pending) r2.keys.set(LIVE, liveText(NEWER));
+    return undefined;
+  });
+  await holding(r2.keys, NEWER, NEWER_AT, SERVED);
+  switchedOn(r2);
+  void check(io(r2, fakeApi(dearer()), {build: passingBuild, mailStops: true}).io);
+  await until(() => r2.keys.has(reportKey(ID)));
+  assert.deepEqual([json(r2, reportKey(ID)).release.held, json(r2, LIVE_LOG).pending?.to], ['moved', ID]);
+  const run = io(fakeR2(r2.keys), fakeApi(dearer()), {at: NEXT_DAY});
+  await check(run.io);
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: NEWER, by: 'hand'}]});
+  assert.deepEqual(run.posted, []);
+});
+
+test('R2 refusing the log once a flip is reported: logged, the check ends as usual, and the next logs the flip, with no second build', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  let refused = 0;
+  const r2 = await liveR2((key, value) => (key === LIVE_LOG && JSON.parse(value).pending === null && refused++ === 0 ? 'fail' : undefined));
+  switchedOn(r2);
+  const day1 = io(r2, fakeApi(dearer()), {build: passingBuild});
+  const state = await checked(day1.io);
+  assert.deepEqual([state.outcome, day1.mails.map((m) => m.subject), json(r2, LIVE_LOG).pending?.to], ['changed', [LIVE_SUBJECT], ID]);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments[0]), [`${LIVE_LOG} could not say the flip of ${ID} is done: R2 is down`]);
+  const day2 = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  await check(day2.io);
+  assert.deepEqual([json(r2, LIVE_LOG), day2.posted, day2.mails], [MADE, [], []]);
+});
+
+test('a hand publish (yarn fetch-army --publish) is logged by the next check, by hand, once; the first check logs the one it finds', async () => {
+  // The first check, with no log yet: the seed, published by hand.
+  const fresh = await liveR2();
+  fresh.keys.delete(LIVE_LOG);
+  await check(io(fresh, fakeApi(SERVED)).io);
+  assert.deepEqual(json(fresh, LIVE_LOG), {pending: null, log: [{at: AT, from: null, to: OLD, by: 'hand'}]});
+  const r2 = await liveR2();
+  await holding(r2.keys, NEWER, NEWER_AT, dearer());
+  r2.keys.set(LIVE, liveText(NEWER));
+  const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: NEWER, by: 'hand'}]});
+  assert.deepEqual([state.outcome, run.mails, run.posted], ['unchanged', [], []]);
+  assert.match(await statusText(pages(r2).pages), /<p>Snapshot 20261220T090000Z was published by hand: the check of 2026-12-23 05:23 UTC saw it\.<\/p>/);
+  const puts = r2.puts.length;
+  await check(io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000)}).io);
+  assert.equal(r2.puts.slice(puts).includes(LIVE_LOG), false);
+});
+
+test('a hand publish while a flip was left pending wins: the release is held, nothing asked, and the publish logged', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {key: LIVE});
+  void check(io(stopping, fakeApi(dearer()), {build: passingBuild}).io);
+  await until(() => seen.stopped);
+  await holding(r2.keys, NEWER, NEWER_AT, SERVED);
+  r2.keys.set(LIVE, liveText(NEWER));
+  const run = io(fakeR2(r2.keys), fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
+  await check(run.io);
+  assert.deepEqual([r2.keys.get(LIVE), run.posted], [liveText(NEWER), []]);
+  const report = json(r2, reportKey(ID));
+  assert.deepEqual([report.live, report.release], [OLD, {made: false, held: 'moved', live: NEWER}]);
+  assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: NEWER, by: 'hand'}]});
+  assert.equal(run.mails[0].subject, 'Army data: new release 7.26351.308–7.26356.1, checks pass');
+  assert.match(run.mails[0].text, /\nNot live: live\.json changed while it was checked or made live \(published by hand\?\)\. Production still builds 20261220T090000Z\. To release it by hand/);
+});
+
+test(`a deploy hook that answers 500 ${HOOK_TRIES} times: live.json stays flipped, the email says no build started, and each check asks again until one does`, async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const day1 = io(r2, fakeApi(dearer()), {build: passingBuild, answers: [HOOK_500]});
+  await check(day1.io);
+  assert.equal(day1.posted.length, HOOK_TRIES);
+  assert.equal(r2.keys.get(LIVE), liveText(ID));
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: null, at: AT, status: 'not-started', code: 500});
+  assert.deepEqual(json(r2, LIVE_LOG), MADE);
+  assert.equal(day1.mails[0].subject, LIVE_SUBJECT);
+  assert.match(day1.mails[0].text, /\nLive in R2: live\.json names 20261222T052300Z \(it named 20261217T155616Z\)\.\n2026-12-22 05:23 UTC: No build started, as the deploy hook answered HTTP 500\. Press "Rebuild now" again\.\nThe next check asks for it again, until the hook takes one\.\n/);
+  // Still failing the next day: asked again, as many times, before the API.
+  const day2 = io(r2, fakeApi(dearer()), {at: NEXT_DAY, answers: [HOOK_500]});
+  await check(day2.io);
+  assert.deepEqual([day2.posted.length, json(r2, DEPLOY).at, day2.mails], [HOOK_TRIES, NEXT_DAY.toISOString(), []]);
+  // A 500, then a build: asked twice, and no more.
+  const day3 = io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000), answers: [HOOK_500, HOOK_ANSWER]});
+  const state = await checked(day3.io);
+  assert.deepEqual([day3.posted.length, json(r2, DEPLOY).status, json(r2, DEPLOY).build, state.outcome], [2, 'started', BUILD, 'unchanged']);
+  const day4 = io(r2, fakeApi(dearer()), {at: after(3 * 24 * 3600_000)});
+  await check(day4.io);
+  assert.deepEqual(day4.posted, []);
+});
+
+test('auto-live, stopped after a flip\'s report was written: the next check sends its email again and logs the flip, with no second build', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  void check(io(r2, fakeApi(dearer()), {build: passingBuild, mailStops: true}).io);
+  await until(() => r2.keys.has(reportKey(ID)));
+  assert.deepEqual(json(r2, LIVE_LOG).pending, {at: AT, from: OLD, to: ID, by: 'auto'});
+  const run = io(r2, fakeApi(dearer()), {build: async () => assert.fail('built again'), at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual([mailedReports(r2, run.mails), run.posted], [[reportKey(ID)], []]);
+  assert.deepEqual(json(r2, LIVE_LOG), MADE);
+  assert.deepEqual([state.outcome, state.report, state.unsent], ['unchanged', ID, []]);
+});
+
+test('auto-live on: a release that passes is made live in R2 and production build asked for; the email and the page say so, never "is live"', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const run = io(r2, fakeApi(dearer()), {build: passingBuild});
+  const state = await checked(run.io);
+  // After the build: the flip pending, live.json, the flip logged (still pending), the build's record, the report,
+  // pending cleared, the state.
+  assert.deepEqual(r2.puts.slice(-8), [STATE, LIVE_LOG, LIVE, LIVE_LOG, DEPLOY, reportKey(ID), LIVE_LOG, STATE]);
+  assert.equal(r2.keys.get(LIVE), liveText(ID));
+  assert.deepEqual(run.posted, [{url: HOOK, method: 'POST'}]);
+  const deploy = {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200};
+  assert.deepEqual(json(r2, DEPLOY), deploy);
+  assert.deepEqual(json(r2, reportKey(ID)).release, {made: true, from: OLD, deploy});
+  assert.deepEqual(json(r2, LIVE_LOG), MADE);
+  assert.equal(run.mails[0].subject, LIVE_SUBJECT);
+  assert.match(run.mails[0].text, new RegExp(`\nLive in R2: live\\.json names ${ID} \\(it named ${OLD}\\)\\.\n2026-12-22 05:23 UTC: Production build ${BUILD} started, of snapshot ${ID}: Workers Builds builds and deploys it`));
+  assert.doesNotMatch(run.mails[0].text, /is live/);
+  assert.deepEqual([state.outcome, state.report, state.subject], ['changed', ID, LIVE_SUBJECT]);
+  const page = await statusText(pages(r2).pages);
+  assert.match(page, /<p>Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z\.<\/p>/);
+  assert.match(page, /<form method="post" action="\/pause"><button>Pause<\/button><\/form>/);
+  // The next check: nothing new, nothing asked, nothing logged.
+  const puts = r2.puts.length;
+  const next = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
+  await check(next.io);
+  assert.deepEqual([next.posted, r2.puts.slice(puts).includes(LIVE_LOG)], [[], false]);
+});
+
+test('warnings (names unresolved or kept in English) don\'t hold a release: it is made live, and the email lists them', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  /** @type {typeof passingBuild} */
+  const warned = async (get, snapshot) => ({...await passingBuild(get, snapshot), unresolved: ['Equipment 9999']});
+  const run = io(r2, fakeApi(dearer()), {build: warned});
+  await check(run.io);
+  const report = json(r2, reportKey(ID));
+  // The Spanish file is still the older version: its names stay in English.
+  const warnings = ['Unresolved names: Equipment 9999', 'es names, kept in English for now:', '  - es faction 101 is version 7.26351.308, English is 7.26356.1'];
+  assert.deepEqual([report.check.passed, report.check.warnings, report.release.made], [true, warnings, true]);
+  assert.match(run.mails[0].text, /\nChecks: pass\n {2}Unresolved names: Equipment 9999\n {2}es names, kept in English for now:\n/);
+});
+
+test('auto-live holds a release when a rule says so: live.json untouched, nothing asked, and the email says which', async (t) => {
+  // The diff that fails is tried again, logged.
+  t.mock.method(console, 'error', () => {});
+  const LATER = '20261230T000000Z';
+  /** @type {{why: string, hold: string, says: RegExp, live?: string, unreadable?: true, set?: (r2: ReturnType<typeof fakeR2>) => void, how?: Parameters<typeof io>[2]}[]} */
+  const cases = [
+    {why: 'switch never turned on', hold: 'paused', set: (r2) => r2.keys.delete(SWITCH), says: /auto-live is paused/},
+    {why: 'Pause pressed', hold: 'paused', set: (r2) => r2.keys.set(SWITCH, JSON.stringify({on: false, at: AT, by: 'owner', why: 'Pause pressed on the status page'})), says: /auto-live is paused/},
+    {why: 'a switch that can\'t be read', hold: 'paused', set: (r2) => r2.keys.set(SWITCH, '{"on":"yes"}'), says: /auto-live is paused/},
+    {why: 'no deploy hook', hold: 'no-hook', how: {hook: undefined}, says: /the Worker has no deploy hook \(the secret DEPLOY_HOOK\)/},
+    {why: 'the checks fail', hold: 'checks', how: {build: undefined}, says: /Not live: its checks do not pass\. Production still builds 20261217T155616Z\.\n/},
+    {why: 'no live.json', hold: 'unknown', live: undefined, set: (r2) => r2.keys.delete(LIVE),
+      says: /\nNot live: what changed since the live snapshot is not known \(no live\.json, or the diff failed\), so nothing says what it would change\. R2 has no live\.json, so production keeps what it last built\. To release it by hand/},
+    {why: 'a live.json that can\'t be read', hold: 'unknown', live: '{"snapshot":1}', unreadable: true, set: (r2) => r2.keys.set(LIVE, '{"snapshot":1}'),
+      says: /\nNot live: what changed since the live snapshot is not known \(no live\.json, or the diff failed\), so nothing says what it would change\. R2's live\.json can't be read, so a production build stops before it deploys: production keeps what it last built\. To release it by hand/},
+    // live.json names a snapshot R2 doesn't hold: the diff fails.
+    {why: 'the diff failed', hold: 'unknown', live: liveText(NEWER), set: (r2) => r2.keys.set(LIVE, liveText(NEWER)), says: /not known/},
+    // A rollback by hand from LATER, made live before.
+    {why: 'older than the log', hold: 'older', set: (r2) => r2.keys.set(LIVE_LOG, JSON.stringify({pending: null, log: [{at: AT, from: OLD, to: LATER, by: 'auto'}, {at: AT, from: LATER, to: OLD, by: 'hand'}]})),
+      says: /it is not newer than every snapshot made live: auto-live never goes back to one, so a rollback sticks\./},
+  ];
+  for (const c of cases) {
+    const r2 = await liveR2();
+    switchedOn(r2);
+    c.set?.(r2);
+    const run = io(r2, fakeApi(dearer()), {build: passingBuild, ...c.how});
+    await check(run.io);
+    const report = json(r2, reportKey(ID));
+    assert.deepEqual([report.release.made, report.release.held, report.release.unreadable], [false, c.hold, c.unreadable], c.why);
+    assert.equal(r2.keys.get(LIVE), 'live' in c ? c.live : `{"snapshot":"${OLD}"}`, c.why);
+    assert.deepEqual([run.posted, r2.puts.includes(DEPLOY), json(r2, LIVE_LOG).pending], [[], false, null], c.why);
+    assert.match(run.mails[0].text, c.says, c.why);
+    assert.doesNotMatch(run.mails[0].subject, /live in R2/, c.why);
+  }
+});
+
+test('auto-live, live.json published by hand while the check made it live: the write is refused (its ETag moved), and the release held', async () => {
+  const r2 = await liveR2((key, value) => {
+    // By hand, as the flip says it is pending.
+    if (key === LIVE_LOG && JSON.parse(value).pending) r2.keys.set(LIVE, liveText(NEWER));
+    return undefined;
+  });
+  await holding(r2.keys, NEWER, NEWER_AT, SERVED);
+  switchedOn(r2);
+  const run = io(r2, fakeApi(dearer()), {build: passingBuild});
+  await check(run.io);
+  assert.deepEqual([r2.keys.get(LIVE), run.posted], [liveText(NEWER), []]);
+  assert.deepEqual(json(r2, reportKey(ID)).release, {made: false, held: 'moved', live: NEWER});
+  assert.match(run.mails[0].text, /\nNot live: live\.json changed while it was checked or made live \(published by hand\?\)\. Production still builds 20261220T090000Z\./);
+  const logged = {pending: null, log: [...SEEDED.log, {at: AT, from: OLD, to: NEWER, by: 'hand'}]};
+  assert.deepEqual(json(r2, LIVE_LOG), logged);
+  // Logged once.
+  await check(io(r2, fakeApi(dearer()), {at: NEXT_DAY}).io);
+  assert.deepEqual(json(r2, LIVE_LOG), logged);
+});
+
+test('a live-log.json that can\'t be read stops the check, which reports why; it is not written over', async () => {
+  const r2 = await liveR2();
+  const broken = '{"pending":null,"log":[{"to":"x"}]}';
+  r2.keys.set(LIVE_LOG, broken);
+  const api = fakeApi(dearer());
+  const state = await checked(io(r2, api, {build: passingBuild}).io);
+  assert.deepEqual([state.outcome, api.asked, r2.keys.get(LIVE_LOG)], ['failed', [], broken]);
+  assert.match(json(r2, reportKey(ID)).error, /^updater\/live-log\.json can't be read: log\.0\.at: /);
+  assert.match(await statusText(pages(r2).pages), /<p>updater\/live-log\.json can&#39;t be read: /);
+});
+
+test('POST /resume and /pause turn auto-live on and off, then back to the status; refused from another site\'s page, past Access, and as a GET', async () => {
+  const r2 = await liveR2();
+  const run = pages(r2);
+  assert.match(await statusText(run.pages), /<h2>Auto-live<\/h2>\n<p>Off: it has never been turned on \(R2 has no updater\/switch\.json\)\. &#34;Resume&#34; turns it on\.<\/p>\n<form method="post" action="\/resume"><button>Resume<\/button><\/form>/);
+  for (const path of ['/resume', '/pause']) {
+    assert.equal((await postTo(run.pages, path, 'https://evil.example')).status, 403);
+    assert.equal((await postTo(pages(r2, {access: false}).pages, path)).status, 403);
+    for (const method of ['GET', 'HEAD']) assert.equal((await handle(new Request(`https://army-updater.example${path}`, {method}), run.pages)).status, 405);
+  }
+  assert.deepEqual(r2.puts, []);
+  const res = await postTo(run.pages, '/resume');
+  assert.deepEqual([res.status, res.headers.get('location')], [303, '/']);
+  assert.deepEqual(json(r2, SWITCH), {on: true, at: AT, by: 'owner', why: 'Resume pressed on the status page'});
+  assert.match(await statusText(run.pages), /<p>On since 2026-12-22 05:23 UTC \(Resume pressed on the status page\): a release that passes every check is made live in R2, and production is built from it\.<\/p>\n<form method="post" action="\/pause"><button>Pause<\/button>/);
+  const later = pages(r2, {at: after(60_000)});
+  assert.equal((await postTo(later.pages, '/pause')).status, 303);
+  assert.deepEqual(json(r2, SWITCH), {on: false, at: after(60_000).toISOString(), by: 'owner', why: 'Pause pressed on the status page'});
+  assert.match(await statusText(later.pages), /<p>Paused since 2026-12-22 05:24 UTC \(Pause pressed on the status page\): a release is reported, not made live, until &#34;Resume&#34;\.<\/p>\n<form method="post" action="\/resume">/);
+  assert.deepEqual(r2.puts, [SWITCH, SWITCH]);
+  assert.match(await statusText(pages(r2, {hook: undefined}).pages), /The Worker has no deploy hook \(the secret DEPLOY_HOOK\), so every release is held until it has one\./);
+  r2.keys.set(SWITCH, '{"on":"yes"}');
+  assert.match(await statusText(pages(r2).pages), /<p>Off: updater\/switch\.json can&#39;t be read\. &#34;Resume&#34; writes it again, on\.<\/p>\n<form method="post" action="\/resume">/);
+});
+
+test('deploy.json, written by a check and by "Rebuild now": the record of the later ask is kept, whichever lands last', async () => {
+  let raced = false;
+  const press = pages(fakeR2(), {at: after(60_000)});
+  const r2 = await liveR2((key) => {
+    if (key !== DEPLOY || raced) return undefined;
+    raced = true;
+    // "Rebuild now", pressed a minute after the check asked, records first.
+    return postTo({...press.pages, bucket: armyBucket(r2), rebuild: () => rebuild({...press.pages, bucket: armyBucket(r2), fetch: fakeHook([HOOK_ANSWER]).fetch, hook: HOOK})}, '/rebuild');
+  });
+  switchedOn(r2);
+  const run = io(r2, fakeApi(dearer()), {build: passingBuild});
+  await check(run.io);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: BUILD, at: after(60_000).toISOString(), status: 'started', code: 200});
+  // The check's own record is in its report.
+  assert.equal(json(r2, reportKey(ID)).release.deploy.at, AT);
 });
 
 test('the page escapes what it shows', async () => {

@@ -1,7 +1,9 @@
 // The army updater (index.js), its own Worker: a check of Corvus Belli's
-// Army files once a day, and when its status page's "Check now" asks.
-// Report-only: it writes new snapshots and reports to R2, never live.json.
-// Its "Rebuild now" POSTs to main's deploy hook, the secret DEPLOY_HOOK.
+// Army files once a day, and when its status page's "Check now" asks. It
+// writes new snapshots and reports to R2 and, while auto-live is on
+// (updater/switch.json, Resume on the page), live.json for a release that
+// passes, then POSTs to main's deploy hook, the secret DEPLOY_HOOK, as its
+// "Rebuild now" does.
 // Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
 // "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
@@ -49,7 +51,7 @@
   // (scripts/updater/measure.mjs, 2026-12-23). A minute leaves room for
   // slower machines and bigger releases, and stops a run gone wrong sooner
   // than the 5-minute maximum. Workers Free allows 10 ms (and 50
-  // subrequests, where a release makes about 530).
+  // subrequests, where a release makes about 540: 2026-12-24).
   "limits": {"cpu_ms": 60000},
   // Only on its own hostname, which an Access application guards: no
   // workers.dev or preview URL, which it wouldn't.

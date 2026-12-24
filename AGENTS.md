@@ -57,12 +57,14 @@ GAME_RULES.md.
 - One branch per feature.
 - `main` is production (infinitythecalculator.com). Alex merges each PR, and
   that merge is the release. Never commit to `main` directly. An Army data
-  release is not a merge: Alex publishes a snapshot to R2
-  (`yarn fetch-army --publish`, from a checkout of main) and the next
-  deploy of main ships it; the crests workflow uploads any new crests
-  within a day.
-  The army updater (`updater/`) looks for a release daily and mails Alex a
-  report; it never makes one live.
+  release is not a merge: the army updater (`updater/`) looks for one
+  daily, mails Alex a report and, while auto-live is on (Resume on its
+  status page), makes one that passes every check live in R2 and asks
+  main's deploy hook for the production build that ships it. Alex can
+  still publish a snapshot by hand (`yarn fetch-army --publish`, from a
+  checkout of main, then "Rebuild now"), which is how a release goes out
+  while auto-live is paused, and how to roll one back. The crests workflow
+  uploads any new crests within a day.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.
@@ -307,11 +309,13 @@ rewrite rule on the zone sends link-preview bots asking for `/?<setup>` to
 
 The army updater is a Worker of its own, `khepri-army-updater`
 (`updater/wrangler.jsonc`): a daily Cron Trigger, the R2 bucket
-`khepri-army` (it writes `raw/`, `reports/`, `updater/state.json` and
-`updater/deploy.json`, never `live.json`), Email Routing for its reports
-(the recipient is the secret `REPORT_TO`), the queue `khepri-army-checks`
-its "Check now" runs on, main's deploy hook its "Rebuild now" POSTs to
-(the secret `DEPLOY_HOOK`), and a status page on
+`khepri-army` (it writes `raw/`, `reports/`, `updater/state.json`,
+`updater/live-log.json`, `updater/deploy.json`, `updater/switch.json`,
+and `live.json` when it makes a release live), Email Routing for its
+reports (the recipient is the secret `REPORT_TO`), the queue
+`khepri-army-checks` its "Check now" runs on, main's deploy hook that a
+check making a release live and its "Rebuild now" POST to (the secret
+`DEPLOY_HOOK`), and a status page on
 `army-updater.infinitythecalculator.com` behind Cloudflare Access (whose
 token the Worker checks too). On Workers Paid;
 deployed by hand, never by Workers Builds or CI (README "The army updater").

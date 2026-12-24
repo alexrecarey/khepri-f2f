@@ -1,6 +1,6 @@
 // One check of the Army data, as the updater Worker runs it once a day and
-// when asked (index.js). Report-only: it never writes live.json, so what
-// production builds never changes here.
+// when asked (index.js). A release that passes every check is made live
+// (live.json) and production rebuilt, while auto-live is on (release.js).
 //
 //   1. The newest snapshot in R2 (khepri-army) is the baseline: what the Army
 //      API looked like when last downloaded, by fetch-army or by this Worker.
@@ -12,8 +12,9 @@
 //      its manifest is written), and the state says it is being built
 //      (building) until the build returns (checking again). It is built and
 //      checked by buildSnapshot, as a production build would, and diffed
-//      against the snapshot live.json names (src/pipeline/changelog.js); the
-//      report goes to reports/<id>.json and by email.
+//      against the snapshot live.json names (src/pipeline/changelog.js).
+//      Made live, or held (release.js makeLive); the report, which says
+//      which, goes to reports/<id>.json and by email.
 //   4. A failure before the snapshot is whole (the API answers an error, a
 //      file isn't an army) leaves no whole snapshot; it is reported the same
 //      way.
@@ -49,18 +50,17 @@
 // files and the army), so it runs alone and only the army leaves it; the
 // live snapshot's army is built after (English only, unchecked) for the diff.
 import * as v from 'valibot';
-import {parseJsonOr} from '../src/lib/parse.js';
 import {downloadSnapshot} from '../src/pipeline/armyApi.js';
 import {compactArmy} from '../src/pipeline/buildArmy.js';
 import {armyChangelog, versionRange} from '../src/pipeline/changelog.js';
 import {builtReport} from '../src/pipeline/report.js';
 import {LIVE, SNAPSHOT_ID, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime} from '../src/pipeline/snapshot.js';
+import {message, reader, reportKey, stored} from './r2.js';
+import {makeLive, openRelease, settle} from './release.js';
 import {changeSummary, reportMail, utcTime} from './report.js';
 
 // The last check, for the status page and the next check.
 export const STATE = 'updater/state.json';
-/** @param {string} id a report's: the check that found it (snapshotId of when it ran) */
-export const reportKey = (id) => `reports/${id}.json`;
 
 // The longest a check can run: the wall time Cloudflare gives a Cron
 // Trigger and a Queue consumer (15 minutes). A state that says a check runs
@@ -73,6 +73,12 @@ export const MANUAL_GAP_MS = 10 * 60_000;
 // The most emails not sent the state keeps, for each check to send again
 // (capped): a month of daily reports.
 export const UNSENT_MAX = 30;
+// How many times a check works out what changed since the live snapshot
+// while R2 fails a read, one after the other: a read dropped once would
+// otherwise hold a release that passes for good (release.js), as the next
+// check doesn't report its snapshot again. Each try reads the live
+// snapshot's English files again, about 50 R2 reads.
+const DIFF_TRIES = 3;
 const StateFields = v.object({
   // When the check began.
   checkedAt: v.pipe(v.string(), v.isoTimestamp()),
@@ -179,9 +185,10 @@ export const armyBucket = (r2) => ({
  * What the Worker hands a check.
  * @typedef {object} IO
  * @property {Bucket} bucket
- * @property {typeof fetch} fetch the Army API's
+ * @property {typeof fetch} fetch the Army API's, and the deploy hook's
  * @property {() => Date} now
  * @property {(mail: Mail) => Promise<void>} send emails the owner (REPORT_TO)
+ * @property {string} [hook] the secret DEPLOY_HOOK (deploy.js), unset until it is put
  * @property {typeof buildSnapshot} [build] for the tests
  */
 
@@ -201,21 +208,10 @@ export const armyBucket = (r2) => ({
  * @property {import('../src/pipeline/changelog.js').Changelog | null} changes since the live snapshot
  * @property {ReturnType<typeof changeSummary> | null} summary the changes counted, with names
  * @property {string | null} error what stopped the check or one of its steps
+ * @property {import('./release.js').Release} [release] made live or held (release.js); none for a failed
+ *   check, nor in a report from before auto-live
  */
 /** @typedef {{subject: string, text: string}} Mail */
-
-export const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));
-
-/**
- * The bucket as a snapshot.js Get: rejects for a key it doesn't hold.
- * @param {Bucket} bucket
- * @returns {import('../src/pipeline/snapshot.js').Get}
- */
-export const reader = (bucket) => async (key) => {
-  const text = await bucket.get(key);
-  if (text === null) throw new Error(`${key} is not in R2 khepri-army`);
-  return text;
-};
 
 /**
  * The newest snapshot the bucket holds whole (ids sort by time), or null.
@@ -229,16 +225,6 @@ export async function newestSnapshot(bucket) {
   }
   return null;
 }
-
-/**
- * What a key the updater wrote holds, read with `schema`; null when it isn't
- * there or can't be read.
- * @template {v.GenericSchema} S
- * @param {S} schema
- * @param {string | null} text the key's
- * @returns {v.InferOutput<S> | null}
- */
-export const stored = (schema, text) => (text === null ? null : parseJsonOr(schema, text, null));
 
 /**
  * The last check's state, or null when there is none it can read.
@@ -275,15 +261,16 @@ async function buildChecked(read, snapshot, build) {
 }
 
 /**
- * What changed since the snapshot live.json names: its English files
- * compacted with this code, so only the data's changes show.
+ * What changed since the snapshot live.json names, or `since`: its English
+ * files compacted with this code, so only the data's changes show.
  * @param {Bucket} bucket
  * @param {import('../src/types.js').Army} army
+ * @param {string | null} since the snapshot a pending flip made live.json leave (release.js), else null
  */
-async function sinceLive(bucket, army) {
-  if (await bucket.get(LIVE) === null) return {live: null, changes: null};
+async function sinceLive(bucket, army, since) {
+  if (since === null && await bucket.get(LIVE) === null) return {live: null, changes: null};
   const read = reader(bucket);
-  const live = await liveSnapshot(read);
+  const live = since === null ? await liveSnapshot(read) : await openSnapshot(read, since);
   const before = compactArmy(await snapshotLanguage(read, live, 'en'), {generatedAt: live.manifest.fetchedAt}).army;
   return {live: live.id, changes: armyChangelog(before, army)};
 }
@@ -293,18 +280,22 @@ async function sinceLive(bucket, army) {
  * @param {IO} io
  * @param {Found} found
  * @param {import('../src/pipeline/snapshot.js').Snapshot} snapshot
+ * @param {string | null} since sinceLive's
  * @returns {Promise<Report>}
  */
-async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot) {
+async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot, since) {
   const {army, check} = await buildChecked(reader(bucket), snapshot, build);
   /** @type {Report} */
   const report = {...found, outcome: 'changed', snapshot: snapshot.id, live: null, version: null, check, changes: null, summary: null, error: null};
   if (!army) return {...report, error: 'No army was built, so what changed since the live snapshot is not known.'};
-  try {
-    const {live, changes} = await sinceLive(bucket, army);
-    return {...report, live, version: versionRange(army), changes, summary: changes && changeSummary(changes)};
-  } catch (e) {
-    return {...report, version: versionRange(army), error: `The changes since the live snapshot could not be worked out: ${message(e)}`};
+  for (let i = 1; ; i++) {
+    try {
+      const {live, changes} = await sinceLive(bucket, army, since);
+      return {...report, live, version: versionRange(army), changes, summary: changes && changeSummary(changes)};
+    } catch (e) {
+      if (i === DIFF_TRIES) return {...report, version: versionRange(army), error: `The changes since the live snapshot could not be worked out: ${message(e)}`};
+      console.error(`The changes since the live snapshot could not be worked out (try ${i} of ${DIFF_TRIES}), tried again: ${message(e)}`);
+    }
   }
 }
 
@@ -506,18 +497,24 @@ export async function check(io, {manual = false} = {}) {
   // again, or reports it without (a false "stopped while it built").
   const saveRunning = (/** @type {'checking' | 'building'} */ outcome, /** @type {string} */ snapshot) => bucket.put(STATE, stateText({outcome, snapshot}))
     .catch((e) => console.error(`The state could not say ${snapshot} is ${outcome === 'building' ? 'being built' : 'built'}: ${message(e)}`));
+  /** @type {import('./release.js').Opened | null} */
+  let opened = null;
   // `building` covers the build only: once it returns the state says
   // checking, so a check stopped (or failing) while it reports leaves the
-  // snapshot for the next to build and report.
+  // snapshot for the next to build and report. One a flip left pending is
+  // diffed against what live.json named before it.
   const buildReport = async (/** @type {Found} */ found, /** @type {import('../src/pipeline/snapshot.js').Snapshot} */ snapshot) => {
     await saveRunning('building', snapshot.id);
-    const built = await snapshotReport(io, found, snapshot);
+    const pending = opened?.pending;
+    const built = await snapshotReport(io, found, snapshot, pending?.to === snapshot.id ? pending.from : null);
     await saveRunning('checking', snapshot.id);
     return built;
   };
   /** @type {Report | null} */
   let report = null;
   try {
+    // A flip a stopped check left, and a hand publish, first (release.js).
+    opened = await openRelease(io, owed);
     const found = owed === null ? null : await leftBehind(bucket, /** @type {State} */ (last), owed);
     // A check that left neither a whole snapshot nor a report: this one
     // writes its report, and sends its email with those not sent.
@@ -565,8 +562,13 @@ export async function check(io, {manual = false} = {}) {
     await bucket.put(STATE, JSON.stringify(state));
     return state;
   }
+  // Made live, or held, before its report says which. Outside the try: R2
+  // failing here leaves the snapshot to the next check, not reported failed.
+  const flip = opened && report.outcome === 'changed' && report.snapshot !== null ? await makeLive(io, opened, {...report, snapshot: report.snapshot}) : null;
+  if (flip) report = {...report, release: flip.release};
   const mail = await putReport(bucket, report);
   const mailError = await io.send(mail).then(() => null, message);
+  if (flip) await settle(io, flip);
   /** @type {State} */
   // A failed check's state names what it was finishing, for the next.
   const state = {checkedAt, outcome: report.outcome, baseline, snapshot: report.outcome === 'failed' ? report.snapshot : null, report: report.id, subject: mail.subject,

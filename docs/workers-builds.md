@@ -49,7 +49,7 @@ them, secrets left out.
 | Build variables | `CLOUDFLARE_ACCOUNT_ID`; secrets `ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY` (the read-only key on khepri-army the GitHub secrets hold) | the same three, so previews show the live data as before |
 | Build watch paths | include `*`, exclude nothing: every commit gets a build, which preview-url.sh waits for | the same |
 | Build cache, API token | on; the generated build token | the same |
-| Deploy hook | one on `main`; its URL is a secret, the owner's and the army updater's (`DEPLOY_HOOK`, which its "Rebuild now" POSTs to; README "The army updater") | none |
+| Deploy hook | one on `main`; its URL is a secret, the owner's and the army updater's (`DEPLOY_HOOK`, which a check POSTs to once it makes a release live, and "Rebuild now" too; README "The army updater") | none |
 
 Each Preview keeps its own copy of the Previews settings, taken when it
 was made: a later change (a command, a variable, a rotated R2 key) reaches
@@ -61,9 +61,12 @@ Node comes from `.nvmrc` (24.21.0) and yarn from `packageManager` in
 package.json (3.3.0; the image's default is yarn 4). Builds installs the
 packages with it before the build command.
 
-To ship new army data after `yarn fetch-army --publish`: `curl -fsS -X POST
-"$DEPLOY_HOOK"` (main's hook), or "Rebuild now" on the army updater's status
-page, rebuilds production from the live snapshot.
+New army data ships by itself while the army updater's auto-live is on: a
+check that makes a release live in R2 POSTs to main's hook, and the build
+reads it. After `yarn fetch-army --publish` (by hand, or while auto-live
+is paused): `curl -fsS -X POST "$DEPLOY_HOOK"` (main's hook), or "Rebuild
+now" on the army updater's status page, rebuilds production from the live
+snapshot.
 The link-preview rule on the zone is applied by hand after a change to
 `scripts/cloudflare/preview-rule.json`: `CLOUDFLARE_API_TOKEN=<a zone token>
 node scripts/cloudflare/preview-rule.mjs` (`--check` prints it). The build

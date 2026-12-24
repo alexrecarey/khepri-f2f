@@ -12,7 +12,10 @@
 // every army whole, compressed as the request accepts) and serves it as it
 // is (nothing new), then as a release: every file changed (each army a new
 // version, every loadout a point dearer, the metadata a byte longer), the
-// worst case for the download, the build and the diff. wrangler dev runs
+// worst case for the download, the build and the diff. Auto-live is on
+// (updater/switch.json seeded) and the same server answers as main's deploy
+// hook does at /hook, a stub, so a release that passes is made live in the
+// local R2 and its build asked for, as it would be. wrangler dev runs
 // measureWorker.mjs, which runs check() from its Cron Trigger
 // (--test-scheduled) with the API's address swapped. Each run reports:
 //   heap   V8's own figure: workerd runs with --trace-gc, which prints an
@@ -27,9 +30,10 @@
 //   RSS    the Worker's workerd's peak resident memory during the check
 //          (VmHWM, reset before it), and before it: the process's, so
 //          workerd itself too, not only the Worker's isolate
-// and the subrequests it made (API, R2), the bytes the API sent (on the
-// wire, compressed) and the state it wrote. Each run's wrangler output is
-// kept in its .cache/measure-* folder (dev.log).
+// and the subrequests it made (API, hook, R2), the bytes the API sent (on
+// the wire, compressed), the state it wrote and what live.json names after.
+// Each run's wrangler output is kept in its .cache/measure-* folder
+// (dev.log).
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
@@ -39,6 +43,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {apiEtag} from '../../src/pipeline/armyApi.js';
 import {LIVE, isMetadataPath, liveSnapshot, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {SWITCH} from '../../updater/release.js';
 import {CACHE, ROOT, dirStore} from '../army/store.mjs';
 import {WRANGLER} from '../crests/config.mjs';
 
@@ -60,15 +65,25 @@ const released = (apiPath, text) => (isMetadataPath(apiPath) ? `${text}\n`
 // sent deflate to curl's "deflate, gzip, br, zstd" (2026-12-23).
 const ENCODINGS = {deflate: zlib.deflateSync, gzip: zlib.gzipSync};
 
+// What main's deploy hook answers a POST
+// (developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
+const HOOK_ANSWER = JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: '00000000-0000-4000-8000-000000000000', branch: 'main', worker: 'khepri-f2f'}});
+
 /**
  * The fake Army API, as the real one answers (src/pipeline/armyApi.js): a
  * metadata file with Express's ETag, 304 to If-None-Match; an army's file
  * with its MD5, always whole; each compressed as the request accepts.
- * Counts the requests and the bytes it sends.
+ * Counts the requests and the bytes it sends. POST /hook is the stub
+ * deploy hook, counted apart.
  */
 async function fakeApi() {
-  const api = {release: false, requests: 0, port: 0, sent: 0, encodings: new Set()};
+  const api = {release: false, requests: 0, hooks: 0, port: 0, sent: 0, encodings: new Set()};
   const server = createServer(async (req, res) => {
+    if (req.method === 'POST' && req.url === '/hook') {
+      api.hooks++;
+      res.writeHead(200, {'content-type': 'application/json'}).end(HOOK_ANSWER);
+      return;
+    }
     api.requests++;
     const apiPath = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname.replace(/^\/army\//, ''));
     let text;
@@ -148,7 +163,7 @@ async function run(name, api, v8Flags) {
   const lines = [];
   const dev = spawn('npx', ['--yes', WRANGLER, 'dev', '--config', path.join(ROOT, 'scripts', 'updater', 'measure.jsonc'),
     '--port', String(port), '--inspector-port', String(port + 1000), '--test-scheduled', '--persist-to', persist,
-    '--var', `FAKE_API:http://127.0.0.1:${api.port}/army`], {
+    '--var', `FAKE_API:http://127.0.0.1:${api.port}/army`, '--var', `FAKE_HOOK:http://127.0.0.1:${api.port}/hook`], {
     // Its own process group, stopped whole at the end: npx doesn't pass a
     // signal on to wrangler, nor wrangler always to workerd.
     cwd: ROOT, detached: true, env: {...process.env, MINIFLARE_WORKERD_V8_FLAGS: v8Flags, WRANGLER_SEND_METRICS: 'false'}, stdio: ['ignore', 'pipe', 'pipe'],
@@ -181,8 +196,9 @@ async function run(name, api, v8Flags) {
   try {
     await until(/Ready on http/, 0, 120_000);
     const base = `http://127.0.0.1:${port}`;
-    for (const key of [...SNAPSHOT_KEYS, LIVE]) {
-      const res = await fetch(`${base}/seed/${key}`, {method: 'PUT', body: await store.get(key)});
+    const on = JSON.stringify({on: true, at: new Date().toISOString(), by: 'owner', why: 'measure.mjs'});
+    for (const [key, body] of [...await Promise.all([...SNAPSHOT_KEYS, LIVE].map(async (k) => [k, await store.get(k)])), [SWITCH, on]]) {
+      const res = await fetch(`${base}/seed/${key}`, {method: 'PUT', body});
       if (!res.ok) throw new Error(`seed ${key}: ${res.status}`);
     }
     const pids = await workerds(/** @type {number} */ (dev.pid));
@@ -191,6 +207,7 @@ async function run(name, api, v8Flags) {
     const rssBefore = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await statusMiB(pid, 'VmRSS')]))));
     const mark = lines.length;
     const requests = api.requests;
+    const hooks = api.hooks;
     const sent = api.sent;
     const before = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await threadSeconds(pid)]))));
     const t0 = Date.now();
@@ -214,7 +231,8 @@ async function run(name, api, v8Flags) {
     const rss = {before: /** @type {number} */ (rssBefore.get(heap.pid)), peak: await statusMiB(heap.pid, 'VmHWM')};
     const {state, count} = JSON.parse(done.slice(done.indexOf('MEASURE ') + 'MEASURE '.length));
     const mail = lines.slice(mark).find((l) => l.includes('MEASURE mail:'))?.replace(/^.*MEASURE mail: /, '');
-    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, sent: api.sent - sent, subrequests: count, mail};
+    const live = await (await fetch(`${base}/seed/${LIVE}`)).text();
+    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, hooks: api.hooks - hooks, sent: api.sent - sent, subrequests: count, mail, live};
   } finally {
     process.kill(-(/** @type {number} */ (dev.pid)), 'SIGTERM');
     if (!(await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 10_000))]))) {
@@ -246,6 +264,7 @@ for (const r of results) {
   console.log(`${r.name} [${r.v8Flags}]: ${r.outcome}`);
   console.log(`  heap peak ${r.heap.peak} MB used, ${r.heap.committed} MB committed (${r.heap.gcs} GCs)`);
   console.log(`  CPU ${r.cpu.isolate.toFixed(2)} s on the isolate's thread, ${r.cpu.all.toFixed(2)} s on all of workerd's; wall ${r.wall.toFixed(1)} s; peak RSS ${r.rss.peak.toFixed(0)} MiB (${r.rss.before.toFixed(0)} before)`);
-  console.log(`  subrequests: ${r.subrequests.api} to the API (${r.api} answered, ${(r.sent / 1e6).toFixed(2)} MB sent), ${r.subrequests.r2} to R2${r.mail ? `; mail: ${r.mail}` : ''}`);
+  console.log(`  subrequests: ${r.subrequests.api} to the API (${r.api} answered, ${(r.sent / 1e6).toFixed(2)} MB sent), ${r.subrequests.hook} to the hook (${r.hooks} answered), ${r.subrequests.r2} to R2${r.mail ? `; mail: ${r.mail}` : ''}`);
+  console.log(`  live.json after: ${r.live.trim()}`);
 }
 console.log(`\nThe Worker's Accept-Encoding: ${[...api.encodings].join(' | ') || 'none'}`);

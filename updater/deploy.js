@@ -1,10 +1,20 @@
-// "Rebuild now" (status.js POST /rebuild): a production build, asked for
-// with main's Workers Builds deploy hook (docs/workers-builds.md). The
-// build is main's, with the snapshot live.json names, so it ships a
-// snapshot made live by hand (yarn fetch-army --publish) without a push.
-// The hook is asked once: a failure is recorded, and pressing again is the
-// retry. Without a live.json it can read it isn't asked at all: that build
-// would stop before it deploys.
+// A production build, asked for with main's Workers Builds deploy hook
+// (docs/workers-builds.md): by "Rebuild now" (status.js POST /rebuild), and
+// by a check once it has made a release live (release.js). The build is
+// main's, with the snapshot live.json names, so it ships a snapshot made
+// live in R2 without a push. "Rebuild now" asks once: a failure is
+// recorded, and pressing again is the retry; without a live.json it can
+// read it isn't asked at all: that build would stop before it deploys. A
+// check asks up to HOOK_TRIES times, and the next check asks again.
+//
+// Its record, DEPLOY, has several writers (a check, "Rebuild now"), so each
+// writes it only over the record it read (putIf on its ETag); re-read when
+// another wrote first, whose record is kept if it was asked for later. The
+// later ask wins whatever it got: a "Rebuild now" that failed replaces a
+// started build of the same snapshot, so the status page says the press
+// failed; then a check that owes the last flip its build (release.js) asks
+// again, for a second build of the same snapshot, which is what the press
+// asked for.
 //
 // The hook's URL is its only credential (a POST to it builds production),
 // so it is the secret DEPLOY_HOOK, never written to R2, mailed, shown or
@@ -15,7 +25,7 @@
 import * as v from 'valibot';
 import {parseJsonOr} from '../src/lib/parse.js';
 import {SNAPSHOT_ID, liveSnapshot} from '../src/pipeline/snapshot.js';
-import {message, reader, stored} from './check.js';
+import {message, reader, stored} from './r2.js';
 
 // The last production build the updater asked for. A key of its own: the
 // check's state (check.js STATE) is its lock, which only a check writes.
@@ -24,6 +34,14 @@ export const DEPLOY = 'updater/deploy.json';
 // a closed tab's request running (status.js startBuild), so the record is
 // still written after it.
 const HOOK_TIMEOUT_MS = 20_000;
+// How many times a check asks for the build of a release it made live, one
+// after the other, while the hook answers an error or doesn't answer: a
+// dropped connection or one bad answer. A longer outage is the next
+// check's, which asks again (release.js), or "Rebuild now"'s.
+export const HOOK_TRIES = 3;
+// How many times a record is read and written again while another writer's
+// lands between the two.
+const WRITE_TRIES = 3;
 const DeploySchema = v.object({
   // What live.json named when it was asked for: the snapshot the build reads.
   snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID)),
@@ -71,13 +89,47 @@ async function askHook(fetchFn, hook) {
 }
 
 /**
- * A production build asked for, once, and its record written to DEPLOY
- * (never the check's state); or why it wasn't, with nothing asked nor
- * written: there is no hook, or no live.json it can read.
+ * `deploy` written to DEPLOY (never the check's state), only over the
+ * record it read; unless that one was asked for later: it is the last.
+ * Rejects when R2 does, or when other writers keep landing first.
+ * @param {import('./check.js').Bucket} bucket
+ * @param {Deploy} deploy
+ */
+export async function recordBuild(bucket, deploy) {
+  for (let i = 0; i < WRITE_TRIES; i++) {
+    const object = await bucket.tagged(DEPLOY);
+    const kept = object && stored(DeploySchema, object.text);
+    if (kept && kept.at > deploy.at) return;
+    if (await bucket.putIf(DEPLOY, JSON.stringify(deploy), object?.etag ?? null)) return;
+  }
+  throw new Error(`${DEPLOY} was written by another ${WRITE_TRIES} times while this record was: not written`);
+}
+
+/**
+ * A production build of `snapshot`, what live.json names, asked for up to
+ * `tries` times while the hook doesn't take it: how it answered, for
+ * recordBuild.
+ * @param {Pick<DeployIO, 'fetch' | 'now'> & {hook: string}} io
+ * @param {string} snapshot
+ * @param {number} tries
+ * @returns {Promise<Deploy>}
+ */
+export async function askBuild({fetch, now, hook}, snapshot, tries) {
+  const at = now().toISOString();
+  let answer = await askHook(fetch, hook);
+  for (let i = 1; i < tries && answer.status === 'not-started'; i++) answer = await askHook(fetch, hook);
+  return {snapshot, at, ...answer};
+}
+
+/**
+ * "Rebuild now": a production build asked for, once, and its record
+ * written; or why it wasn't, with nothing asked nor written: there is no
+ * hook, or no live.json it can read.
  * @param {DeployIO} io
  * @returns {Promise<{deploy: Deploy} | {refused: string}>}
  */
-export async function rebuild({bucket, fetch, now, hook}) {
+export async function rebuild(io) {
+  const {bucket, hook} = io;
   if (!hook) return {refused: 'the Worker has no deploy hook (the secret DEPLOY_HOOK, README "The army updater").'};
   let snapshot;
   try {
@@ -86,11 +138,8 @@ export async function rebuild({bucket, fetch, now, hook}) {
     // The build reads it (ARMY_DATA=r2) and stops without it, deploying nothing.
     return {refused: `the build reads the snapshot live.json names, and live.json can't be read: ${message(e)}`};
   }
-  const at = now().toISOString();
-  const {status, code, build} = await askHook(fetch, hook);
-  /** @type {Deploy} */
-  const deploy = {snapshot, build, at, status, code};
-  await bucket.put(DEPLOY, JSON.stringify(deploy));
+  const deploy = await askBuild({...io, hook}, snapshot, 1);
+  await recordBuild(bucket, deploy);
   return {deploy};
 }
 
