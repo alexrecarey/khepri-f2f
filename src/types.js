@@ -156,6 +156,14 @@
 /** The core the app ships: army.json with its names stripped out (army/localize.js splitNames); only withNames reads it.
  * @typedef {Army} ArmyCore */
 
+/**
+ * A version of the army data the build ships (vite.config.js
+ * `virtual:army-versions`), which the app loads by (data/army.js).
+ * @typedef {object} ArmyVersion
+ * @property {string} id its snapshot's id (its folder under raw/), or 'fixture'
+ * @property {string} date its date, YYYY-MM-DD (About)
+ */
+
 /** A side of the matchup: A the active trooper, B the reactive one (lib/side.js).
  * @typedef {'A' | 'B'} Side */
 

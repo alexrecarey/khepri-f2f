@@ -48,7 +48,7 @@ export function Menu() {
           <span className="menu-ic"><InfoIcon /></span><span>{t('about.title')}</span>
         </button>
         <span className="note menu-version">
-          {ARMY_DATE ? `${t('about.armyData')} ${ARMY_DATE} · ` : ''}v{VERSION}
+          {t('about.armyData')} {ARMY_DATE} · v{VERSION}
         </span>
       </nav>
     </Sheet>

@@ -1,11 +1,9 @@
 // Ambient declarations for `yarn typecheck`: what Vite provides at build time.
 /// <reference types="vite/client" />
 
-// vite.config.js `define`: the build's commit and the army data's date
-// (armyModules, from the data's source; AboutPage.jsx), and whether this is
-// a PR preview build (devTools.js).
+// vite.config.js `define`: the build's commit (AboutPage.jsx), and whether
+// this is a PR preview build (devTools.js).
 declare const __APP_VERSION__: string;
-declare const __ARMY_DATE__: string;
 declare const __PREVIEW__: boolean;
 
 // Dev and preview-only hooks on window (src/devTools.js DEV_TOOLS).
@@ -14,6 +12,13 @@ interface Window {
   __app?: {store: import('@tanstack/store').Store<import('./types.js').AppState>, dispatch: (action: import('./types.js').Action) => void};
   /** ?debug=touch: a readout of the drag guard's decisions (ui/useVisualViewport.js). */
   __touchDebug?: (line: string) => void;
+}
+
+// vite.config.js armyModules(): the versions of the army data the build ships,
+// newest first; the first is the Latest (src/data/army.js).
+declare module 'virtual:army-versions' {
+  const versions: [import('./types.js').ArmyVersion, ...import('./types.js').ArmyVersion[]];
+  export default versions;
 }
 
 // vite.config.js armyModules(): army.json split into the language-neutral core

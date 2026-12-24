@@ -55,8 +55,9 @@ src/search/    trooper search: the index, built from the army data at build time
 src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
-src/data/      loads the army data chunk (useLazy: once per language, retried
-               after a failure), and armyInvariants (invariants.js): every
+src/data/      loads the army data chunk (useLazy: once per version and
+               language, retried after a failure; for now one version, the
+               Latest), and armyInvariants (invariants.js): every
                check a new Army release must pass, run by every build (the
                checks live in army/, rules/ and data/, by what they read);
                src/lib/ small shared helpers (clamp,
