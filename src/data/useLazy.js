@@ -1,8 +1,9 @@
 // load(key)'s value for React, for data that loads once per key on first use
-// (the army data and the search index, one per language). While another key
-// loads, the last value stays on screen. A failure is kept for its key, so it
-// isn't retried in a loop; retry() loads it again. `load` is a module-level
-// lazyOnce loader (lib/lazyOnce.js), so a loaded key costs nothing.
+// (the army data and the search index, one per version and language:
+// data/versionLoaders.js). While another key loads, the last value stays on
+// screen. A failure is kept for its key, so it isn't retried in a loop;
+// retry() loads it again. `load` is a module-level lazyOnce loader
+// (lib/lazyOnce.js), so a loaded key costs nothing.
 import {useCallback, useEffect, useState} from 'react';
 
 /**

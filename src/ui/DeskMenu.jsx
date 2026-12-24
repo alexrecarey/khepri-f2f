@@ -112,7 +112,7 @@ export function AboutDialog() {
         <AboutLinks />
         <p>{t('about.trademark')}</p>
         <dl className="da-facts">
-          <dt>{t('about.armyData')}</dt><dd>Corvus Belli Infinity Army{ARMY_DATE ? ` · ${ARMY_DATE}` : ''}</dd>
+          <dt>{t('about.armyData')}</dt><dd>Corvus Belli Infinity Army · {ARMY_DATE}</dd>
           <dt>{t('about.rules')}</dt><dd>N5</dd>
           <dt>{t('about.app')}</dt><dd>v{VERSION}</dd>
         </dl>

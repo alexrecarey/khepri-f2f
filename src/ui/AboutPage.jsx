@@ -1,11 +1,13 @@
 // The About page behind the ⋯ menu (phone; the desktop dialog in DeskMenu.jsx
 // reuses the parts), and the build's version and army date it shows.
+import {LATEST} from '../data/army.js';
 import {Page} from './Sheet.jsx';
 import {Rich, useT} from './i18n.jsx';
 import {back} from './nav.js';
 
 export const VERSION = typeof __APP_VERSION__ === 'undefined' ? 'dev' : __APP_VERSION__;
-export const ARMY_DATE = typeof __ARMY_DATE__ === 'undefined' ? null : __ARMY_DATE__;
+// The date of the army data the app loads (data/army.js).
+export const ARMY_DATE = LATEST.date;
 
 // About text shared by the phone page and the desktop dialog.
 /** @param {string} href */
@@ -54,7 +56,7 @@ export function AboutPage() {
         <AboutLinks />
         <p>{t('about.trademark')}</p>
         <p className="small-print">
-          {t('about.armyDataSnapshot', {date: ARMY_DATE ? ` · ${ARMY_DATE}` : ''})}<br />
+          {t('about.armyDataSnapshot', {date: ` · ${ARMY_DATE}`})}<br />
           {t('about.rules')}: N5<br />
           {t('about.app')}: v{VERSION}
         </p>

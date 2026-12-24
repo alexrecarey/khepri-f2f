@@ -23,8 +23,8 @@
 // A build from R2 copies into .cache/army-r2, not .cache/army: there
 // live.json is what fetch-army last checked, which --offline and --publish
 // act on, and a build must not move it to whatever R2 holds.
-// Opening a source reads only what says which data it is (the date the app
-// shows); its files are built when the first module asks for them.
+// Opening a source reads only what says which data it is (its id and the
+// date the app shows); its files are built when the first module asks for them.
 //
 // A build records which data it built (BUILT_FROM, vite.config.js) beside
 // its output, and the deploy reads it (scripts/cloudflare/deploy.mjs):
@@ -47,6 +47,8 @@ const pipeline = () => /** @type {Promise<typeof import('../../src/pipeline/snap
 /**
  * @typedef {object} OpenSource
  * @property {string} label which data this is, for the build's log
+ * @property {string} id which snapshot: its id (its folder under raw/), or
+ *   'fixture' (the version the app loads, vite.config.js `virtual:army-versions`)
  * @property {string} date the data's date, YYYY-MM-DD (About)
  * @property {string} [warning] why this may not be production's data
  * @property {BuiltFrom} builtFrom what the build records (BUILT_FROM)
@@ -70,6 +72,7 @@ async function openFixture(warning) {
   const {generatedAt} = JSON.parse(army);
   return {
     label: `the test fixture (src/army/army.json) of ${generatedAt}`,
+    id: 'fixture',
     date: generatedAt.slice(0, 10),
     warning,
     builtFrom: {data: 'fixture'},
@@ -98,6 +101,7 @@ async function openSnapshot(data, store, copy, build) {
   });
   return {
     label: `snapshot ${snapshot.id} (${store.name})`,
+    id: snapshot.id,
     date: snapshot.manifest.fetchedAt.slice(0, 10),
     builtFrom: {data, snapshot: snapshot.id},
     files: async () => {

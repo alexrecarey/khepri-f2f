@@ -15,9 +15,10 @@ const commit = () => commitSha().slice(0, 7)
 // The army data the app ships: army.json and each other language's names
 // file, from where ARMY_DATA says (scripts/army/source.mjs: the committed
 // fixture, or a snapshot of Corvus Belli's files built here). Opened once,
-// when the config is read: that says which data it is (the date About
-// shows). Built once per build (or dev server), on the first module that
-// needs it, and shared; a failure is forgotten, so the next module asks again.
+// when the config is read: that says which data it is (its id and date,
+// `virtual:army-versions` below). Built once per build (or dev server), on
+// the first module that needs it, and shared; a failure is forgotten, so the
+// next module asks again.
 // src/army/localize.js and src/search/indexes.js are imported only then, by
 // a URL the config's bundler can't follow: they and the app's copy they read
 // (src/i18n/en.js...) stay out of this config, so editing them hot-updates
@@ -53,9 +54,13 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // `virtual:search-index-<lang>`, each language's search index
 // (src/search/indexes.js), built here from those same files rather than
 // committed, so it can't go stale.
+// The app loads them by version (src/data/army.js): `virtual:army-versions`
+// lists the versions the build ships, newest first. For now only this data,
+// the Latest, whose files are the modules above.
 const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
+const ARMY_VERSIONS = 'virtual:army-versions'
 function armyModules() {
   // The dev server may build from the fixture without being asked; a build
   // may not (scripts/army/source.mjs armyData). Known in config(), the
@@ -65,9 +70,8 @@ function armyModules() {
   const armyData = lazyOnce(async () => loadArmyData(await source()))
   return {
     name: 'army-modules',
-    async config(_, {command}) {
+    config(_, {command}) {
       serve = command === 'serve'
-      return {define: {__ARMY_DATE__: JSON.stringify((await source()).date)}}
     },
     async configResolved(config) {
       const {label, warning} = await source()
@@ -79,11 +83,18 @@ function armyModules() {
     resolveId: (id) => {
       const lang = NAMES.exec(id)?.[1]
       if (lang && lang !== 'en') return `\0${id}.json`
-      return id === ARMY_CORE || lang || SEARCH_INDEX.test(id) ? `\0${id}` : null
+      return id === ARMY_CORE || id === ARMY_VERSIONS || lang || SEARCH_INDEX.test(id) ? `\0${id}` : null
     },
     async load(id) {
       if (!id.startsWith('\0')) return null
       const name = id.slice(1)
+      // The opened source says which versions: nothing needs building.
+      if (name === ARMY_VERSIONS) {
+        const {id: version, date} = await source()
+        /** @type {import('./src/types.js').ArmyVersion[]} */
+        const versions = [{id: version, date}]
+        return `export default ${JSON.stringify(versions)}`
+      }
       const index = SEARCH_INDEX.exec(name)?.[1]
       const lang = NAMES.exec(name.replace(/\.json$/, ''))?.[1]
       if (name !== ARMY_CORE && !index && !lang) return null

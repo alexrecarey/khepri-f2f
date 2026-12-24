@@ -1,7 +1,7 @@
 // The army data and the search indexes the build gives the app (vite.config.js
-// armyModules), built from the tests' fixture: what data/army.js and the
-// picker's useTrooperSearch.js load, for each language.
-// Run with: yarn test:js
+// armyModules), built from the tests' fixture: the versions it ships, and
+// what data/army.js and the picker's useTrooperSearch.js load, for each
+// language. Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -31,6 +31,10 @@ async function moduleValue(id) {
   return resolved.endsWith('.json') ? JSON.parse(code) : (await import(`data:text/javascript,${encodeURIComponent(code)}`)).default;
 }
 const core = await moduleValue('virtual:army-core');
+
+test('the build ships one version of the army data, the Latest: the fixture, dated by army.json', async () => {
+  assert.deepEqual(await moduleValue('virtual:army-versions'), [{id: 'fixture', date: army.generatedAt.slice(0, 10)}]);
+});
 
 test('the core with the English names is army.json', async () => {
   const {lang, terms, ...back} = withNames(core, await moduleValue('virtual:army-names-en'), 'en');

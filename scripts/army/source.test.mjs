@@ -54,6 +54,7 @@ test('ARMY_DATA=r2 without the key stops the build', () => {
 test('the fixture is army.json and names.es.json as committed, dated by army.json', async () => {
   const source = await openArmySource({ARMY_DATA: 'fixture'});
   const army = await readFile(new URL('../../src/army/army.json', import.meta.url), 'utf8');
+  assert.equal(source.id, 'fixture');
   assert.equal(source.date, JSON.parse(army).generatedAt.slice(0, 10));
   assert.equal(source.warning, undefined);
   assert.deepEqual(source.builtFrom, {data: 'fixture'});
@@ -123,6 +124,7 @@ test('a snapshot folder is built by the build, and one that doesn\'t build stops
   const store = dirStore(dir);
   for (const [key, text] of snapshot) await store.put(key, text);
   const source = await openArmySource({...KEY, ARMY_DATA: dir});
+  assert.equal(source.id, ID);
   assert.equal(source.date, '2026-12-21');
   assert.match(source.label, /^snapshot 20261221T111622Z \(/);
   assert.deepEqual(source.builtFrom, {data: dir, snapshot: ID});
@@ -154,6 +156,7 @@ test('a build from R2 copies the live snapshot to its own folder, checked, with 
   const r2 = await fromR2(t, snapshot);
   const source = await r2.open();
   assert.equal(source.label, 'snapshot 20261221T111622Z (R2 khepri-army)');
+  assert.equal(source.id, ID);
   assert.equal(source.date, '2026-12-21');
   await assert.rejects(source.files(), DOESNT_BUILD);
   const copy = dirStore(r2.copy);
