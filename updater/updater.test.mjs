@@ -319,7 +319,7 @@ test('a check stopped while it builds (out of memory, CPU time): the next one re
   const r2 = await liveR2();
   await stoppedWhile(r2, io(r2, fakeApi(dearer()), {build: stoppedBuild}).io, 'building');
   const stoppedPage = await (await handle(new Request('https://army-updater.example/'), pages(r2, {at: after(RUN_MS)}).pages)).text();
-  assert.match(stoppedPage, /stopped \(out of memory or CPU time\) while it built snapshot 20261222T052300Z: the next check reports it/);
+  assert.match(stoppedPage, /stopped \(past its 15 minutes, or out of memory or CPU time\) while it built snapshot 20261222T052300Z: the next check reports it/);
   // The next check: the report the stopped one couldn't write, under its id, and no request to the API.
   const api = fakeApi(dearer());
   const next = io(r2, api, {build: async () => assert.fail('built again'), at: NEXT_DAY});
@@ -377,15 +377,157 @@ test('stopped after its report was written: the next check sends the email again
   assert.deepEqual([state.outcome, state.baseline, state.report, state.mailError], ['unchanged', ID, ID, null]);
 });
 
-test('a check stopped mid-download: no whole snapshot, so the next check asks the API again', async () => {
+/**
+ * A check whose Worker is stopped while it asks the API: it waits for the
+ * last file's answer forever. Resolves once it does.
+ * @param {ReturnType<typeof fakeR2>} r2
+ * @param {Parameters<typeof io>[2]} [how]
+ */
+async function stoppedAsking(r2, how) {
+  const api = fakeApi(dearer());
+  let asking = false;
+  const fetch = (/** @type {Parameters<typeof api.fetch>} */ ...[url, init]) => {
+    if (!String(url).endsWith(PATHS.at(-1) ?? '')) return api.fetch(url, init);
+    asking = true;
+    return new Promise(() => {});
+  };
+  const run = io(r2, {...api, fetch}, how);
+  void check(run.io);
+  for (let i = 0; i < 1000 && !asking; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(asking);
+  return run;
+}
+
+test('a check stopped while it asked the API (a slow API, 15 minutes): the next reports it failed, under its id, then asks the API itself; each email once', async () => {
   const r2 = await liveR2();
-  const cut = fakeApi(dearer());
-  // The Worker stopped while it waited for the last file.
-  await stoppedWhile(r2, io(r2, {...cut, fetch: (url, init) => (String(url).endsWith(PATHS.at(-1) ?? '') ? new Promise(() => {}) : cut.fetch(url, init))}).io, 'checking');
+  await stoppedAsking(r2);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, r2.keys.has(snapshotKey(ID, 'manifest'))], ['checking', ID, false]);
+  const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
+  assert.match(page, /it was stopped \(past its 15 minutes, or out of memory or CPU time\) before it finished/);
+  const NEXT = '20261223T052300Z';
   const run = io(fakeR2(r2.keys), fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
   const state = await checked(run.io);
-  assert.deepEqual([state.outcome, state.baseline, state.report], ['changed', OLD, '20261223T052300Z']);
-  assert.equal(run.mails[0].subject, 'Army data: new release 7.26351.308–7.26356.1, checks pass');
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID), reportKey(NEXT)]);
+  const stopped = json(r2, reportKey(ID));
+  assert.deepEqual([stopped.outcome, stopped.checkedAt, stopped.snapshot, stopped.baseline, stopped.changedFiles], ['failed', AT, null, OLD, []]);
+  assert.match(stopped.error, /^It began asking the Army API, and left neither a whole snapshot nor a report: it was stopped .*, or R2 refused its last write/);
+  assert.deepEqual(run.mails.map((m) => m.subject), ['Army data: the check of 2026-12-22 05:23 UTC failed', 'Army data: new release 7.26351.308–7.26356.1, checks pass']);
+  assert.match(run.mails[0].text, /No whole snapshot was written: the newest is still 20261217T155616Z/);
+  assert.deepEqual([state.outcome, state.baseline, state.snapshot, state.report, state.unsent], ['changed', OLD, null, NEXT, []]);
+  // The day after: nothing new, and nothing sent again.
+  const day3 = io(fakeR2(r2.keys), fakeApi(dearer()), {at: after(2 * 24 * 3600_000)});
+  const last = await checked(day3.io);
+  assert.deepEqual(day3.mails, []);
+  assert.deepEqual([last.outcome, last.baseline, last.report, last.unsent], ['unchanged', NEXT, NEXT, []]);
+});
+
+test('a slow API every day: each check stopped while it asked is reported by the next, once', async () => {
+  const r2 = await liveR2();
+  await stoppedAsking(r2);
+  // Day 2: reports day 1's, then is stopped while it asks the API too.
+  const DAY2 = '20261223T052300Z';
+  const day2 = await stoppedAsking(fakeR2(r2.keys), {at: NEXT_DAY});
+  assert.deepEqual(mailedReports(r2, day2.mails), [reportKey(ID)]);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, json(r2, STATE).report, json(r2, STATE).unsent], ['checking', DAY2, ID, []]);
+  // Day 3: day 2's alone, and the API answers: nothing new.
+  const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: after(2 * 24 * 3600_000)});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(DAY2)]);
+  assert.match(json(r2, reportKey(DAY2)).error, /The check of 2026-12-24 05:23 UTC wrote this report\.$/);
+  assert.deepEqual([state.outcome, state.baseline, state.report, state.unsent], ['unchanged', OLD, DAY2, []]);
+});
+
+test('a check stopped while it asked the API, and email failing: its report and the release\'s are kept, and sent the next day, oldest first', async () => {
+  const r2 = await liveR2();
+  await stoppedAsking(r2);
+  const NEXT = '20261223T052300Z';
+  const day2 = await checked(io(fakeR2(r2.keys), fakeApi(dearer()), {mailFails: new Error('destination address not verified'), at: NEXT_DAY}).io);
+  assert.deepEqual([day2.outcome, day2.report, day2.unsent], ['changed', NEXT, [ID, NEXT]]);
+  const run = io(fakeR2(r2.keys), fakeApi(dearer()), {at: after(2 * 24 * 3600_000)});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID), reportKey(NEXT)]);
+  assert.deepEqual([state.outcome, state.report, state.unsent, state.mailError], ['unchanged', NEXT, [], null]);
+});
+
+test('a check stopped before it asked the API: nothing to report, and the next asks it', async () => {
+  const r2 = await liveR2();
+  // Stopped at its second state, the one it writes before it asks the API.
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {n: 2});
+  void check(io(stopping, fakeApi(dearer())).io);
+  for (let i = 0; i < 1000 && !seen.stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', null]);
+  const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: NEXT_DAY});
+  const state = await checked(run.io);
+  assert.deepEqual([run.mails, [...r2.keys.keys()].filter((k) => k.startsWith('reports/'))], [[], []]);
+  assert.deepEqual([state.outcome, state.report], ['unchanged', null]);
+});
+
+test('a check stopped while it asked the API, then the next stopped as it wrote that report: the one after writes it, with the first\'s time', async () => {
+  const r2 = await liveR2();
+  await stoppedAsking(r2);
+  const {r2: stopping, seen} = stoppingAt(r2.keys, {key: reportKey(ID)});
+  void check(io(stopping, fakeApi(dearer()), {at: NEXT_DAY}).io);
+  for (let i = 0; i < 1000 && !seen.stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  // Its state, written first, still names day 1's snapshot.
+  assert.deepEqual([json(r2, STATE).checkedAt, json(r2, STATE).snapshot, r2.keys.has(reportKey(ID))], [NEXT_DAY.toISOString(), ID, false]);
+  const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: after(2 * 24 * 3600_000)});
+  const state = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([json(r2, reportKey(ID)).outcome, json(r2, reportKey(ID)).checkedAt], ['failed', AT]);
+  assert.deepEqual([state.outcome, state.report, state.unsent], ['unchanged', ID, []]);
+});
+
+test('a check whose last write R2 refuses (the state after nothing new, the report of an API error): the next reports it as one that left neither a whole snapshot nor a report', async () => {
+  const path = factionPath('es', 504);
+  for (const {api, refused} of [
+    {api: fakeApi(SERVED), refused: stateSays('unchanged')},
+    {api: fakeApi(dearer(), {status: {[path]: 500}}), refused: (/** @type {string} */ key, /** @type {string} */ _value) => key === reportKey(ID)},
+  ]) {
+    const r2 = await liveR2((key, value) => (refused(key, value) ? 'fail' : undefined));
+    await assert.rejects(check(io(r2, api).io), /R2 is down/);
+    assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, r2.keys.has(reportKey(ID))], ['checking', ID, false]);
+    const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: NEXT_DAY});
+    const state = await checked(run.io);
+    assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+    assert.match(json(r2, reportKey(ID)).error, /left neither a whole snapshot nor a report: it was stopped .*, or R2 refused its last write \(the state that says nothing is new, or the report of a failure\)/);
+    assert.deepEqual([state.outcome, state.report, state.unsent], ['unchanged', ID, []]);
+  }
+});
+
+test('a check that fails (R2 refuses) as it writes the report of one that left no whole snapshot: its email and the status page say so, the next writes that report, and the newer stays the state\'s', async () => {
+  const r2 = await liveR2();
+  await stoppedAsking(r2);
+  const DAY2 = '20261223T052300Z';
+  const failed = io(fakeR2(r2.keys, (key) => (key === reportKey(ID) ? 'fail' : undefined)), fakeApi(SERVED), {at: NEXT_DAY});
+  const day2 = await checked(failed.io);
+  assert.deepEqual([day2.outcome, day2.snapshot, day2.report, r2.keys.has(reportKey(ID))], ['failed', ID, DAY2, false]);
+  assert.match(failed.mails[0].text, /It was finishing what the check 20261222T052300Z left and did not report: its snapshot, or, if it left none whole, a report that says so\./);
+  const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
+  assert.match(page, /it failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\)/);
+  // R2 takes it again: day 1's report is written, with its time, and sent;
+  // day 2's, newer, is still the state's newest report.
+  const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([json(r2, reportKey(ID)).outcome, json(r2, reportKey(ID)).checkedAt], ['failed', AT]);
+  assert.deepEqual([day3.outcome, day3.snapshot, day3.report, day3.subject, day3.unsent], ['unchanged', null, DAY2, day2.subject, []]);
+});
+
+test('a release reported and mailed whose last state R2 refuses, then a check that fails as it reads that report: the one after sends it again, and it is the state\'s newest, not the newer failure', async () => {
+  const r2 = await liveR2((key, value) => (stateSays('changed')(key, value) ? 'fail' : undefined));
+  const day1 = io(r2, fakeApi(dearer()), {build: passingBuild});
+  await assert.rejects(check(day1.io), /R2 is down/);
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, day1.mails.length], ['checking', ID, 1]);
+  const DAY2 = '20261223T052300Z';
+  const day2 = await checked(io(fakeR2(r2.keys, undefined, (key) => key === reportKey(ID)), fakeApi(dearer()), {at: NEXT_DAY}).io);
+  assert.deepEqual([day2.outcome, day2.snapshot, day2.report], ['failed', ID, DAY2]);
+  const run = io(fakeR2(r2.keys), fakeApi(dearer()), {build: async () => assert.fail('built again'), at: after(2 * 24 * 3600_000)});
+  const day3 = await checked(run.io);
+  assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
+  assert.deepEqual([day3.outcome, day3.baseline, day3.snapshot, day3.report, day3.subject, day3.unsent], ['unchanged', ID, null, ID, day1.mails[0].subject, []]);
+  // The status page links the release's report.
+  const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: after(2 * 24 * 3600_000)}).pages)).text();
+  assert.ok(page.includes(`<a href="/reports/${ID}.json">`));
 });
 
 test('an API error or a file that isn\'t an army: no whole snapshot, a failure reported, live.json untouched', async () => {
@@ -617,7 +759,8 @@ test('a check stopped right after it said it sent a stopped check\'s email: the 
   void check(day2.io);
   for (let i = 0; i < 1000 && !seen.stopped; i++) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(mailedReports(r2, day2.mails), [reportKey(ID)]);
-  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', '20261223T052300Z']);
+  // It hadn't asked the API: its state names no snapshot, so it isn't reported as stopped while it did.
+  assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot], ['checking', null]);
   const run = io(r2, fakeApi(dearer()), {build: async () => assert.fail('built again'), at: after(2 * 24 * 3600_000)});
   const day3 = await checked(run.io);
   assert.deepEqual(run.mails, []);
@@ -715,9 +858,9 @@ test('a check that fails (R2 doesn\'t answer) while it finishes a snapshot a sto
     const day2 = await checked(failed.io);
     assert.deepEqual([day2.outcome, day2.snapshot, day2.baseline], ['failed', ID, OLD]);
     assert.equal(r2.keys.has(reportKey(ID)), false);
-    assert.match(failed.mails[0].text, /It was finishing snapshot 20261222T052300Z, which an earlier check downloaded and did not report: the next check reports it/);
+    assert.match(failed.mails[0].text, /It was finishing what the check 20261222T052300Z left and did not report: its snapshot, or, if it left none whole, a report that says so\. The next check finishes it/);
     const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
-    assert.match(page, /it failed while it finished snapshot 20261222T052300Z: see the report\. The next check finishes it\./);
+    assert.match(page, /it failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\): see the report\. The next check finishes it\./);
     // R2 answers again: the snapshot is reported, as its check's, against
     // OLD, and the API isn't asked.
     const api = fakeApi(dearer());

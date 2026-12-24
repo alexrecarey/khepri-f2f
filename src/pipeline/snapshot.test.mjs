@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildArmy} from './buildArmy.js';
-import {LIVE, buildSnapshot, checkFile, factionPath, fileDigest, liveSnapshot, makeManifest, metadataPath, openSnapshot, snapshotId, snapshotKey, snapshotLanguage, snapshotPaths} from './snapshot.js';
+import {LIVE, buildSnapshot, checkFile, factionPath, fileDigest, liveSnapshot, makeManifest, metadataPath, openSnapshot, snapshotId, snapshotKey, snapshotLanguage, snapshotPaths, snapshotTime} from './snapshot.js';
 
 /** @type {Record<string, import('./raw.js').RawLanguage>} */
 const raw = JSON.parse(readFileSync(new URL('fixtures/raw.json', import.meta.url), 'utf8'));
@@ -44,6 +44,11 @@ function store(patch = {}) {
 test('a snapshot id is its fetch time to the second, in UTC', () => {
   assert.equal(snapshotId(fetchedAt), ID);
   assert.equal(snapshotId('2026-12-21T12:16:22+01:00'), ID);
+});
+
+test('snapshotTime is snapshotId\'s inverse: an id, its time to the second, and back', () => {
+  assert.equal(snapshotTime(ID), '2026-12-21T11:16:22.000Z');
+  for (const id of [ID, '20260101T000000Z', '20261231T235959Z', '20280229T120000Z']) assert.equal(snapshotId(snapshotTime(id)), id);
 });
 
 test('a snapshot keeps each file under its API path: every language\'s metadata, then each army', () => {
