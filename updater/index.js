@@ -2,10 +2,11 @@
 // (its Cron Trigger) and when its status page's "Check now" asks, it checks
 // whether Corvus Belli's Army files changed, and if so keeps them as a new
 // snapshot in R2, checks it with the build's code and emails a report
-// (check.js). Report-only: it never makes a snapshot live. Its "Rebuild
-// now" asks main's deploy hook for a production build (deploy.js). This
-// file only wires the bindings to check.js, deploy.js, status.js and
-// access.js, which the tests run without them.
+// (check.js). While auto-live is on (Resume on the status page), a release
+// that passes every check is made live in R2 and main's deploy hook asked
+// for a production build (release.js, deploy.js); "Rebuild now" asks for
+// one by hand. This file only wires the bindings to check.js, deploy.js,
+// status.js and access.js, which the tests run without them.
 //
 // "Check now" (POST /check) puts a message on the queue CHECKS, and the
 // check runs as its consumer: a Queue consumer has 15 minutes of wall time,
@@ -32,6 +33,7 @@ const io = (env) => ({
   bucket: armyBucket(env.ARMY),
   fetch: fetchFn,
   now: () => new Date(),
+  hook: env.DEPLOY_HOOK,
   send: async ({subject, text}) => {
     const raw = mimeMessage({from: env.REPORT_FROM, to: env.REPORT_TO, subject, text, date: new Date(), messageId: crypto.randomUUID()});
     await env.REPORT_EMAIL.send(new EmailMessage(env.REPORT_FROM, env.REPORT_TO, raw));
@@ -78,6 +80,7 @@ export default {
         await env.CHECKS.send('check');
       },
       rebuild: () => rebuild({bucket, fetch: fetchFn, now, hook: env.DEPLOY_HOOK}),
+      hasHook: Boolean(env.DEPLOY_HOOK),
       // A method of ctx's: called on it, as fetch is wrapped above.
       waitUntil: (promise) => ctx.waitUntil(promise),
     });

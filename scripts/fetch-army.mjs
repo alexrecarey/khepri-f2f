@@ -28,10 +28,12 @@
 // in .cache/army/raw/<id>, but live.json doesn't move and nothing else is
 // written or published. When it passes, .cache/army/live.json names the snapshot, and
 // `ARMY_DATA=.cache/army yarn build` builds the app from it, as production
-// will once it is published. The updater Worker (updater/) only reports a
-// release and never writes live.json: --publish is still how one goes live;
-// deploying is then a push to main or a POST to main's deploy hook, which
-// rebuilds production in Workers Builds (docs/workers-builds.md).
+// will once it is published. The updater Worker (updater/) makes a release
+// that passes live by itself while its auto-live is on; --publish is how
+// one goes live by hand (auto-live paused, a release it held, a rollback),
+// which its next check logs as by hand. Deploying is then a push to main or
+// a POST to main's deploy hook ("Rebuild now"), which rebuilds production
+// in Workers Builds (docs/workers-builds.md).
 // The crests are a separate step: `yarn crests` (scripts/crests/sync.mjs)
 // uploads the new unit crests of the live snapshot to R2, and the crests
 // workflow runs it daily, so after --publish they follow within a day. It
@@ -45,7 +47,7 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import {downloadSnapshot} from '../src/pipeline/armyApi.js';
 import {builtReport} from '../src/pipeline/report.js';
-import {LIVE, buildSnapshot, liveSnapshot, openSnapshot} from '../src/pipeline/snapshot.js';
+import {LIVE, buildSnapshot, liveSnapshot, liveText, openSnapshot} from '../src/pipeline/snapshot.js';
 import {checkOnMain, publish, wranglerBucket} from './army/publish.mjs';
 import {CACHE, ROOT, dirStore} from './army/store.mjs';
 import {WRANGLER} from './crests/config.mjs';
@@ -99,7 +101,7 @@ async function main() {
     console.error(`\n${errors.join('\n')}\n\n${kept}${cache.name}/${LIVE} still names the last snapshot that passed. Nothing published or written.`);
     process.exit(1);
   }
-  await cache.put(LIVE, `${JSON.stringify({snapshot: snapshot.id})}\n`);
+  await cache.put(LIVE, liveText(snapshot.id));
   console.log(`Snapshot ${snapshot.id} builds: ${built.army.units.length} units, ${Object.keys(built.army.weapons).length} weapons; ${cache.name}/${LIVE} names it`);
   if (publishing) console.log(await publish(snapshot, wranglerBucket(r2Object, CACHE)));
   if (!fixture) return;

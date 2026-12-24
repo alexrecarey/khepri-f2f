@@ -23,8 +23,9 @@ interface UpdaterEnv {
   // vars: the Access team's domain and the application's AUD tag (access.js).
   ACCESS_TEAM: string;
   ACCESS_AUD: string;
-  // A secret: main's Workers Builds deploy hook, the URL "Rebuild now" POSTs
-  // to (deploy.js). Unset until it is put; never logged or shown.
+  // A secret: main's Workers Builds deploy hook, the URL a check that makes a
+  // release live and "Rebuild now" POST to (deploy.js). Unset until it is
+  // put, when auto-live holds every release; never logged or shown.
   DEPLOY_HOOK?: string;
 }
 

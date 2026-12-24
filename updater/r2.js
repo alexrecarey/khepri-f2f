@@ -1,0 +1,32 @@
+// What the updater's modules share of R2 khepri-army: a report's key, a key
+// the updater wrote read back with its schema, the bucket as snapshot.js
+// reads it, and an error's message as the reports word it. A module of its
+// own, so that release.js and deploy.js, which check.js runs, never import
+// check.js back.
+import {parseJsonOr} from '../src/lib/parse.js';
+
+/** @param {string} id a report's: the check that found it (snapshotId of when it ran) */
+export const reportKey = (id) => `reports/${id}.json`;
+
+export const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * The bucket as a snapshot.js Get: rejects for a key it doesn't hold.
+ * @param {import('./check.js').Bucket} bucket
+ * @returns {import('../src/pipeline/snapshot.js').Get}
+ */
+export const reader = (bucket) => async (key) => {
+  const text = await bucket.get(key);
+  if (text === null) throw new Error(`${key} is not in R2 khepri-army`);
+  return text;
+};
+
+/**
+ * What a key the updater wrote holds, read with `schema`; null when it isn't
+ * there or can't be read.
+ * @template {import('valibot').GenericSchema} S
+ * @param {S} schema
+ * @param {string | null} text the key's
+ * @returns {import('valibot').InferOutput<S> | null}
+ */
+export const stored = (schema, text) => (text === null ? null : parseJsonOr(schema, text, null));

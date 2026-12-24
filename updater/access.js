@@ -1,9 +1,10 @@
 // Cloudflare Access, checked again by the Worker before it starts a check
-// (status.js POST /check): Access adds to each request it lets through a
-// token (the Cf-Access-Jwt-Assertion header, a JWT) signed with the team's
-// keys for this application. A request without one that verifies is
-// refused, so if Access were ever off or let others in, a POST still could
-// not make the Worker download the Army files.
+// or a build, or turns auto-live on or off (status.js, each POST): Access
+// adds to each request it lets through a token (the Cf-Access-Jwt-Assertion
+// header, a JWT) signed with the team's keys for this application. A
+// request without one that verifies is refused, so if Access were ever off
+// or let others in, a POST still could not make the Worker download the
+// Army files, build production or turn auto-live on.
 // developers.cloudflare.com/cloudflare-one/identity/authorization-cookie/validating-json/
 import * as v from 'valibot';
 import {parseJsonOr} from '../src/lib/parse.js';

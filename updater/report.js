@@ -1,6 +1,8 @@
 // What a check found, worded for the owner: the changes since the live
 // snapshot counted and named (changeSummary, kept in the report), the email
-// (reportMail) and the message the Worker sends it as (mimeMessage).
+// (reportMail), whether it was made live (releaseLines; release.js) and the
+// message the Worker sends it as (mimeMessage). Made live is "live in R2,
+// production build <id> started", never "is live": the build may fail.
 
 /** @typedef {import('../src/pipeline/changelog.js').Changelog} Changelog */
 /** @typedef {import('../src/pipeline/changelog.js').UnitEntry} UnitEntry */
@@ -83,6 +85,62 @@ const indent = (/** @type {string[]} */ lines) => lines.map((l) => `  ${l}`);
 /** An ISO time to the minute, as the mail and the reports word it. @param {string} iso */
 export const utcTime = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
+/**
+ * When a production build was asked for and what became of it, worded:
+ * the status page's line, and the email's for a release made live.
+ * @param {import('./deploy.js').Deploy} deploy
+ */
+export function deployLine({at, build, status, code, snapshot}) {
+  const when = `${utcTime(at)}: `;
+  const named = build === null ? 'A production build (the hook gave no id)' : `Production build ${build}`;
+  switch (status) {
+    case 'started': return `${when}${named} started, of snapshot ${snapshot}: Workers Builds builds and deploys it, and its dashboard shows how it goes.`;
+    case 'queued': return `${when}${named} was already queued, so no second one was started. It builds the snapshot live.json names when it runs (${snapshot} when asked).`;
+    case 'not-started': return when + (code === null
+      ? 'The deploy hook did not answer, so the build may not have started: Workers Builds\' dashboard shows whether it did. If not, press "Rebuild now" again.'
+      : `No build started, as the deploy hook answered HTTP ${code}. Press "Rebuild now" again.`);
+  }
+}
+
+// Why a release was held (release.js Hold), after "Not live: ".
+/** @type {Record<import('./release.js').Hold, string>} */
+const HELD = {
+  checks: 'its checks do not pass.',
+  unknown: 'what changed since the live snapshot is not known (no live.json, or the diff failed), so nothing says what it would change.',
+  moved: 'live.json changed while it was checked or made live (published by hand?).',
+  older: 'it is not newer than every snapshot made live: auto-live never goes back to one, so a rollback sticks.',
+  paused: 'auto-live is paused ("Resume" on the status page turns it on).',
+  'no-hook': 'the Worker has no deploy hook (the secret DEPLOY_HOOK) to build production with.',
+};
+
+/**
+ * What the email says of live.json: made live and the build asked for, or
+ * held and why (each new snapshot's report says one: check.js).
+ * @param {Report} report a new snapshot's
+ */
+function releaseLines({release, snapshot, check}) {
+  const byHand = 'To release it by hand, run yarn fetch-army --publish from main, then press "Rebuild now" (README, "Updating the Army data").';
+  if (!release) return [];
+  if (!release.made) {
+    // Made live, then rolled back by hand before this report (release.js
+    // makeLive). No checks: the check was stopped while it built (check.js
+    // leftReport).
+    const why = release.landed ? `it was made live in R2 at ${utcTime(release.landed)}, then live.json was published by hand before this report was written: ` +
+      'a publish by hand stays, and auto-live never makes this release live again.'
+      : release.held === 'checks' && check === null ? 'its checks did not finish.' : HELD[release.held];
+    // A build without live.json, or with one it can't read, stops before it deploys (deploy.js).
+    const builds = release.live !== null ? `Production ${release.landed ? 'now' : 'still'} builds ${release.live}.`
+      : release.unreadable ? 'R2\'s live.json can\'t be read, so a production build stops before it deploys: production keeps what it last built.'
+        : 'R2 has no live.json, so production keeps what it last built.';
+    return [`Not live: ${why} ${builds}${release.held === 'checks' ? '' : ` ${byHand}`}`];
+  }
+  return [
+    `Live in R2: live.json names ${snapshot} (it named ${release.from}).`,
+    release.deploy ? deployLine(release.deploy) : 'No production build was asked for: the Worker has no deploy hook. The next check that has one asks for it.',
+    ...(release.deploy?.status === 'not-started' ? ['The next check asks for it again, until the hook takes one.'] : []),
+  ];
+}
+
 /** @param {SummaryGroup[]} summary */
 const summaryText = (summary) => summary.flatMap((g) => [
   `${g.title}: ${g.count}`,
@@ -121,13 +179,13 @@ export function reportMail(report) {
   const checks = !report.check ? 'did not finish' : report.check.passed ? 'pass' : 'FAIL';
   const release = report.version ? `release ${report.version}` : 'Army files';
   return {
-    subject: `Army data: new ${release}, checks ${checks}`,
+    subject: `Army data: new ${release}, checks ${checks}${report.release?.made ? ', live in R2' : ''}`,
     text: [
       `Corvus Belli's Army files changed: the army updater found it at ${utcTime(report.checkedAt)}.`,
       '',
       `New snapshot: ${report.snapshot} (raw/${report.snapshot}/ in R2 khepri-army), ${report.changedFiles.length} file(s) changed since ${report.baseline ?? 'no snapshot'}.`,
       `Corvus Belli's version: ${report.version ?? 'unknown'}.`,
-      `Not live: production still builds ${report.live ?? 'what live.json names'}. To release it, run yarn fetch-army --publish from main, then POST to main's deploy hook (README, "Updating the Army data").`,
+      ...releaseLines(report),
       '',
       `Checks: ${checks}`,
       ...indent([...(report.check?.errors ?? []), ...(report.check?.warnings ?? [])]),
