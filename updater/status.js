@@ -16,7 +16,7 @@
 // didn't let through (access.js), and a check sooner than check.js
 // manualFrom, which the check refuses too.
 import {LIVE, SNAPSHOT_ID, liveSnapshot} from '../src/pipeline/snapshot.js';
-import {MANUAL_GAP_MS, isRunning, lastState, manualFrom, message, reader, reportKey} from './check.js';
+import {MANUAL_GAP_MS, RUN_MS, isRunning, lastState, manualFrom, message, reader, reportKey} from './check.js';
 import {lastDeploy} from './deploy.js';
 import {utcTime} from './report.js';
 
@@ -79,12 +79,13 @@ function outcomeLine(state, now) {
   switch (state.outcome) {
     case 'unchanged': return `nothing new since snapshot ${state.baseline}.`;
     case 'changed': return 'new files: a new snapshot and a report.';
-    case 'failed': return state.snapshot ? `it failed while it finished snapshot ${state.snapshot}: see the report. The next check finishes it.`
+    case 'failed': return state.snapshot ? `it failed while it finished what the check ${state.snapshot} left (its snapshot, or a report that it left none whole): ` +
+      'see the report. The next check finishes it.'
       : 'it failed: see the report.';
     case 'checking': return runs ? 'asking the Army API: it is still running.'
-      : 'it was stopped (out of memory or CPU time) before it finished: the next check finishes what it left.';
+      : `it was stopped (past its ${RUN_MS / 60_000} minutes, or out of memory or CPU time) before it finished: the next check finishes what it left.`;
     case 'building': return runs ? `building and checking the new snapshot ${state.snapshot}.`
-      : `it was stopped (out of memory or CPU time) while it built snapshot ${state.snapshot}: the next check reports it.`;
+      : `it was stopped (past its ${RUN_MS / 60_000} minutes, or out of memory or CPU time) while it built snapshot ${state.snapshot}: the next check reports it.`;
   }
 }
 

@@ -258,26 +258,35 @@ writes to R2, mails, shows or logs
 (a failed fetch's message can name it, so only the status code is kept);
 its traces, which record each fetch's URL, are off (`updater/wrangler.jsonc`).
 
-A check can be stopped anywhere (out of memory or CPU time) with no chance
-to report, and its state then still says it runs. A state that says so for
+A check can be stopped anywhere (out of memory or CPU time, or past its 15
+minutes: a slow API's 94 requests can take longer) with no chance to
+report, and its state then still says it runs. A state that says so for
 less than 15 minutes is a check still running: another (the cron during a
 manual check, "Check now" twice) writes and sends nothing; of two begun at
 once, the one whose state R2 takes second does nothing. Older, the next
 check finishes what it left before it asks the API: the email of the report
 it wrote; else the report on the snapshot it made, built and checked, or,
 if the build is where it stopped, reported without one ("checks did not
-finish"). A check that fails while it finishes one (R2 doesn't answer)
-mails its failure, and its state still names the snapshot, for the next
-check to report. An email that couldn't be sent is named by the state
-(`unsent`) until it is: each check sends those again, oldest first, before
-it asks the API, however many newer reports came meanwhile, and its state
-says at once which went. Each costs every check one R2 read and one email,
-so while email fails the state keeps the newest 30 (`UNSENT_MAX`, a month
-of daily reports): a check then tries 30 of each at most, and an older one
-is dropped (logged; its report stays in R2). So is one whose report is
-gone from R2; one R2 doesn't read is kept, for the next check. The queue
-never retries a stopped check (`max_retries` 0): the next one, the cron
-or "Check now", finishes what it left.
+finish"); else, if it left neither a whole snapshot nor a report (its
+state names the snapshot it was making from when it asks the API), a
+failed report under its id that says so, mailed with the emails not sent,
+before the next asks the API itself. That is a check stopped while it
+asked the API, or one whose last write R2 refused: the state that says
+nothing is new, or the report of a failure (an API error); R2 can't tell
+which. A check that fails while it finishes one (R2 doesn't answer) mails
+its failure, and its state still names what it left, for the next check to
+finish. If that is a check that left neither a whole snapshot nor a
+report, the failure's report, newer, stays the one the state names when the
+next writes the older check's. An email that couldn't be sent is named by
+the state (`unsent`) until it is: each check sends those again, oldest
+first, before it asks the API, however many newer reports came meanwhile,
+and its state says at once which went. Each costs every check one R2 read
+and one email, so while email fails the state keeps the newest 30
+(`UNSENT_MAX`, a month of daily reports): a check then tries 30 of each at
+most, and an older one is dropped (logged; its report stays in R2). So is
+one whose report is gone from R2; one R2 doesn't read is kept, for the
+next check. The queue never retries a stopped check (`max_retries` 0): the
+next one, the cron or "Check now", finishes what it left.
 
 Measured on 2026-12-23 in workerd (`node scripts/updater/measure.mjs`:
 wrangler dev, its local R2 and a fake Army API that answers as CB's does,

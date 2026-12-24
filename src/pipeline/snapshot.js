@@ -45,6 +45,8 @@ export const snapshotKey = (id, path) => `raw/${id}/${path}.json`;
 export const SNAPSHOT_ID = /^\d{8}T\d{6}Z$/;
 /** @param {string} fetchedAt an ISO timestamp */
 export const snapshotId = (fetchedAt) => new Date(fetchedAt).toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
+/** The time an id names, to the second, as an ISO timestamp: snapshotId's inverse. @param {string} id */
+export const snapshotTime = (id) => id.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6.000Z');
 
 // A faction id is a small positive integer (101, 1103): it becomes a key.
 const MAX_FACTION = 99999;
