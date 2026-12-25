@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
+import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey, wholeSnapshots} from '../../src/pipeline/snapshot.js';
 import {deployMessage} from '../cloudflare/deploy.mjs';
-import {r2Store} from './r2.mjs';
+import {r2Credentials, r2Store} from './r2.mjs';
 import {armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
 
@@ -142,15 +142,51 @@ async function fromR2(t, bucket, {down = false, build = /** @type {import('./sou
   /** @type {string[]} */
   const asked = [];
   const fetchFn = /** @type {typeof fetch} */ (async (url) => {
-    const key = String(url).replace(/^.*\/khepri-army\//, '');
+    const {pathname, searchParams} = new URL(String(url));
+    // A list (ListObjectsV2), in one page: the folders under the prefix.
+    if (searchParams.has('list-type')) {
+      const prefix = searchParams.get('prefix') ?? '';
+      asked.push(`list ${prefix}`);
+      const folders = new Set([...bucket.keys()].filter((k) => k.startsWith(prefix) && k.indexOf('/', prefix.length) > 0)
+        .map((k) => k.slice(0, k.indexOf('/', prefix.length) + 1)));
+      return new Response(`<ListBucketResult><Prefix>${prefix}</Prefix><IsTruncated>false</IsTruncated>` +
+        `${[...folders].map((f) => `<CommonPrefixes><Prefix>${f}</Prefix></CommonPrefixes>`).join('')}</ListBucketResult>`);
+    }
+    const key = pathname.replace(/^\/khepri-army\//, '');
     asked.push(key);
     if (down) throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND')});
     const text = bucket.get(key);
     return text == null ? new Response('<Error><Code>NoSuchKey</Code></Error>', {status: 404}) : new Response(text);
   });
   const r2 = (/** @type {Parameters<typeof r2Store>[0]} */ credentials) => r2Store(credentials, {fetch: fetchFn, wait: async () => {}});
-  return {open: () => openArmySource(KEY, {r2, r2Copy: copy, build}), copy, asked};
+  return {open: () => openArmySource(KEY, {r2, r2Copy: copy, build}), copy, asked, bucket: r2(/** @type {Parameters<typeof r2Store>[0]} */ (r2Credentials(KEY)))};
 }
+
+// A download that stopped: a folder with a file and no manifest.
+const STOPPED = '20261222T052300Z';
+const stoppedFile = snapshotKey(STOPPED, factionPath('en', 101));
+/** @param {import('./store.mjs').Reader} store */
+async function wholeIds(store) {
+  const ids = [];
+  for await (const {id} of wholeSnapshots({folders: store.folders, get: store.find})) ids.push(id);
+  return ids;
+}
+
+test('a folder and R2 each list their folders, and find answers null for a key that isn\'t there: a folder without a manifest isn\'t a whole snapshot', async (t) => {
+  const dir = await tempDir(t);
+  const folder = dirStore(dir);
+  assert.deepEqual(await folder.folders('raw/'), [], 'no raw/ yet: no folders');
+  for (const [key, text] of [...snapshot, [stoppedFile, '{}']]) await folder.put(key, text);
+  assert.deepEqual((await folder.folders('raw/')).sort(), [ID, STOPPED]);
+  assert.equal(await folder.find(snapshotKey(STOPPED, 'manifest')), null);
+  assert.equal(await folder.find(LIVE), snapshot.get(LIVE));
+  assert.deepEqual(await wholeIds(folder), [ID]);
+
+  const r2 = await fromR2(t, new Map([...snapshot, [stoppedFile, '{}']]));
+  assert.deepEqual((await r2.bucket.folders('raw/')).sort(), [ID, STOPPED]);
+  assert.equal(await r2.bucket.find(snapshotKey(STOPPED, 'manifest')), null);
+  assert.deepEqual(await wholeIds(r2.bucket), [ID]);
+});
 
 test('a build from R2 copies the live snapshot to its own folder, checked, with its manifest and live.json, then builds it', async (t) => {
   const r2 = await fromR2(t, snapshot);
