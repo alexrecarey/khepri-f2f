@@ -195,6 +195,27 @@ test('wholeSnapshots stops at a manifest it can\'t read, with the key, after the
   assert.deepEqual(seen, [DEC_22]);
 });
 
+test('wholeSnapshots with onBroken: a manifest it can\'t read is reported, with why, and skipped; every other snapshot still comes, in order, from an id too', async () => {
+  const {store} = listing([DEC_17, DEC_20, DEC_22], [DEC_23]);
+  const broken = {...store, get: async (/** @type {string} */ key) => (key === snapshotKey(DEC_20, 'manifest') ? '{}' : store.get(key))};
+  /** @type {string[]} */
+  const seen = [];
+  /** @type {[string, string][]} */
+  const reported = [];
+  const onBroken = (/** @type {string} */ id, /** @type {Error} */ e) => {
+    seen.push(`broken ${id}`);
+    reported.push([id, e.message]);
+  };
+  for await (const {id} of wholeSnapshots(broken, {onBroken})) seen.push(id);
+  // Told in its place among the others, so a page of them lists it where it falls.
+  assert.deepEqual(seen, [DEC_22, `broken ${DEC_20}`, DEC_17]);
+  // A folder without a manifest (DEC_23) is still skipped, not reported.
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0][0], DEC_20);
+  assert.match(reported[0][1], /^raw\/20261220T090000Z\/manifest\.json: fetchedAt: /);
+  assert.deepEqual(await idsOf(wholeSnapshots(broken, {from: DEC_20, onBroken: () => {}})), [DEC_17]);
+});
+
 test('buildSnapshot is buildArmy on the snapshot\'s files, made when the snapshot was fetched', async () => {
   const {get} = store();
   const built = await buildSnapshot(get, await liveSnapshot(get));
