@@ -58,6 +58,7 @@
 // entry doesn't. And it asks for a build again while the last flip's
 // wasn't started (the hook failed), until the hook takes one.
 import * as v from 'valibot';
+import {issuesText} from '../src/lib/parse.js';
 import {LIVE, LiveSchema, SNAPSHOT_ID, liveText} from '../src/pipeline/snapshot.js';
 import {DEPLOY, HOOK_TRIES, askBuild, lastDeploy, recordBuild} from './deploy.js';
 import {message, reportKey, stored} from './r2.js';
@@ -176,7 +177,7 @@ export async function liveLog(bucket) {
   let json;
   try { json = JSON.parse(text); } catch (e) { throw new Error(`${LIVE_LOG} can't be read: ${message(e)}`); }
   const result = v.safeParse(LiveLogSchema, json);
-  if (!result.success) throw new Error(`${LIVE_LOG} can't be read: ${result.issues.map((i) => [v.getDotPath(i), i.message].filter(Boolean).join(': ')).join('; ')}`);
+  if (!result.success) throw new Error(`${LIVE_LOG} can't be read: ${issuesText(result.issues)}`);
   return result.output;
 }
 /** @param {import('./check.js').Bucket} bucket @param {LiveLog} value */

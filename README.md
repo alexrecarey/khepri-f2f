@@ -310,6 +310,28 @@ writes to R2, mails, shows or logs
 (a failed fetch's message can name it, so only the status code is kept);
 its traces, which record each fetch's URL, are off (`updater/wrangler.jsonc`).
 
+How a build the updater asked for ended (a release's, or "Rebuild
+now"'s) comes from Workers Builds' events (`updater/events.js`): an Event
+Subscription puts the outcome of each of khepri-f2f's builds (succeeded,
+failed, canceled) on the queue `khepri-army-builds`, which the updater
+consumes. Only the build `updater/deploy.json` names, matched by its id,
+is the updater's; every other (a preview's, a push to main's, one asked
+for before the last ask) is ignored, and logged with both ids. Its outcome
+is written onto that record, never the check's state, and the status page
+shows it. One that failed or was canceled is mailed, once however often
+its event comes: its id, the snapshot it was to build, and how to build
+it again ("Rebuild now") or roll back (`--publish` the snapshot live
+before it, named when it is older, then "Rebuild now", Pause first:
+"Updating the Army data"). Production still serves what it last deployed,
+and while `live.json` names a snapshot main's code rejects, every
+production and preview build fails too. An email that isn't sent is
+recorded with why (the page says so), and the event delivered again, 5
+minutes later and 5 times at most, each trying it again; so is one R2
+fails. After that the queue deletes it, and the page still says the email
+wasn't sent. That an event's `build-<uuid>` is the hook's `build_uuid` is
+what Cloudflare's examples suggest, not what they say
+(docs/workers-builds.md): the setup below checks it.
+
 A check can be stopped anywhere (out of memory or CPU time, or past its 15
 minutes: a slow API's 94 requests can take longer) with no chance to
 report, and its state then still says it runs. A state that says so for
@@ -371,23 +393,40 @@ and 50 subrequests; a release's check needs about 8 s and 540):
    `npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`
 4. The queue "Check now" uses:
    `npx wrangler@4.149.0 queues create khepri-army-checks`
-5. Main's deploy hook ("Rebuild now"; docs/workers-builds.md), as a secret
+5. The queue Workers Builds' events come on, before the deploy that
+   consumes it: `npx wrangler@4.149.0 queues create khepri-army-builds`.
+   On it, an Event Subscription (Queues > khepri-army-builds >
+   Subscriptions > Subscribe to events): the source Workers Builds, the
+   Worker `khepri-f2f`, and the events build succeeded, failed and
+   canceled (`cf.workersBuilds.worker.build.succeeded`, `.failed`,
+   `.canceled`). Or: `npx wrangler@4.149.0 queues subscription create
+   khepri-army-builds --source workersBuilds.worker --worker-name
+   khepri-f2f --events build.succeeded,build.failed,build.canceled`.
+   Wrangler's help lists that `--source`, and says `--events` takes the
+   short names (for `artifacts.repo`, "pushed, not
+   cf.artifacts.repo.pushed"); that Workers Builds' are these is the same
+   reading, not yet tried: the dashboard is the sure way.
+6. Main's deploy hook ("Rebuild now"; docs/workers-builds.md), as a secret
    piped from where its URL is kept, never typed on a command line or in
    the repo:
    `npx wrangler@4.149.0 secret put DEPLOY_HOOK --config updater/wrangler.jsonc`.
    Without it "Rebuild now" answers that there is no hook, and auto-live
    holds every release.
-6. From a checkout of main:
+7. From a checkout of main:
    `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`.
    `npx wrangler@4.149.0 tail --config updater/wrangler.jsonc` follows its
-   logs.
-7. Auto-live, once: Resume on the status page.
+   logs. Then, once: press "Rebuild now", and the status page shows that
+   build succeeded once it has (the events match the hook's builds);
+   press it again and cancel that build in Workers Builds' dashboard, and
+   it is mailed. If neither shows, the console's `khepri-army-builds:`
+   lines show the ids the events had.
+8. Auto-live, once: Resume on the status page.
 
 It reads and writes the R2 bucket `khepri-army` (binding `ARMY`), but
 writes only `raw/`, `reports/`, `updater/state.json` (a check's),
-`updater/live-log.json` (a check's), `updater/deploy.json` (a check's and
-"Rebuild now"'s), `updater/switch.json` (Pause and Resume) and `live.json`
-(a check that makes a release live).
+`updater/live-log.json` (a check's), `updater/deploy.json` (a check's,
+"Rebuild now"'s and Workers Builds' events'), `updater/switch.json` (Pause
+and Resume) and `live.json` (a check that makes a release live).
 
 # Contributing
 

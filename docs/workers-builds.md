@@ -66,7 +66,10 @@ check that makes a release live in R2 POSTs to main's hook, and the build
 reads it. After `yarn fetch-army --publish` (by hand, or while auto-live
 is paused): `curl -fsS -X POST "$DEPLOY_HOOK"` (main's hook), or "Rebuild
 now" on the army updater's status page, rebuilds production from the live
-snapshot.
+snapshot. How a build the updater asked for ended reaches it as Builds'
+events, through an Event Subscription on the queue `khepri-army-builds`
+(a Queues setting, not a Builds one: README "The army updater"); one that
+failed or was canceled is mailed.
 The link-preview rule on the zone is applied by hand after a change to
 `scripts/cloudflare/preview-rule.json`: `CLOUDFLARE_API_TOKEN=<a zone token>
 node scripts/cloudflare/preview-rule.mjs` (`--check` prints it). The build
@@ -114,6 +117,28 @@ token has no zone permissions, and the rule almost never changes.
 - A deploy hook is a URL that builds one branch on a POST, with no other
   credential; at most 10 builds a minute; a POST while one is queued returns
   that build: [deploy hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
+  Its answer's `result.build_uuid` is a bare uuid in the example; a hook's
+  build is recorded with `build_trigger_source: "deploy_hook"`.
+- Read 2026-12-25: an Event Subscription sends a Worker's builds' events to
+  a queue, as `{type, source, payload, metadata}`: the types
+  `cf.workersBuilds.worker.build.started`, `.succeeded`, `.failed` and
+  `.canceled`, the source `{type: "workersBuilds.worker", workerName}`, and
+  `payload.buildUuid` (`build-<uuid>` in the examples),
+  `payload.buildTriggerMetadata.branch` and `.buildTriggerSource`. No field
+  says production or preview; previews' builds are the same Worker's.
+  That `build-<uuid>` is the hook's `build_uuid` is not said, only what the
+  two examples suggest. The wrangler command is `queues subscription create
+  <queue> --source <type> --events <types> --worker-name <worker>`; its
+  help (4.149.0) lists `workersBuilds.worker` among `--source`'s values and
+  says `--events` takes short names ("pushed, not cf.artifacts.repo.pushed"),
+  so `build.failed` for Workers Builds, not yet tried:
+  [event schemas](https://developers.cloudflare.com/queues/event-subscriptions/events-schemas/),
+  [managing subscriptions](https://developers.cloudflare.com/queues/event-subscriptions/manage-event-subscriptions/),
+  [wrangler](https://developers.cloudflare.com/queues/reference/wrangler-commands/).
+  A queue delivers at least once, rarely twice, in best-effort order; a
+  message retried past `max_retries` with no dead letter queue is deleted:
+  [delivery guarantees](https://developers.cloudflare.com/queues/reference/delivery-guarantees/),
+  [batching and retries](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 - The build cache keeps the package manager's global cache; yarn 3 keeps
   packages in the project (`.yarn/cache`), so each build downloads them:
   [build caching](https://developers.cloudflare.com/workers/ci-cd/builds/build-caching/).

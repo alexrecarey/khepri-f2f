@@ -3,7 +3,8 @@
 //
 //   GET  /                     the status: what is live and how it got
 //                              there, auto-live, the last check, the last
-//                              report, the emails not sent yet
+//                              report, the emails not sent yet, the last
+//                              production build asked for and how it ended
 //   GET  /reports/<id>.json    a report as stored
 //   POST /check                asks for a check now (check.js), which runs
 //                              on its own (index.js): the page can close
@@ -21,6 +22,7 @@
 import {LIVE, SNAPSHOT_ID, liveSnapshot} from '../src/pipeline/snapshot.js';
 import {MANUAL_GAP_MS, RUN_MS, isRunning, lastState, manualFrom} from './check.js';
 import {lastDeploy} from './deploy.js';
+import {buildOutcomeLine} from './events.js';
 import {message, reader, reportKey} from './r2.js';
 import {SWITCH, landed, liveLog, setSwitch, switchOf} from './release.js';
 import {deployLine, utcTime} from './report.js';
@@ -155,7 +157,9 @@ async function statusPage({bucket, now, hasHook}) {
         'The next check sends them again, oldest first.</p>' : '')
     : '<p>None yet.</p>';
   const deploy = await lastDeploy(bucket);
-  const build = deploy ? `<p>${escapeHtml(deployLine(deploy))}</p>` : '<p>None asked for from here yet.</p>';
+  // How it ended, once Workers Builds said so (events.js).
+  const build = deploy ? [deployLine(deploy), ...(deploy.outcome ? [buildOutcomeLine(deploy.outcome)] : [])].map((l) => `<p>${escapeHtml(l)}</p>`).join('\n')
+    : '<p>None asked for from here yet.</p>';
   const switchText = await bucket.get(SWITCH);
   const on = switchOf(switchText);
   const live = [await liveLine(bucket), ...await logLines(bucket)].map((l) => `<p>${escapeHtml(l)}</p>`).join('\n');

@@ -313,7 +313,10 @@ The army updater is a Worker of its own, `khepri-army-updater`
 `updater/live-log.json`, `updater/deploy.json`, `updater/switch.json`,
 and `live.json` when it makes a release live), Email Routing for its
 reports (the recipient is the secret `REPORT_TO`), the queue
-`khepri-army-checks` its "Check now" runs on, main's deploy hook that a
+`khepri-army-checks` its "Check now" runs on, the queue
+`khepri-army-builds` an Event Subscription puts Workers Builds' events of
+the site's builds on (a build it asked for that fails or is canceled is
+mailed), main's deploy hook that a
 check making a release live and its "Rebuild now" POST to (the secret
 `DEPLOY_HOOK`), and a status page on
 `army-updater.infinitythecalculator.com` behind Cloudflare Access (whose
