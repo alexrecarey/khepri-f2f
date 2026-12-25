@@ -12,7 +12,7 @@ import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
 import {LIVE, factionPath, isMetadataPath, liveText, makeManifest, snapshotKey, snapshotLanguage} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
-import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check} from './check.js';
+import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, newestSnapshot} from './check.js';
 import {DEPLOY, HOOK_TRIES, rebuild} from './deploy.js';
 import {reportKey} from './r2.js';
 import {LIVE_LOG, SWITCH} from './release.js';
@@ -585,6 +585,30 @@ test('a newer snapshot than live, with what the API serves: nothing is written a
   const state = await checked(io(r2, fakeApi(dearer())).io);
   assert.deepEqual([state.outcome, state.baseline], ['unchanged', NEWER]);
   assert.deepEqual(r2.puts, [STATE, STATE, STATE]);
+});
+
+test('the baseline is the newest whole snapshot: R2\'s list is read to its last page, a folder without a manifest is skipped, and no older manifest is read', async () => {
+  // A download that stopped, newer than ID: files, no manifest.
+  const STOPPED = '20261223T052300Z';
+  const keys = await holding(await holding(await holding(new Map(), OLD, OLD_AT), NEWER, NEWER_AT, dearer()), ID, AT);
+  keys.set(snapshotKey(STOPPED, factionPath('en', 101)), /** @type {string} */ (keys.get(snapshotKey(ID, factionPath('en', 101)))));
+  const r2 = fakeR2(keys);
+  /** @type {string[]} */
+  const read = [];
+  /** @type {(string | undefined)[]} */
+  const cursors = [];
+  const bucket = armyBucket({...r2,
+    get: (key) => { read.push(key); return r2.get(key); },
+    list: (options) => { cursors.push(options.cursor); return r2.list(options); }});
+  // Two folders a page: OLD and NEWER, then ID and STOPPED.
+  const newest = await newestSnapshot(bucket);
+  assert.deepEqual([newest?.id, newest?.manifest.fetchedAt], [ID, AT]);
+  assert.deepEqual(cursors, [undefined, '2']);
+  assert.deepEqual(read, [snapshotKey(STOPPED, 'manifest'), snapshotKey(ID, 'manifest')]);
+  // None whole: null. A manifest it can't read stops it, with the key.
+  assert.equal(await newestSnapshot(armyBucket(fakeR2(new Map([[snapshotKey(STOPPED, factionPath('en', 101)), '{}']])))), null);
+  assert.equal(await newestSnapshot(armyBucket(fakeR2())), null);
+  await assert.rejects(newestSnapshot(armyBucket(fakeR2(new Map([...keys, [snapshotKey(ID, 'manifest'), '{}']])))), /^Error: raw\/20261222T052300Z\/manifest\.json: fetchedAt: /);
 });
 
 test('an email that can\'t be sent: the report is written all the same, the state says why, and the next check sends it again', async () => {
