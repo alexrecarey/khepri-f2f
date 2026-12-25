@@ -195,6 +195,18 @@ test('wholeSnapshots stops at a manifest it can\'t read, with the key, after the
   assert.deepEqual(seen, [DEC_22]);
 });
 
+test('wholeSnapshots with onBroken reports a manifest it can\'t read, with what is wrong, and goes on to the older ones', async () => {
+  const {store} = listing([DEC_17, DEC_20, DEC_22]);
+  const broken = {...store, get: async (/** @type {string} */ key) => (key === snapshotKey(DEC_20, 'manifest') ? '{}' : store.get(key))};
+  /** @type {[string, string][]} */
+  const reported = [];
+  const ids = await idsOf(wholeSnapshots(broken, {onBroken: (id, error) => reported.push([id, error.message])}));
+  assert.deepEqual(ids, [DEC_22, DEC_17]);
+  assert.equal(reported.length, 1);
+  assert.equal(reported[0][0], DEC_20);
+  assert.match(reported[0][1], /^raw\/20261220T090000Z\/manifest\.json: fetchedAt: /);
+});
+
 test('buildSnapshot is buildArmy on the snapshot\'s files, made when the snapshot was fetched', async () => {
   const {get} = store();
   const built = await buildSnapshot(get, await liveSnapshot(get));
