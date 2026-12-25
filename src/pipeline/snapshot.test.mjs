@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildArmy} from './buildArmy.js';
-import {LIVE, buildSnapshot, checkFile, factionPath, fileDigest, liveSnapshot, makeManifest, metadataPath, openSnapshot, snapshotId, snapshotKey, snapshotLanguage, snapshotPaths, snapshotTime} from './snapshot.js';
+import {LIVE, buildSnapshot, checkFile, factionPath, fileDigest, liveSnapshot, makeManifest, metadataPath, openSnapshot, snapshotId, snapshotKey, snapshotLanguage, snapshotPaths, snapshotTime, wholeSnapshots} from './snapshot.js';
 
 /** @type {Record<string, import('./raw.js').RawLanguage>} */
 const raw = JSON.parse(readFileSync(new URL('fixtures/raw.json', import.meta.url), 'utf8'));
@@ -125,6 +125,74 @@ test('an army file without its units, or metadata without its weapons, stops wit
   const {weapons, ...noWeapons} = raw.en.metadata;
   const metadata = await recorded(metadataPath('en'), JSON.stringify(noWeapons));
   await assert.rejects(snapshotLanguage(metadata.get, metadata.snapshot, 'en'), /infinity\/en\/metadata\.json: weapons: Invalid key: Expected "weapons"/);
+});
+
+// A store that lists, over a Map, holding a manifest for each id of
+// `whole` and a file only for each of `stopped` (a download that stopped),
+// listed in the order given: wholeSnapshots sorts them itself. Records each
+// key read.
+/** @param {string[]} whole @param {string[]} [stopped] */
+function listing(whole, stopped = []) {
+  const keys = new Map([
+    ...whole.map((id) => /** @type {const} */ ([snapshotKey(id, 'manifest'), JSON.stringify({...manifest, fetchedAt: snapshotTime(id)})])),
+    ...stopped.map((id) => /** @type {const} */ ([snapshotKey(id, factionPath('en', 101)), '{}'])),
+  ]);
+  /** @type {string[]} */
+  const read = [];
+  /** @type {import('./snapshot.js').Listing} */
+  const store = {
+    folders: async (prefix) => [...new Set([...keys.keys()].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length).split('/')[0]))],
+    get: async (key) => {
+      read.push(key);
+      return keys.get(key) ?? null;
+    },
+  };
+  return {store, read};
+}
+/** @param {AsyncIterable<import('./snapshot.js').Snapshot>} snapshots */
+async function idsOf(snapshots) {
+  const ids = [];
+  for await (const {id} of snapshots) ids.push(id);
+  return ids;
+}
+const [DEC_17, DEC_20, DEC_22, DEC_23] = ['20261217T155616Z', '20261220T090000Z', '20261222T052300Z', '20261223T052300Z'];
+
+test('wholeSnapshots: every whole snapshot, newest first, with its manifest; a folder without one (a download that stopped) is skipped', async () => {
+  const {store} = listing([DEC_20, DEC_17, DEC_22], [DEC_23]);
+  assert.deepEqual(await idsOf(wholeSnapshots(store)), [DEC_22, DEC_20, DEC_17]);
+  for await (const snapshot of wholeSnapshots(store)) assert.deepEqual(snapshot, {id: snapshot.id, manifest: {...manifest, fetchedAt: snapshotTime(snapshot.id)}});
+  assert.deepEqual(await idsOf(wholeSnapshots(listing([], [DEC_23]).store)), []);
+});
+
+test('wholeSnapshots from an id: that snapshot, then each older one; an id with no whole snapshot starts below it', async () => {
+  const {store} = listing([DEC_17, DEC_20, DEC_22], [DEC_23]);
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: DEC_20})), [DEC_20, DEC_17]);
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: DEC_17})), [DEC_17]);
+  // A download that stopped, an id between two, and one older than all.
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: DEC_23})), [DEC_22, DEC_20, DEC_17]);
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: '20261221T000000Z'})), [DEC_20, DEC_17]);
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: '20261201T000000Z'})), []);
+  assert.deepEqual(await idsOf(wholeSnapshots(store, {from: null})), [DEC_22, DEC_20, DEC_17]);
+});
+
+test('wholeSnapshots reads a manifest only when the snapshot before it is taken: the newest reads its own and the newer folders\' alone', async () => {
+  const {store, read} = listing([DEC_17, DEC_20, DEC_22], [DEC_23]);
+  const snapshots = wholeSnapshots(store);
+  assert.deepEqual(read, []);
+  assert.equal((await snapshots.next()).value?.id, DEC_22);
+  assert.deepEqual(read, [snapshotKey(DEC_23, 'manifest'), snapshotKey(DEC_22, 'manifest')]);
+  // A page of two from DEC_20: its manifest and DEC_17's, nothing newer.
+  read.length = 0;
+  for await (const {id} of wholeSnapshots(store, {from: DEC_20})) if (id === DEC_17) break;
+  assert.deepEqual(read, [snapshotKey(DEC_20, 'manifest'), snapshotKey(DEC_17, 'manifest')]);
+});
+
+test('wholeSnapshots stops at a manifest it can\'t read, with the key, after the newer snapshots', async () => {
+  const {store} = listing([DEC_17, DEC_22]);
+  const broken = {...store, get: async (/** @type {string} */ key) => (key === snapshotKey(DEC_17, 'manifest') ? '{}' : store.get(key))};
+  const seen = [];
+  await assert.rejects(async () => { for await (const {id} of wholeSnapshots(broken)) seen.push(id); }, /^Error: raw\/20261217T155616Z\/manifest\.json: fetchedAt: /);
+  assert.deepEqual(seen, [DEC_22]);
 });
 
 test('buildSnapshot is buildArmy on the snapshot\'s files, made when the snapshot was fetched', async () => {

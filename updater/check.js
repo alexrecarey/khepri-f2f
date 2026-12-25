@@ -54,7 +54,7 @@ import {downloadSnapshot} from '../src/pipeline/armyApi.js';
 import {compactArmy} from '../src/pipeline/buildArmy.js';
 import {armyChangelog, versionRange} from '../src/pipeline/changelog.js';
 import {builtReport} from '../src/pipeline/report.js';
-import {LIVE, SNAPSHOT_ID, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime} from '../src/pipeline/snapshot.js';
+import {LIVE, SNAPSHOT_ID, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime, wholeSnapshots} from '../src/pipeline/snapshot.js';
 import {message, reader, reportKey, stored} from './r2.js';
 import {makeLive, openRelease, settle} from './release.js';
 import {changeSummary, reportMail, utcTime} from './report.js';
@@ -214,15 +214,12 @@ export const armyBucket = (r2) => ({
 /** @typedef {{subject: string, text: string}} Mail */
 
 /**
- * The newest snapshot the bucket holds whole (ids sort by time), or null.
- * One without a manifest is a download that stopped: skipped.
+ * The newest snapshot the bucket holds whole (wholeSnapshots' first), or
+ * null.
  * @param {Bucket} bucket
  */
 export async function newestSnapshot(bucket) {
-  for (const id of (await bucket.folders('raw/')).sort().reverse()) {
-    const text = await bucket.get(snapshotKey(id, 'manifest'));
-    if (text !== null) return openSnapshot(async () => text, id);
-  }
+  for await (const snapshot of wholeSnapshots(bucket)) return snapshot;
   return null;
 }
 

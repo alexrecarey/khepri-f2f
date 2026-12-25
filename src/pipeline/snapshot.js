@@ -10,7 +10,9 @@
 //
 // The same keys in the R2 bucket khepri-army and in a folder
 // (scripts/army/store.mjs). A snapshot is never changed once written: a new
-// download is a new id, and live.json is the one key that moves. The
+// download is a new id, and live.json is the one key that moves. A folder
+// under raw/ without its manifest is a download that stopped:
+// wholeSnapshots, which lists the snapshots, skips it. The
 // manifest holds each file's SHA-256 and size, so a file that isn't the one
 // downloaded (cut short, edited, a stale copy) stops the build, wherever it
 // was read from.
@@ -20,6 +22,8 @@ import * as v from 'valibot';
 import {buildArmy} from './buildArmy.js';
 
 export const LIVE = 'live.json';
+// The folder that holds every snapshot, one folder each.
+const RAW = 'raw/';
 
 /** @param {string} lang */
 export const metadataPath = (lang) => `infinity/${lang}/metadata`;
@@ -37,7 +41,7 @@ export const factionPath = (lang, faction) => `units/${lang}/${faction}`;
  * @param {string} id
  * @param {string} path an API path (metadataPath, factionPath) or 'manifest'
  */
-export const snapshotKey = (id, path) => `raw/${id}/${path}.json`;
+export const snapshotKey = (id, path) => `${RAW}${id}/${path}.json`;
 
 // A snapshot's id is the time it was fetched, to the second, in UTC:
 // 2026-12-17T15:56:16.834Z -> 20261217T155616Z. Sorts by time, and is a
@@ -78,6 +82,15 @@ const envelope = (/** @type {string} */ path) => (isMetadataPath(path) ? Metadat
 /** @typedef {v.InferOutput<typeof FileSchema>} SnapshotFile */
 /** @typedef {{id: string, manifest: Manifest}} Snapshot */
 /** @typedef {(key: string) => Promise<string>} Get A key's text; rejects when it isn't there */
+/**
+ * A store that lists its folders, as wholeSnapshots reads it: the R2
+ * binding (updater/check.js armyBucket).
+ * @typedef {object} Listing
+ * @property {(prefix: string) => Promise<string[]>} folders the names of the folders under `prefix`, in any order
+ * @property {(key: string) => Promise<string | null>} get a key's text, or null when it isn't there
+ *   (never a rejection: a store whose get rejects, as a Get does, would stop
+ *   the list at a folder without a manifest instead of skipping it)
+ */
 
 /**
  * A file's SHA-256 and size in bytes (UTF-8), as the manifest records them.
@@ -164,6 +177,26 @@ export async function openSnapshot(get, id) {
   const extra = Object.keys(manifest.files).filter((p) => !paths.includes(p)).map((p) => `${p} not in its languages and factions`);
   if (missing.length + extra.length > 0) throw new Error(`${key}: files: ${[...missing, ...extra].join(', ')}`);
   return {id, manifest};
+}
+
+/**
+ * The whole snapshots `store` holds, newest first (ids sort by time), from
+ * `from` down: the snapshot of that id, if whole, then each older one; with
+ * null, from the newest. Lazy: a manifest is read only once the snapshot
+ * before it has been taken, so a caller that stops (the newest, a page of
+ * them) reads no more manifests; the folder list is read whole, at the
+ * first take. A folder without a manifest is skipped; a manifest
+ * it can't read stops it (openSnapshot).
+ * @param {Listing} store
+ * @param {{from?: string | null}} [options]
+ * @returns {AsyncGenerator<Snapshot, void, undefined>}
+ */
+export async function* wholeSnapshots(store, {from = null} = {}) {
+  const ids = (await store.folders(RAW)).filter((id) => from === null || id <= from).sort().reverse();
+  for (const id of ids) {
+    const text = await store.get(snapshotKey(id, 'manifest'));
+    if (text !== null) yield await openSnapshot(async () => text, id);
+  }
 }
 
 /**
