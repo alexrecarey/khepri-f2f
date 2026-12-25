@@ -21,6 +21,8 @@ Worker of its own (`updater/wrangler.jsonc`), deployed by hand (README
 "The army updater").
 
 - `build:production` sets `ARMY_DATA=r2`: R2's live snapshot or nothing.
+  It empties `PREVIEW` too, so a `PREVIEW=1` in its environment makes no
+  preview's build (with the test copy, which the deploy would refuse).
   Without the key the build stops and the site stays as it was
   (`scripts/army/source.mjs`). It also builds older snapshots as versions
   of the army data (README "Updating the Army data"): the last 11 that
@@ -31,17 +33,19 @@ Worker of its own (`updater/wrangler.jsonc`), deployed by hand (README
   build, and so does R2 failing to answer.
 - `build:preview` sets `PREVIEW=1`: the dev tools, and R2's data with the
   key (the live snapshot and the one before it), else the tests' fixture
-  with a warning.
+  with a warning, and the test copy of the live data as one more version
+  (README "Updating the Army data").
 - `deploy:production` / `deploy:preview` run `wrangler deploy` / `wrangler
   preview` (the version `scripts/crests/config.mjs` pins) with the message
-  `<sha7> army <snapshot>`, plus ` +<n> older` and `, <m> dropped` when
-  the build made older versions or left some out: the commit from
+  `<sha7> army <snapshot>`, plus ` +<n> older`, ` +test copy`, `, <m>
+  dropped` and `, test copy dropped` when the build made older versions
+  or the test copy, or left some out: the commit from
   `scripts/commit.mjs`, which About shows too, and the army data from the
   record each build writes of the data it built
   (`dist-worker/army-source.json`, `scripts/army/source.mjs` `BUILT_FROM`;
   `dropped` there says why each was left out). Production refuses a build
   that record doesn't name as R2's snapshot, the fixture or a folder
-  included (`scripts/cloudflare/deploy.mjs`).
+  included, and one with the test copy (`scripts/cloudflare/deploy.mjs`).
 
 ## Settings
 

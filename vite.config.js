@@ -4,9 +4,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
-import { VERSIONS_CACHE, buildVersions, missingFiles, versionFiles } from './scripts/army/versions.mjs'
+import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles } from './scripts/army/versions.mjs'
 import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
+import { VERSIONS_PATH } from './worker/armyFiles.js'
 
 // Shown in the menu and About: which build this is (armyModules below adds
 // which army data). The commit CI names or git's HEAD; when git can't say,
@@ -21,7 +22,8 @@ const commit = () => commitSha().slice(0, 7)
 // the first module that needs it, and shared; a failure is forgotten, so the
 // next module asks again. Each older version (`virtual:army-versions`) is
 // built the same way from its own snapshot, once, after the live one
-// (scripts/army/versions.mjs).
+// (scripts/army/versions.mjs), and so is the test copy a preview and the
+// dev server add, from the live one's files (scripts/army/testCopy.mjs).
 // src/army/localize.js and src/search/indexes.js are imported only then, by
 // a URL the config's bundler can't follow: they and the app's copy they read
 // (src/i18n/en.js...) stay out of this config, so editing them hot-updates
@@ -60,9 +62,9 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // The app loads them by version (src/data/army.js): `virtual:army-versions`
 // lists the versions the build ships, newest first. The first is the Latest,
 // this data, whose files are the modules above. Each older one's files are
-// JSON under dist/army/<id>/ (scripts/army/versions.mjs), written by a
-// build only (the dev server lists the Latest alone), and none is offered
-// to players yet.
+// JSON under dist/army/<id>/ (scripts/army/versions.mjs), and none is
+// offered to players yet. The dev server lists the Latest and the test copy,
+// whose files it builds on the first request for one (configureServer).
 const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
@@ -88,6 +90,46 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
     log: (line) => logger?.info(line),
     warn: (line) => logger?.warn(line),
   }))
+  // The dev server's instead: its list, which names the test copy's files
+  // by this start's tag without building them, and those files, built the
+  // first time one is asked for; a failure is forgotten, so the next
+  // request tries again. Its source always has the copy (openArmySource).
+  const tag = serveTag()
+  const devSource = async () => /** @type {import('./scripts/army/versions.mjs').DevSource} */ (await source())
+  const listed = lazyOnce(async () => devVersions(await devSource(), tag))
+  const served = lazyOnce(async () => {
+    const { testCopy } = await devSource()
+    const { assets } = versionFiles(testCopy.id, await loadArmyData(testCopy), () => tag)
+    return new Map(assets.map(({ fileName, text }) => [`/${fileName}`, text]))
+  })
+  // Why the copy couldn't be made, as the log said it: once each.
+  /** @type {Set<string>} */
+  const told = new Set()
+  /**
+   * The dev server's answer for a path under /army/.
+   * @param {string | undefined} method
+   * @param {string} path
+   * @returns {Promise<{status: number, headers: Record<string, string>, text: string}>}
+   */
+  async function devFile(method, path) {
+    const plain = (/** @type {number} */ status, /** @type {string} */ text, headers = {}) => (
+      { status, headers: { 'content-type': 'text/plain', 'cache-control': 'no-store', ...headers }, text })
+    if (method !== 'GET' && method !== 'HEAD') return plain(405, 'Method not allowed', { allow: 'GET, HEAD' })
+    if (!listedFiles(await listed()).includes(path)) return plain(404, 'Not found')
+    try {
+      // The list names a file in each of the manifest's languages; the
+      // pipeline builds those it knows (src/pipeline/buildArmy.js
+      // LANGUAGES), so one it no longer does is listed and not built: a 404.
+      const text = (await served()).get(path)
+      if (text === undefined) return plain(404, 'Not found')
+      return { status: 200, headers: { 'content-type': 'application/json' }, text }
+    } catch (e) {
+      const why = `Army data: the test copy can't be made: ${/** @type {Error} */ (e).message}`
+      if (!told.has(why)) logger?.warn(why)
+      told.add(why)
+      return plain(500, why)
+    }
+  }
   return {
     name: 'army-modules',
     config(_, {command}) {
@@ -111,7 +153,9 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
       const name = id.slice(1)
       // The list holds each older version's file names, which hold their
       // content's hash: every version is built before it can be written.
+      // The dev server's names the test copy's by its tag instead.
       if (name === ARMY_VERSIONS) {
+        if (serve) return `export default ${JSON.stringify(await listed())}`
         const built = await versions()
         for (const {fileName, text} of built.assets) this.emitFile({type: 'asset', fileName, source: text})
         return `export default ${JSON.stringify(built.versions)}`
@@ -135,6 +179,24 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
       // The army checks estimate the chunk's size from this form
       // (army/invariants.js armyChunkBytes; scripts/check-build.mjs checks it).
       return `export default JSON.parse(${JSON.stringify(JSON.stringify(lang ? data.split.names : data.split.core))})`
+    },
+    // The dev server answers for /army/ as the Worker does for a build
+    // (worker/armyFiles.js), never with the app's index.html: a file the
+    // list names, as JSON; any other path a 404 that nobody keeps, without
+    // building anything; a method but GET or HEAD a 405, as the assets
+    // answer it. When the test copy can't be made, a file the list names is
+    // a 500 that says why, as text, which the service worker doesn't keep
+    // either, and the log says why, once (as a preview's build leaves it
+    // out).
+    // Added here, before Vite's own middlewares, which would answer with
+    // index.html, or with an HTML error page.
+    /** @param {import('vite').ViteDevServer} server */
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = new URL(req.url ?? '/', 'http://localhost').pathname
+        if (!path.startsWith(VERSIONS_PATH)) return next()
+        devFile(req.method, path).then(({ status, headers, text }) => { res.writeHead(status, headers).end(text) }, next)
+      })
     },
     // A build's record of its army data (BUILT_FROM) goes first: one that
     // fails leaves none, not the last build's.
