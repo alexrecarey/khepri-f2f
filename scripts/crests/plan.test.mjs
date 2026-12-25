@@ -40,11 +40,12 @@ test('a run takes its crests from R2\'s live snapshot when it has the key: a uni
   /** @type {string[]} */
   const built = [];
   const {label, slugs} = await wantedCrests(KEY, {
+    // The crests are the live data's alone: nothing lists the folders.
     r2: () => ({name: 'R2 khepri-army', get: async (key) => {
       const text = bucket.get(key);
       if (text == null) throw new Error(`${key} is not in R2 khepri-army`);
       return text;
-    }}),
+    }, find: async (key) => bucket.get(key) ?? null, folders: async () => { throw new Error('not listed'); }}),
     r2Copy: copy,
     build: async (_get, {id}) => {
       built.push(id);

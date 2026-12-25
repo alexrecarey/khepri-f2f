@@ -9,6 +9,6 @@
     // Off for now: 34 unused names in the tests, to clean up in one go.
     "noUnusedLocals": false
   },
-  "include": ["src/**/*.test.mjs", "worker/**/*.test.mjs", "updater/**/*.test.mjs", "updater/env.d.ts", "scripts/**/*.mjs", ".claude/skills/*/scripts/*.mjs", "vite.config.js"],
+  "include": ["src/**/*.test.mjs", "worker/**/*.test.mjs", "updater/**/*.test.mjs", "updater/env.d.ts", "worker/env.d.ts", "scripts/**/*.mjs", ".claude/skills/*/scripts/*.mjs", "vite.config.js"],
   "exclude": []
 }

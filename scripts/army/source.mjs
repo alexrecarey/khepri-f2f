@@ -26,12 +26,19 @@
 // Opening a source reads only what says which data it is (its id and the
 // date the app shows); its files are built when the first module asks for them.
 //
+// The live snapshot is the version the app loads. A build also ships older
+// versions (vite.config.js `virtual:army-versions`): the whole snapshots
+// before it in the same store (R2 or the folder), newest first, up to
+// VERSION_CAP of them that build, each copied (from R2, to .cache/army-r2
+// too) and built as the live one is, by this build. The fixture is one
+// version.
+//
 // A build records which data it built (BUILT_FROM, vite.config.js) beside
 // its output, and the deploy reads it (scripts/cloudflare/deploy.mjs):
 // production deploys only a build from R2, whatever is in .cache.
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {r2Credentials, r2Store} from './r2.mjs';
+import {R2_UNREACHABLE, r2Credentials, r2Store} from './r2.mjs';
 import {builtReport} from '../../src/pipeline/report.js';
 import {R2_COPY, ROOT, copyKeys, dirStore} from './store.mjs';
 
@@ -44,22 +51,55 @@ export const BUILT_FROM = path.join(ROOT, 'dist-worker', 'army-source.json');
 const pipeline = () => /** @type {Promise<typeof import('../../src/pipeline/snapshot.js')>} */ (
   import(new URL('../../src/pipeline/snapshot.js', import.meta.url).href));
 
+// How many versions of the army data a build ships, the live one included:
+// the newest of the whole snapshots at or before live that build, one for
+// each set of files (the last 12 that pass: the army-versions plan's V1 a,
+// Alex, 2026-12-25). 12 for a production build (any build but the two
+// below); 2 for a preview (PREVIEW=1), live and the one before it; 1 for
+// the dev server, live alone (it lists no older one). One that doesn't
+// build is left out and an older one taken in its place
+// (scripts/army/versions.mjs), but a build builds VERSION_TRIES times the
+// cap at most, the live one and those that fail included: 24 snapshots for
+// production, 4 for a preview. A run of broken snapshots then can't make a
+// build much slower than one that ships the cap (the review of PR #151). A
+// manifest that can't be read costs no build, so it isn't counted: all of
+// them are read before the next snapshot anyway (wholeSnapshots).
+export const VERSION_CAP = {build: 12, preview: 2, serve: 1};
+export const VERSION_TRIES = 2;
+
 /**
- * @typedef {object} OpenSource
- * @property {string} label which data this is, for the build's log
- * @property {string} id which snapshot: its id (its folder under raw/), or
- *   'fixture' (the version the app loads, vite.config.js `virtual:army-versions`)
- * @property {string} date the data's date, YYYY-MM-DD (About)
- * @property {string} [warning] why this may not be production's data
- * @property {BuiltFrom} builtFrom what the build records (BUILT_FROM)
+ * @typedef {object} OpenVersion a snapshot to build as one version of the army data
+ * @property {string} id its id (its folder under raw/), or 'fixture'
+ * @property {string} date its date, YYYY-MM-DD (About)
  * @property {() => Promise<Record<string, string>>} files army.json and each
- *   other language's names file, by file name (buildArmy armyFiles)
+ *   other language's names file, by file name (buildArmy armyFiles), once
+ *   it builds; rejects with why when it doesn't
  */
 
 /**
- * @typedef {object} BuiltFrom which army data a build built
- * @property {string} data ARMY_DATA's answer: 'r2', 'fixture' or a folder (armyData)
- * @property {string} [snapshot] the snapshot's id, for all but the fixture
+ * @typedef {OpenVersion & {
+ *   label: string,
+ *   warning?: string,
+ *   builtFrom: Pick<BuiltFrom, 'data' | 'snapshot'>,
+ *   cap: number,
+ *   older: (onBroken: (id: string, error: Error) => void) => AsyncGenerator<OpenVersion, void, undefined>,
+ * }} OpenSource the live data, the version the app loads by default
+ *   (vite.config.js `virtual:army-versions`): `label` says which it is, for
+ *   the build's log; `warning` why it may not be production's data;
+ *   `builtFrom` what the build records of it (BUILT_FROM); `cap` how many
+ *   versions to ship (VERSION_CAP); `older` the older versions to build
+ *   too, newest first, each read only once the one before it is taken
+ *   (scripts/army/versions.mjs stops at the cap), with a snapshot whose
+ *   manifest can't be read reported to `onBroken` and skipped; one with the
+ *   files of a version built before is left out, so each is to be built
+ *   before the next is asked for (versions.mjs builds one at a time)
+ */
+
+/**
+ * Which army data a build built, as it records it (BUILT_FROM) and the
+ * deploy reads it: scripts/cloudflare/deploy.mjs BuiltFromSchema, which
+ * says what each field holds.
+ * @typedef {import('valibot').InferOutput<typeof import('../cloudflare/deploy.mjs').BuiltFromSchema>} BuiltFrom
  */
 
 /**
@@ -77,49 +117,94 @@ async function openFixture(warning) {
     warning,
     builtFrom: {data: 'fixture'},
     files: async () => ({'army.json': army, 'names.es.json': await read('names.es.json')}),
+    // The fixture is one version.
+    cap: 1,
+    older: async function* () {},
   };
 }
 
 /**
  * @param {string} data ARMY_DATA's answer, for builtFrom
- * @param {Pick<import('./store.mjs').Store, 'name' | 'get'>} store
- * @param {import('./store.mjs').Store} [copy] where to copy the snapshot
+ * @param {import('./store.mjs').Reader} store
+ * @param {number} cap how many versions to ship, the live one included (VERSION_CAP)
+ * @param {import('./store.mjs').Store} [copy] where to copy each snapshot
  *   before it is built, from a store that is far away: its files, checked
- *   against the manifest, then the manifest and its own live.json
+ *   against the manifest, then the manifest, and for the live one its own
+ *   live.json
  * @param {Build} [build] buildSnapshot, for the tests
  * @returns {Promise<OpenSource>}
  */
-async function openSnapshot(data, store, copy, build) {
-  const {LIVE, buildSnapshot, checkFile, liveSnapshot, liveText, snapshotKey, snapshotPaths} = await pipeline();
-  // What was read to open it (live.json, the manifest), kept to copy.
+async function openSnapshot(data, store, cap, copy, build) {
+  const {LIVE, SNAPSHOT_ID, buildSnapshot, checkFile, liveSnapshot, liveText, sameFiles, snapshotKey, snapshotPaths, wholeSnapshots} = await pipeline();
+  // What was read to open each snapshot (live.json, its manifest), kept: a
+  // snapshot is copied with the text it was opened with, and live's manifest
+  // isn't read again when the older ones are listed.
   /** @type {Map<string, string>} */
   const read = new Map();
-  const snapshot = await liveSnapshot(async (key) => {
-    const text = await store.get(key);
-    read.set(key, text);
+  /** @param {string} key @param {string | null} text */
+  const keep = (key, text) => {
+    if (text !== null) read.set(key, text);
     return text;
-  });
-  return {
-    label: `snapshot ${snapshot.id} (${store.name})`,
+  };
+  const live = await liveSnapshot(async (key) => /** @type {string} */ (keep(key, await store.get(key))));
+  /**
+   * @param {import('../../src/pipeline/snapshot.js').Snapshot} snapshot
+   * @param {() => void} [onBuilt] called once its files have built
+   * @returns {OpenVersion}
+   */
+  const version = (snapshot, onBuilt = () => {}) => ({
     id: snapshot.id,
     date: snapshot.manifest.fetchedAt.slice(0, 10),
-    builtFrom: {data, snapshot: snapshot.id},
     files: async () => {
       let local = store;
       if (copy) {
-        // Each file checked against the manifest, which goes last: the text
-        // the snapshot was opened with, not a second read.
+        // Each file checked against the manifest, which goes last, then
+        // live.json for the live one: a folder never names a snapshot it
+        // doesn't hold whole.
         const paths = new Map(snapshotPaths(snapshot.manifest).map((p) => [snapshotKey(snapshot.id, p), p]));
         await copyKeys(store, copy, [...paths.keys()], (key, text) => checkFile(snapshot, /** @type {string} */ (paths.get(key)), text));
         const manifest = snapshotKey(snapshot.id, 'manifest');
         await copy.put(manifest, /** @type {string} */ (read.get(manifest)));
-        await copy.put(LIVE, liveText(snapshot.id));
+        if (snapshot === live) await copy.put(LIVE, liveText(snapshot.id));
         local = copy;
       }
       const built = await (build ?? buildSnapshot)(local.get, snapshot);
       const {errors} = builtReport(built);
       if (errors.length > 0 || !built.files) throw new Error(`Army snapshot ${snapshot.id} doesn't build:\n${errors.join('\n')}`);
+      onBuilt();
       return built.files;
+    },
+  });
+  return {
+    ...version(live),
+    label: `snapshot ${live.id} (${store.name})`,
+    builtFrom: {data, snapshot: live.id},
+    cap,
+    // At or before live: a newer snapshot is one not yet made live, or one
+    // rolled back. One with the same files as a version already built is
+    // that version again (a download of a release that came back); one
+    // with the same files as a snapshot that didn't build (a file missing
+    // from R2, say) is built in its turn. The build builds each before it
+    // asks for the next (scripts/army/versions.mjs), so `built` is up to date.
+    older: async function* (onBroken) {
+      const built = [live.manifest];
+      const listing = {
+        folders: async (/** @type {string} */ prefix) => {
+          // A snapshot's folders only: another name (a copy made by hand,
+          // say) is no snapshot, and R2's key may not sign it (r2.mjs
+          // signV4), which would stop the build.
+          const ids = (await store.folders(prefix)).filter((id) => SNAPSHOT_ID.test(id));
+          // A list without live's own folder lists less than the store
+          // holds: read as it is, it would leave out older versions unsaid.
+          if (!ids.includes(live.id)) throw new Error(`${store.name} lists no ${prefix}${live.id}/, the live snapshot's folder: its list of snapshots can't be right`);
+          return ids;
+        },
+        get: async (/** @type {string} */ key) => read.get(key) ?? keep(key, await store.find(key)),
+      };
+      for await (const snapshot of wholeSnapshots(listing, {from: live.id, onBroken})) {
+        if (built.some((manifest) => sameFiles(manifest, snapshot.manifest))) continue;
+        yield version(snapshot, () => built.push(snapshot.manifest));
+      }
     },
   };
 }
@@ -151,7 +236,7 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
 
 /**
  * @typedef {object} SourceIO for the tests
- * @property {(credentials: NonNullable<ReturnType<typeof r2Credentials>>) => Pick<import('./store.mjs').Store, 'name' | 'get'>} [r2]
+ * @property {(credentials: NonNullable<ReturnType<typeof r2Credentials>>) => import('./store.mjs').Reader} [r2]
  *   the bucket (r2Store)
  * @property {string} [r2Copy] where a build from R2 copies its snapshot (R2_COPY)
  * @property {Build} [build] what builds a snapshot (buildSnapshot)
@@ -167,10 +252,16 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
 export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY, build} = {}) {
   const {data, warning} = armyData(env, {serve});
   if (data === 'fixture') return openFixture(warning);
-  if (data !== 'r2') return openSnapshot(data, dirStore(path.resolve(ROOT, data)), undefined, build);
+  const cap = serve ? VERSION_CAP.serve : env.PREVIEW === '1' ? VERSION_CAP.preview : VERSION_CAP.build;
+  if (data !== 'r2') return openSnapshot(data, dirStore(path.resolve(ROOT, data)), cap, undefined, build);
   const bucket = r2(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env)));
   const offline = (/** @type {Error} */ e) => {
-    throw e.name === 'R2Unreachable' ? Object.assign(new Error(`${e.message}\n${OFFLINE}`), {name: e.name}) : e;
+    throw e.name === R2_UNREACHABLE ? Object.assign(new Error(`${e.message}\n${OFFLINE}`), {name: e.name}) : e;
   };
-  return openSnapshot(data, {...bucket, get: (key) => bucket.get(key).catch(offline)}, dirStore(r2Copy), build);
+  return openSnapshot(data, {
+    name: bucket.name,
+    get: (key) => bucket.get(key).catch(offline),
+    find: (key) => bucket.find(key).catch(offline),
+    folders: (prefix) => bucket.folders(prefix).catch(offline),
+  }, cap, dirStore(r2Copy), build);
 }

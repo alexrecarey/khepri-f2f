@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
+import { VERSIONS_CACHE, buildVersions, missingFiles, versionFiles } from './scripts/army/versions.mjs'
 import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 
@@ -18,7 +19,9 @@ const commit = () => commitSha().slice(0, 7)
 // when the config is read: that says which data it is (its id and date,
 // `virtual:army-versions` below). Built once per build (or dev server), on
 // the first module that needs it, and shared; a failure is forgotten, so the
-// next module asks again.
+// next module asks again. Each older version (`virtual:army-versions`) is
+// built the same way from its own snapshot, once, after the live one
+// (scripts/army/versions.mjs).
 // src/army/localize.js and src/search/indexes.js are imported only then, by
 // a URL the config's bundler can't follow: they and the app's copy they read
 // (src/i18n/en.js...) stay out of this config, so editing them hot-updates
@@ -27,7 +30,7 @@ const commit = () => commitSha().slice(0, 7)
 // until it restarts (a build always builds them afresh).
 /** @param {string} file */
 const SRC = (file) => new URL(`./src/${file}`, import.meta.url)
-/** @param {import('./scripts/army/source.mjs').OpenSource} source */
+/** @param {import('./scripts/army/source.mjs').OpenVersion} source */
 async function loadArmyData(source) {
   const [{splitNames}, {searchIndex}, files] = await Promise.all([
     /** @type {Promise<typeof import('./src/army/localize.js')>} */ (import(SRC('army/localize.js').href)),
@@ -55,25 +58,43 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // (src/search/indexes.js), built here from those same files rather than
 // committed, so it can't go stale.
 // The app loads them by version (src/data/army.js): `virtual:army-versions`
-// lists the versions the build ships, newest first. For now only this data,
-// the Latest, whose files are the modules above.
+// lists the versions the build ships, newest first. The first is the Latest,
+// this data, whose files are the modules above. Each older one's files are
+// JSON under dist/army/<id>/ (scripts/army/versions.mjs), written by a
+// build only (the dev server lists the Latest alone), and none is offered
+// to players yet.
 const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
 const ARMY_VERSIONS = 'virtual:army-versions'
-function armyModules() {
+/**
+ * @param {{open?: (serve: boolean) => Promise<import('./scripts/army/source.mjs').OpenSource>}} [io]
+ *   for the tests (src/data/army.test.mjs): the source, as openArmySource opens it
+ */
+export function armyModules({open = (serve) => openArmySource(process.env, {serve})} = {}) {
   // The dev server may build from the fixture without being asked; a build
   // may not (scripts/army/source.mjs armyData). Known in config(), the
   // first hook, before anything opens the source.
   let serve = false
-  const source = lazyOnce(() => openArmySource(process.env, {serve}))
+  /** @type {import('vite').Logger | undefined} */
+  let logger
+  const source = lazyOnce(() => open(serve))
   const armyData = lazyOnce(async () => loadArmyData(await source()))
+  // Every version, built once: the live one first (armyData), then each
+  // older one, one at a time. Its files are kept to emit as the build's.
+  const versions = lazyOnce(async () => buildVersions(await source(), {
+    live: armyData,
+    build: async (version) => versionFiles(version.id, await loadArmyData(version)),
+    log: (line) => logger?.info(line),
+    warn: (line) => logger?.warn(line),
+  }))
   return {
     name: 'army-modules',
     config(_, {command}) {
       serve = command === 'serve'
     },
     async configResolved(config) {
+      logger = config.logger
       const {label, warning} = await source()
       config.logger.info(`Army data: ${label}`)
       if (warning) config.logger.warn(warning)
@@ -88,12 +109,12 @@ function armyModules() {
     async load(id) {
       if (!id.startsWith('\0')) return null
       const name = id.slice(1)
-      // The opened source says which versions: nothing needs building.
+      // The list holds each older version's file names, which hold their
+      // content's hash: every version is built before it can be written.
       if (name === ARMY_VERSIONS) {
-        const {id: version, date} = await source()
-        /** @type {import('./src/types.js').ArmyVersion[]} */
-        const versions = [{id: version, date}]
-        return `export default ${JSON.stringify(versions)}`
+        const built = await versions()
+        for (const {fileName, text} of built.assets) this.emitFile({type: 'asset', fileName, source: text})
+        return `export default ${JSON.stringify(built.versions)}`
       }
       const index = SEARCH_INDEX.exec(name)?.[1]
       const lang = NAMES.exec(name.replace(/\.json$/, ''))?.[1]
@@ -120,12 +141,19 @@ function armyModules() {
     async buildStart() {
       if (!serve) await rm(BUILT_FROM, {force: true})
     },
+    // `vite build` only: every file the list names is in the build, as a
+    // file it lists and doesn't write would be a 404 for the app.
+    async generateBundle(_, bundle) {
+      const missing = missingFiles((await versions()).versions, Object.keys(bundle))
+      if (missing.length > 0) this.error(`Army data: the build lists older versions' files it doesn't write: ${missing.join(', ')}`)
+    },
     // `vite build` only: the Worker's army.json, the same text the app's came
-    // from, then the record of which data that was, for the deploy.
+    // from, then the record of which data that was (and which older
+    // versions it built, and left out), for the deploy.
     async writeBundle() {
       await mkdir(new URL('.', WORKER_ARMY), {recursive: true})
       await writeFile(WORKER_ARMY, (await armyData()).files['army.json'])
-      await writeFile(BUILT_FROM, `${JSON.stringify((await source()).builtFrom)}\n`)
+      await writeFile(BUILT_FROM, `${JSON.stringify((await versions()).builtFrom)}\n`)
     },
   }
 }
@@ -211,6 +239,8 @@ export default defineConfig({
               cacheableResponse: { statuses: [200] },
             },
           },
+          // An older army version's files, once the app fetches one.
+          VERSIONS_CACHE,
           {
             urlPattern: ({ url }) => url.pathname.startsWith("/crests/"),
             // CB can update a crest under the same name.
