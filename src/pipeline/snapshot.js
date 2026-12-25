@@ -186,16 +186,31 @@ export async function openSnapshot(get, id) {
  * before it has been taken, so a caller that stops (the newest, a page of
  * them) reads no more manifests; the folder list is read whole, at the
  * first take. A folder without a manifest is skipped; a manifest
- * it can't read stops it (openSnapshot).
+ * it can't read stops it (openSnapshot), so that a caller that needs the
+ * newest (the updater's baseline) never takes an older one for it. With
+ * `onBroken`, a caller that lists them all (the updater's status page) is
+ * told of such a snapshot, with why, and it is skipped: one broken
+ * manifest doesn't hide every older snapshot.
  * @param {Listing} store
- * @param {{from?: string | null}} [options]
+ * @param {{from?: string | null, onBroken?: (id: string, error: Error) => void}} [options]
  * @returns {AsyncGenerator<Snapshot, void, undefined>}
  */
-export async function* wholeSnapshots(store, {from = null} = {}) {
+export async function* wholeSnapshots(store, {from = null, onBroken} = {}) {
   const ids = (await store.folders(RAW)).filter((id) => from === null || id <= from).sort().reverse();
   for (const id of ids) {
     const text = await store.get(snapshotKey(id, 'manifest'));
-    if (text !== null) yield await openSnapshot(async () => text, id);
+    if (text === null) continue;
+    /** @type {Snapshot} */
+    let snapshot;
+    try {
+      snapshot = await openSnapshot(async () => text, id);
+    } catch (e) {
+      if (!onBroken) throw e;
+      // openSnapshot throws only its own Errors: the text is in hand.
+      onBroken(id, /** @type {Error} */ (e));
+      continue;
+    }
+    yield snapshot;
   }
 }
 
