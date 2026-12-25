@@ -40,6 +40,13 @@ export function parseJsonOr(schema, text, fallback) {
 }
 
 /**
+ * What a schema found wrong, worded for a log or an error: each issue's
+ * path and message.
+ * @param {readonly v.BaseIssue<unknown>[]} issues
+ */
+export const issuesText = (issues) => issues.map((i) => [v.getDotPath(i), i.message].filter(Boolean).join(': ')).join('; ');
+
+/**
  * An integer of at least `min`.
  * @param {number} min
  */

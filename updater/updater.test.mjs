@@ -1,11 +1,12 @@
-// The army updater (check.js, release.js, deploy.js, status.js, report.js) over a fake
-// R2 binding, a fake Army API (src/pipeline/testArmyApi.mjs: the pipeline
-// fixture's three armies and a small army for each other), a fake deploy
-// hook and a fake email.
+// The army updater (check.js, release.js, deploy.js, events.js, status.js, report.js)
+// over a fake R2 binding, a fake Army API (src/pipeline/testArmyApi.mjs: the
+// pipeline fixture's three armies and a small army for each other), a fake
+// deploy hook, fake Workers Builds events and a fake email.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {format, isDeepStrictEqual} from 'node:util';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
@@ -14,6 +15,7 @@ import {LIVE, factionPath, isMetadataPath, liveText, makeManifest, snapshotKey, 
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
 import {MANUAL_GAP_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, newestSnapshot} from './check.js';
 import {DEPLOY, HOOK_TRIES, rebuild} from './deploy.js';
+import {BUILDS_QUEUE, EVENT_RETRIES, EVENT_RETRY_DELAY_MS, buildEvents} from './events.js';
 import {reportKey} from './r2.js';
 import {LIVE_LOG, SWITCH} from './release.js';
 import {changeSummary, mimeMessage} from './report.js';
@@ -190,8 +192,12 @@ async function stoppedWhile(r2, checkIo, outcome) {
 const HOOK_ID = 'stub-hook-id-7f3a9c';
 const HOOK = `https://api.cloudflare.com/client/v4/workers/builds/deploy_hooks/${HOOK_ID}`;
 const BUILD = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
-// What the hook answers a POST (developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/).
-const HOOK_ANSWER = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, branch: 'main', worker: 'khepri-f2f'}})};
+// What the hook answers a POST (developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/):
+// the build `uuid` it started; HOOK_QUEUED, BUILD handed back, a build of main still queued.
+const hookAnswer = (/** @type {string} */ uuid) =>
+  ({status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: uuid, branch: 'main', worker: 'khepri-f2f'}})});
+const HOOK_ANSWER = hookAnswer(BUILD);
+const HOOK_QUEUED = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, status: 'queued', created_on: '2026-12-22T05:20:00Z', already_exists: true}})};
 const HOOK_500 = {status: 500, body: 'Internal Server Error'};
 /** @typedef {{status: number, body: string} | 'throws' | 'stops'} HookAnswer */
 /**
@@ -1098,8 +1104,7 @@ test('POST /rebuild while a check runs: the build is asked for, and the check\'s
 
 test('a build of main still queued: the hook hands it back (already_exists), and the status page says no second one was started', async () => {
   const r2 = await liveR2();
-  const queued = {status: 200, body: JSON.stringify({success: true, errors: [], messages: [], result: {build_uuid: BUILD, status: 'queued', created_on: '2026-12-22T05:20:00Z', already_exists: true}})};
-  const run = pages(r2, {answer: queued});
+  const run = pages(r2, {answer: HOOK_QUEUED});
   assert.equal((await postTo(run.pages, '/rebuild')).status, 303);
   assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: AT, status: 'queued', code: 200});
   assert.match(await statusText(run.pages), new RegExp(`<p>2026-12-22 05:23 UTC: Production build ${BUILD} was already queued, so no second one was started\\. It builds the snapshot live\\.json names when it runs \\(${OLD} when asked\\)\\.</p>`));
@@ -1691,15 +1696,261 @@ test('deploy.json, written by a check and by "Rebuild now": the record of the la
   assert.equal(json(r2, reportKey(ID)).release.deploy.at, AT);
 });
 
+// How a build Workers Builds' events are of ends: [payload.status, payload.buildOutcome].
+const ENDS = {succeeded: ['success', 'success'], failed: ['failed', 'failure'], canceled: ['canceled', 'canceled']};
+/**
+ * A Workers Builds event as its Event Subscription puts it on the queue
+ * (developers.cloudflare.com/queues/event-subscriptions/events-schemas/,
+ * "Workers Builds"): the build `uuid` (BUILD unless given) ended as
+ * `outcome`, on `branch`, started by `source`.
+ * @param {keyof typeof ENDS} outcome
+ * @param {{uuid?: string, branch?: string, source?: string}} [how]
+ */
+function buildEventBody(outcome, {uuid = BUILD, branch = 'main', source = 'deploy_hook'} = {}) {
+  const [status, buildOutcome] = ENDS[outcome];
+  return {
+    type: `cf.workersBuilds.worker.build.${outcome}`,
+    source: {type: 'workersBuilds.worker', workerName: 'khepri-f2f'},
+    payload: {
+      buildUuid: `build-${uuid}`, status, buildOutcome,
+      createdAt: '2026-12-22T05:23:01.000Z', initializingAt: '2026-12-22T05:23:02.000Z', runningAt: '2026-12-22T05:23:10.000Z', stoppedAt: '2026-12-22T05:27:00.000Z',
+      buildTriggerMetadata: {buildTriggerSource: source, branch, commitHash: 'abc1234', commitMessage: 'A commit', author: 'someone',
+        buildCommand: 'yarn build:production', deployCommand: 'yarn deploy:production', rootDirectory: '/', repoName: 'khepri-f2f', providerAccountName: 'someone', providerType: 'github'},
+    },
+    metadata: {accountId: 'account-id', eventSubscriptionId: 'subscription-id', eventSchemaVersion: 1, eventTimestamp: '2026-12-22T05:27:00.000Z'},
+  };
+}
+/**
+ * `bodies` delivered as one batch of BUILDS_QUEUE (events.js buildEvents),
+ * with the clock at `at` and the email failing with `mailFails`: what was
+ * done with each (acked, or retried: delivered again), and the emails.
+ * @param {ReturnType<typeof fakeR2>} r2
+ * @param {unknown[]} bodies
+ * @param {{at?: Date, mailFails?: Error}} [how]
+ */
+async function deliver(r2, bodies, how = {}) {
+  const run = io(r2, fakeApi(SERVED), how);
+  /** @type {string[]} */
+  const done = [];
+  await buildEvents(run.io, bodies.map((body) => ({body, ack: () => done.push('ack'), retry: () => done.push('retry')})));
+  return {done, mails: run.mails};
+}
+// R2 once the check of AT made ID live, auto-live on, and the hook started BUILD for it.
+async function flipped() {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  await check(io(r2, fakeApi(dearer()), {build: passingBuild}).io);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200});
+  return r2;
+}
+/** What the consumer logged, by `method`: its own lines only. @param {{mock: {calls: {arguments: unknown[]}[]}}} method */
+const queueLines = (method) => method.mock.calls.map((c) => format(...c.arguments)).filter((l) => l.startsWith(`${BUILDS_QUEUE}: `));
+
+test('the production build of a release made live fails, or is canceled: one email with its id and the rollback steps, however often its event comes; deploy.json and the status page say so, the check\'s state untouched', async () => {
+  for (const [outcome, ended] of /** @type {const} */ ([['failed', 'failed'], ['canceled', 'was canceled']])) {
+    const r2 = await flipped();
+    const state = r2.keys.get(STATE);
+    const puts = r2.puts.length;
+    const heard = after(5 * 60_000);
+    // A queue delivers at least once (developers.cloudflare.com/queues/reference/delivery-guarantees/): twice at once, then later.
+    const first = await deliver(r2, [buildEventBody(outcome), buildEventBody(outcome)], {at: heard});
+    const later = await deliver(r2, [buildEventBody(outcome)], {at: after(10 * 60_000)});
+    assert.deepEqual([first.done, later.done, first.mails.length, later.mails], [['ack', 'ack'], ['ack'], 1, []]);
+    assert.equal(first.mails[0].subject, `Army data: the production build of snapshot ${ID} ${ended}`);
+    assert.equal(first.mails[0].text, [
+      `Workers Builds says production build ${BUILD} ${ended} (the army updater heard at 2026-12-22 05:28 UTC). The updater asked for it at 2026-12-22 05:23 UTC, ` +
+        `to build main with snapshot ${ID}, the one live.json named.`,
+      '',
+      `Production still serves what it last deployed. While live.json names ${ID}, every production and preview build builds it: if it is what broke this ` +
+        'build, they fail too. Workers Builds\' dashboard (the Worker khepri-f2f) has the build\'s log.',
+      '',
+      'To build it again: "Rebuild now" on the updater\'s status page.',
+      `To roll back to ${OLD}, the snapshot live before it, from a checkout of main: yarn fetch-army --offline ${OLD} --publish, then "Rebuild now" ` +
+        '(README, "Updating the Army data"). Press Pause first, or auto-live makes the next release live by itself.',
+    ].join('\n'));
+    assert.deepEqual(r2.puts.slice(puts), [DEPLOY]);
+    assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200, outcome: {status: outcome, at: heard.toISOString(), mailError: null}});
+    assert.equal(r2.keys.get(STATE), state);
+    assert.match(await statusText(pages(r2).pages), new RegExp(`<p>2026-12-22 05:23 UTC: Production build ${BUILD} started, of snapshot ${ID}: [^<]*</p>\n` +
+      `<p>Workers Builds said at 2026-12-22 05:28 UTC that it ${ended}: production still serves what it last deployed\\. Emailed\\.</p>`));
+  }
+});
+
+test('the production build of a release made live succeeds: deploy.json and the status page say so, with no email; the check\'s state untouched', async () => {
+  const r2 = await flipped();
+  const state = r2.keys.get(STATE);
+  const puts = r2.puts.length;
+  const {done, mails} = await deliver(r2, [buildEventBody('succeeded'), buildEventBody('succeeded')], {at: after(5 * 60_000)});
+  assert.deepEqual([done, mails, r2.puts.slice(puts)], [['ack', 'ack'], [], [DEPLOY]]);
+  assert.deepEqual(json(r2, DEPLOY).outcome, {status: 'succeeded', at: after(5 * 60_000).toISOString()});
+  assert.equal(r2.keys.get(STATE), state);
+  assert.match(await statusText(pages(r2).pages), /<p>Workers Builds said at 2026-12-22 05:28 UTC that it succeeded: built and deployed\.<\/p>/);
+});
+
+test('a "Rebuild now" build canceled by hand is mailed too: the updater asked for it', async () => {
+  const r2 = await liveR2();
+  assert.equal((await postTo(pages(r2).pages, '/rebuild')).status, 303);
+  const {done, mails} = await deliver(r2, [buildEventBody('canceled')], {at: after(60_000)});
+  assert.deepEqual([done, mails.length, json(r2, DEPLOY).outcome.status], [['ack'], 1, 'canceled']);
+  assert.equal(mails[0].subject, `Army data: the production build of snapshot ${OLD} was canceled`);
+  // The seed, published by hand, has none before it.
+  assert.match(mails[0].text, /\nTo roll back to an earlier snapshot, from a checkout of main: yarn fetch-army --offline <id> --publish, then "Rebuild now"/);
+});
+
+test('every other build\'s outcome is ignored, and logged with both ids: one asked for before the flip, a preview\'s, a push to main\'s, any while none was asked for or the hook gave no id; nothing written or mailed', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const EARLIER = '0f0f0f0f-1111-2222-3333-444444444444';
+  const PREVIEW = '1e1e1e1e-5555-6666-7777-888888888888';
+  const PUSH = '2d2d2d2d-9999-aaaa-bbbb-cccccccccccc';
+  const r2 = await liveR2();
+  const none = await deliver(r2, [buildEventBody('failed', {uuid: EARLIER})]);
+  assert.deepEqual([none.done, none.mails, r2.puts], [['ack'], [], []]);
+  // "Rebuild now" whose hook answered without a build id: deploy.json names none, so no event is its build's.
+  assert.equal((await postTo(pages(r2, {at: after(-2 * 60_000), answer: {status: 200, body: 'ok'}}).pages, '/rebuild')).status, 303);
+  const unnamed = r2.keys.get(DEPLOY);
+  assert.equal(json(r2, DEPLOY).build, null);
+  const noId = await deliver(r2, [buildEventBody('failed')]);
+  assert.deepEqual([noId.done, noId.mails, r2.keys.get(DEPLOY)], [['ack'], [], unnamed]);
+  // "Rebuild now" a minute before the check that made ID live, and asked for BUILD.
+  assert.equal((await postTo(pages(r2, {at: after(-60_000), answer: hookAnswer(EARLIER)}).pages, '/rebuild')).status, 303);
+  switchedOn(r2);
+  await check(io(r2, fakeApi(dearer()), {build: passingBuild}).io);
+  const deploy = r2.keys.get(DEPLOY);
+  const puts = r2.puts.length;
+  const {done, mails} = await deliver(r2, [
+    buildEventBody('failed', {uuid: EARLIER}),
+    buildEventBody('failed', {uuid: PREVIEW, branch: 'updater/build-failed-mail', source: 'push_event'}),
+    buildEventBody('canceled', {uuid: PUSH, source: 'push_event'}),
+  ]);
+  assert.deepEqual([done, mails, r2.puts.slice(puts), r2.keys.get(DEPLOY)], [['ack', 'ack', 'ack'], [], [], deploy]);
+  const ignored = (/** @type {string} */ uuid, /** @type {string} */ outcome, /** @type {string} */ asked) =>
+    `${BUILDS_QUEUE}: build build-${uuid} ${outcome}, not the last production build the updater asked for (${asked}): ignored`;
+  assert.deepEqual(queueLines(logs), [
+    ignored(EARLIER, 'failed', 'none'), ignored(BUILD, 'failed', 'none'), ignored(EARLIER, 'failed', BUILD), ignored(PREVIEW, 'failed', BUILD), ignored(PUSH, 'canceled', BUILD),
+  ]);
+});
+
+test('a build of main the hook handed back still queued (already_exists) is the one asked for: its failure is matched and mailed', async () => {
+  const r2 = await liveR2();
+  assert.equal((await postTo(pages(r2, {answer: HOOK_QUEUED}).pages, '/rebuild')).status, 303);
+  assert.equal(json(r2, DEPLOY).status, 'queued');
+  const puts = r2.puts.length;
+  const {done, mails} = await deliver(r2, [buildEventBody('failed')], {at: after(60_000)});
+  assert.deepEqual([done, mails.map((m) => m.subject), r2.puts.slice(puts)], [['ack'], [`Army data: the production build of snapshot ${OLD} failed`], [DEPLOY]]);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: AT, status: 'queued', code: 200, outcome: {status: 'failed', at: after(60_000).toISOString(), mailError: null}});
+});
+
+test('the rebuild of a snapshot rolled back to by hand fails: the email names no snapshot to roll back to, never the release just left', async () => {
+  // ID made live and its build failed; Alex published OLD by hand, as the next check logs it, then pressed "Rebuild now".
+  const r2 = await flipped();
+  r2.keys.set(LIVE, liveText(OLD));
+  r2.keys.set(LIVE_LOG, JSON.stringify({pending: null, log: [...MADE.log, {at: NEXT_DAY.toISOString(), from: ID, to: OLD, by: 'hand'}]}));
+  const REBUILT = '3c3c3c3c-dddd-eeee-ffff-000000000000';
+  const pressed = new Date(NEXT_DAY.getTime() + 60_000);
+  assert.equal((await postTo(pages(r2, {at: pressed, answer: hookAnswer(REBUILT)}).pages, '/rebuild')).status, 303);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: REBUILT, at: pressed.toISOString(), status: 'started', code: 200});
+  const puts = r2.puts.length;
+  const {done, mails} = await deliver(r2, [buildEventBody('failed', {uuid: REBUILT})], {at: new Date(pressed.getTime() + 5 * 60_000)});
+  assert.deepEqual([done, mails.map((m) => m.subject), r2.puts.slice(puts)], [['ack'], [`Army data: the production build of snapshot ${OLD} failed`], [DEPLOY]]);
+  assert.equal(mails[0].text.split('\n').at(-1), 'To roll back to an earlier snapshot, from a checkout of main: yarn fetch-army --offline <id> --publish, then "Rebuild now" ' +
+    '(README, "Updating the Army data"). Press Pause first, or auto-live makes the next release live by itself.');
+});
+
+test('a message that isn\'t a build\'s outcome from Workers Builds is dropped (acked, never delivered again) with what is wrong logged; nothing written or mailed', async (t) => {
+  const r2 = await flipped();
+  const errors = t.mock.method(console, 'error', () => {});
+  const puts = r2.puts.length;
+  const {done, mails} = await deliver(r2, [
+    'check', null, {type: 'cf.r2.object.created'},
+    // Subscribed to by mistake: no outcome yet.
+    {...buildEventBody('failed'), type: 'cf.workersBuilds.worker.build.started'},
+    {...buildEventBody('failed'), payload: {}},
+    // An event is delivered as the object it is, not as JSON text.
+    JSON.stringify(buildEventBody('failed')),
+  ]);
+  assert.deepEqual([done, mails, r2.puts.slice(puts)], [Array(6).fill('ack'), [], []]);
+  const lines = queueLines(errors);
+  assert.equal(lines.length, 6);
+  for (const l of lines) assert.match(l, /^khepri-army-builds: dropped a message that is not a build's outcome from Workers Builds: ./);
+  assert.match(lines[3], /: type: Invalid type: Expected \("succeeded" \| "failed" \| "canceled"\) but received "started"$/);
+  assert.match(lines[4], /: payload\.buildUuid: /);
+});
+
+test('an email that can\'t be sent, or R2 failing: the event is delivered again; deploy.json and the status page say why the email wasn\'t sent, and the next delivery sends it, once', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const r2 = await flipped();
+  const down = await deliver(fakeR2(r2.keys, undefined, () => true), [buildEventBody('failed')]);
+  assert.deepEqual([down.done, down.mails], [['retry'], []]);
+  const heard = after(5 * 60_000);
+  const failed = await deliver(r2, [buildEventBody('failed')], {at: heard, mailFails: new Error('Email Routing is down')});
+  assert.deepEqual([failed.done, failed.mails], [['retry'], []]);
+  assert.deepEqual(json(r2, DEPLOY).outcome, {status: 'failed', at: heard.toISOString(), mailError: 'Email Routing is down'});
+  assert.match(await statusText(pages(r2).pages), /that it failed: production still serves what it last deployed\. Its email was not sent \(Email Routing is down\): the event is delivered again up to 5 times, 5 minutes apart, and each delivery tries it again; after that, it is not sent\.<\/p>/);
+  const again = await deliver(r2, [buildEventBody('failed'), buildEventBody('failed')], {at: after(10 * 60_000)});
+  assert.deepEqual([again.done, again.mails.length], [['ack', 'ack'], 1]);
+  // Heard at its first delivery.
+  assert.match(again.mails[0].text, /\(the army updater heard at 2026-12-22 05:28 UTC\)/);
+  assert.deepEqual(json(r2, DEPLOY).outcome, {status: 'failed', at: heard.toISOString(), mailError: null});
+  assert.deepEqual(queueLines(errors), [
+    `${BUILDS_QUEUE}: an event could not be handled, so it is delivered again: R2 is down`,
+    `${BUILDS_QUEUE}: the email of build build-${BUILD}, which failed, was not sent, so the event is delivered again: Email Routing is down`,
+  ]);
+});
+
+test('a build asked for while the email of the last one\'s failure goes: its record is kept, never written over with the older build\'s outcome', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const r2 = await flipped();
+  const run = io(r2, fakeApi(SERVED), {at: after(5 * 60_000)});
+  const newer = JSON.stringify({snapshot: ID, build: 'newer-build', at: after(4 * 60_000).toISOString(), status: 'started', code: 200});
+  /** @type {string[]} */
+  const done = [];
+  const send = async (/** @type {{subject: string, text: string}} */ mail) => {
+    await run.io.send(mail);
+    r2.keys.set(DEPLOY, newer);
+  };
+  await buildEvents({...run.io, send}, [{body: buildEventBody('failed'), ack: () => done.push('ack'), retry: () => done.push('retry')}]);
+  assert.deepEqual([done, run.mails.length, r2.keys.get(DEPLOY)], [['ack'], 1, newer]);
+  assert.deepEqual(queueLines(logs), [`${BUILDS_QUEUE}: build build-${BUILD} failed, and a build was asked for since: its outcome is not written over that one's`]);
+});
+
+test('a build asked for between the read of the record the outcome goes on and its write: the write, only over the record it read, keeps the newer one', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const r2 = await flipped();
+  const newer = JSON.stringify({snapshot: ID, build: 'newer-build', at: after(4 * 60_000).toISOString(), status: 'started', code: 200});
+  let landed = false;
+  // fakeR2 calls this at each put, before it checks the put's condition: the other writer lands there, once.
+  const racing = fakeR2(r2.keys, (key) => {
+    if (key === DEPLOY && !landed) {
+      landed = true;
+      r2.keys.set(DEPLOY, newer);
+    }
+    return undefined;
+  });
+  const {done, mails} = await deliver(racing, [buildEventBody('failed')], {at: after(5 * 60_000)});
+  assert.deepEqual([landed, done, mails.length, r2.keys.get(DEPLOY), racing.puts], [true, ['ack'], 1, newer, []]);
+  assert.deepEqual(queueLines(logs), [`${BUILDS_QUEUE}: build build-${BUILD} failed, and a build was asked for since: its outcome is not written over that one's`]);
+});
+
+test('wrangler.jsonc consumes BUILDS_QUEUE one event at a time, delivered again while its email isn\'t sent, as often and as far apart as events.js says; nothing in the Worker sends to it', async () => {
+  // Its comments are whole lines.
+  const config = JSON.parse((await readFile(new URL('./wrangler.jsonc', import.meta.url), 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
+  const consumer = config.queues.consumers.find((/** @type {{queue: string}} */ c) => c.queue === BUILDS_QUEUE);
+  assert.equal(consumer?.max_concurrency, 1);
+  // retry_delay is in seconds (developers.cloudflare.com/queues/configuration/batching-retries/).
+  assert.deepEqual([consumer.max_retries, consumer.retry_delay * 1000], [EVENT_RETRIES, EVENT_RETRY_DELAY_MS]);
+  assert.equal(config.queues.producers.some((/** @type {{queue: string}} */ p) => p.queue === BUILDS_QUEUE), false);
+});
+
 test('the page escapes what it shows', async () => {
   const r2 = fakeR2(new Map([
     [STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: '<script>x</script>', mailError: null})],
-    [DEPLOY, JSON.stringify({snapshot: OLD, build: '<script>y</script>', at: AT, status: 'started', code: 200})],
+    [DEPLOY, JSON.stringify({snapshot: OLD, build: '<script>y</script>', at: AT, status: 'started', code: 200, outcome: {status: 'failed', at: AT, mailError: '<script>z</script>'}})],
   ]));
   const body = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
   assert.equal(body.includes('<script>'), false);
   assert.match(body, /&#60;script&#62;x&#60;\/script&#62;/);
   assert.match(body, /Production build &#60;script&#62;y&#60;\/script&#62; started/);
+  assert.match(body, /Its email was not sent \(&#60;script&#62;z&#60;\/script&#62;\)/);
 });
 
 test('the summary counts lines by what they are about, never their text', () => {

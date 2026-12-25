@@ -7,14 +7,16 @@
 // read it isn't asked at all: that build would stop before it deploys. A
 // check asks up to HOOK_TRIES times, and the next check asks again.
 //
-// Its record, DEPLOY, has several writers (a check, "Rebuild now"), so each
+// Its record, DEPLOY, has several writers (a check, "Rebuild now", and
+// Workers Builds' events, which say how the build ended: events.js), so each
 // writes it only over the record it read (putIf on its ETag); re-read when
 // another wrote first, whose record is kept if it was asked for later. The
 // later ask wins whatever it got: a "Rebuild now" that failed replaces a
 // started build of the same snapshot, so the status page says the press
 // failed; then a check that owes the last flip its build (release.js) asks
 // again, for a second build of the same snapshot, which is what the press
-// asked for.
+// asked for. An outcome is written onto the record of its own build only
+// (recordOutcome), never over a later ask's.
 //
 // The hook's URL is its only credential (a POST to it builds production),
 // so it is the secret DEPLOY_HOOK, never written to R2, mailed, shown or
@@ -42,12 +44,15 @@ export const HOOK_TRIES = 3;
 // How many times a record is read and written again while another writer's
 // lands between the two.
 const WRITE_TRIES = 3;
+// How a build ended, as Workers Builds' events say (events.js).
+export const BUILD_OUTCOMES = /** @type {const} */ (['succeeded', 'failed', 'canceled']);
+const Time = v.pipe(v.string(), v.isoTimestamp());
 const DeploySchema = v.object({
   // What live.json named when it was asked for: the snapshot the build reads.
   snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID)),
   // The build's id (Workers Builds' build_uuid), when the hook gave one.
   build: v.nullable(v.string()),
-  at: v.pipe(v.string(), v.isoTimestamp()),
+  at: Time,
   // started: the hook took it; queued: it handed back a build of main
   // still queued (its already_exists), and started no other; not-started:
   // it answered an error, or didn't answer (code null), when it may have
@@ -55,6 +60,10 @@ const DeploySchema = v.object({
   status: v.picklist(['started', 'queued', 'not-started']),
   // The hook's HTTP status; null when it didn't answer.
   code: v.nullable(v.number()),
+  // How it ended, once Workers Builds said so (events.js): when the updater
+  // heard it and, for one that failed or was canceled, why its email wasn't
+  // sent, or null once it was. None in a record from before (2026-12-25).
+  outcome: v.optional(v.object({status: v.picklist(BUILD_OUTCOMES), at: Time, mailError: v.optional(v.nullable(v.string()))})),
 });
 /** @typedef {v.InferOutput<typeof DeploySchema>} Deploy */
 // What the hook answers a POST: the build it started, or the one still
@@ -103,6 +112,34 @@ export async function recordBuild(bucket, deploy) {
     if (await bucket.putIf(DEPLOY, JSON.stringify(deploy), object?.etag ?? null)) return;
   }
   throw new Error(`${DEPLOY} was written by another ${WRITE_TRIES} times while this record was: not written`);
+}
+
+/**
+ * Whether two build ids name the same build: Workers Builds' events write
+ * one as `build-<uuid>`, the hook answers the bare uuid
+ * (developers.cloudflare.com/queues/event-subscriptions/events-schemas/).
+ * @param {string | null} a
+ * @param {string} b
+ */
+export const sameBuild = (a, b) => a !== null && a.replace(/^build-/, '') === b.replace(/^build-/, '');
+
+/**
+ * `outcome` written onto the record of the build `build`, only over the
+ * record it read; false, with nothing written, when the record is of
+ * another build (asked for since: its own outcome is to come) or there is
+ * none. Rejects when R2 does, or when other writers keep landing first.
+ * @param {import('./check.js').Bucket} bucket
+ * @param {string} build
+ * @param {NonNullable<Deploy['outcome']>} outcome
+ */
+export async function recordOutcome(bucket, build, outcome) {
+  for (let i = 0; i < WRITE_TRIES; i++) {
+    const object = await bucket.tagged(DEPLOY);
+    const kept = object && stored(DeploySchema, object.text);
+    if (!object || !kept || !sameBuild(kept.build, build)) return false;
+    if (await bucket.putIf(DEPLOY, JSON.stringify({...kept, outcome}), object.etag)) return true;
+  }
+  throw new Error(`${DEPLOY} was written by another ${WRITE_TRIES} times while the outcome of build ${build} was: not written`);
 }
 
 /**

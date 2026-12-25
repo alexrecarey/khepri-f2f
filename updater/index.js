@@ -5,18 +5,23 @@
 // (check.js). While auto-live is on (Resume on the status page), a release
 // that passes every check is made live in R2 and main's deploy hook asked
 // for a production build (release.js, deploy.js); "Rebuild now" asks for
-// one by hand. This file only wires the bindings to check.js, deploy.js,
-// status.js and access.js, which the tests run without them.
+// one by hand. Workers Builds' events say how that build ended, and one
+// that failed or was canceled is mailed (events.js). This file only wires
+// the bindings to check.js, deploy.js, events.js, status.js and access.js,
+// which the tests run without them.
 //
 // "Check now" (POST /check) puts a message on the queue CHECKS, and the
 // check runs as its consumer: a Queue consumer has 15 minutes of wall time,
 // where work a request leaves running (ctx.waitUntil) is cancelled 30 s
 // after the answer, too soon for a release's check. The page answers at
-// once, and closing it stops nothing.
+// once, and closing it stops nothing. The Worker consumes a second queue,
+// BUILDS_QUEUE, which an Event Subscription fills with Workers Builds'
+// events of the site's builds; batch.queue tells the two apart.
 import {EmailMessage} from 'cloudflare:email';
 import {fromAccess} from './access.js';
 import {armyBucket, check} from './check.js';
 import {rebuild} from './deploy.js';
+import {BUILDS_QUEUE, buildEvents} from './events.js';
 import {mimeMessage} from './report.js';
 import {handle} from './status.js';
 
@@ -49,14 +54,17 @@ export default {
     await check(io(env));
   },
   /**
-   * One check for a batch, however many presses it holds; check.js refuses
-   * one too soon after the last. Never retried (wrangler.jsonc
-   * max_retries 0): a check reports its own failures, and the next check
-   * finishes one the runtime killed.
-   * @param {{ackAll(): void}} batch
+   * A batch of Workers Builds' events (BUILDS_QUEUE): each handled, then
+   * acked or delivered again (events.js). Else a batch of "Check now"
+   * presses: one check for it, however many it holds; check.js refuses one
+   * too soon after the last. Never retried (wrangler.jsonc max_retries 0):
+   * a check reports its own failures, and the next check finishes one the
+   * runtime killed.
+   * @param {{queue: string, messages: readonly import('./events.js').QueueMessage[], ackAll(): void}} batch
    * @param {UpdaterEnv} env
    */
   async queue(batch, env) {
+    if (batch.queue === BUILDS_QUEUE) return buildEvents(io(env), batch.messages);
     try {
       await check(io(env), {manual: true});
     } catch (e) {

@@ -3,7 +3,8 @@
 // writes new snapshots and reports to R2 and, while auto-live is on
 // (updater/switch.json, Resume on the page), live.json for a release that
 // passes, then POSTs to main's deploy hook, the secret DEPLOY_HOOK, as its
-// "Rebuild now" does.
+// "Rebuild now" does. Workers Builds' events say how that build ended, and
+// one that failed or was canceled is mailed (events.js).
 // Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
 // "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
@@ -26,9 +27,23 @@
   // deploy); the message is dropped instead, and the next check, the cron
   // or "Check now", finishes what that one left (check.js).
   // Made once: npx wrangler@4.149.0 queues create khepri-army-checks
+  //
+  // An Event Subscription puts Workers Builds' events of the site's builds
+  // (the Worker khepri-f2f) on khepri-army-builds (events.js BUILDS_QUEUE),
+  // its only producer, and the Worker, its consumer, records how the
+  // production build it asked for ended, and mails one that failed or was
+  // canceled (events.js). One at a time; an event whose email wasn't sent,
+  // or that R2 failed, is delivered again 5 minutes later, 5 times at most,
+  // then dropped: deploy.json says the email wasn't sent. Those two numbers
+  // are events.js EVENT_RETRIES and EVENT_RETRY_DELAY_MS: change them
+  // together (a test checks).
+  // Made once, with its subscription: README "The army updater".
   "queues": {
     "producers": [{"binding": "CHECKS", "queue": "khepri-army-checks"}],
-    "consumers": [{"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 0}]
+    "consumers": [
+      {"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 0},
+      {"queue": "khepri-army-builds", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 5, "retry_delay": 300}
+    ]
   },
   // Email Routing on the zone; the recipient must be one of its verified
   // addresses. It is the secret REPORT_TO
