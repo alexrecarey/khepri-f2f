@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:named": "portless",
     "build": "vite build",
-    "build:production": "ARMY_DATA=r2 vite build",
+    "build:production": "ARMY_DATA=r2 PREVIEW= vite build",
     "build:preview": "PREVIEW=1 vite build",
     "deploy:production": "node scripts/cloudflare/deploy.mjs",
     "deploy:preview": "node scripts/cloudflare/deploy.mjs --preview",

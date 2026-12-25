@@ -15,7 +15,8 @@ interface Window {
 }
 
 // vite.config.js armyModules(): the versions of the army data the build ships,
-// newest first; the first is the Latest (src/data/army.js).
+// newest first, then a preview's test copy; the first is the Latest
+// (src/data/army.js).
 declare module 'virtual:army-versions' {
   const versions: [import('./types.js').ArmyVersion, ...import('./types.js').ArmyVersion[]];
   export default versions;
