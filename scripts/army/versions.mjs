@@ -4,11 +4,15 @@
 // source lists (scripts/army/source.mjs OpenSource.older), built by this
 // build, one at a time, and written as JSON files under dist/army/<id>/.
 // None is offered to players yet: the app fetches an older version's files
-// once Settings can choose one.
+// once Settings can choose one. A preview and the dev server list the test
+// copy after them (testCopy.mjs), built the same way.
 //
 // A file's name holds its content's hash: the same snapshot builds other
 // files after a code change, so a cached copy (the PWA's CacheFirst) is
 // never stale, and a file that didn't change uploads nothing on deploy.
+// The dev server lists the test copy without building it, and builds it on
+// the first request for one of its files (devVersions): there a name holds
+// the server's start instead, as a restart may build other files.
 import {createHash} from 'node:crypto';
 import {VERSIONS_DIR} from '../../src/army/versions.js';
 import {isR2Failure} from './r2.mjs';
@@ -41,6 +45,7 @@ export const VERSIONS_CACHE = {
 };
 
 /** @typedef {{fileName: string, text: string}} Asset a file to write under dist/ */
+/** @typedef {{testCopy?: true}} Flag what the list and the build's record say of the test copy */
 
 /**
  * The army data of one version, as vite.config.js loadArmyData reads it.
@@ -51,33 +56,75 @@ export const VERSIONS_CACHE = {
  * @property {typeof import('../../src/search/indexes.js').searchIndex} searchIndex
  */
 
+/** @param {string} text */
+const contentHash = (text) => createHash('sha256').update(text).digest('base64url').slice(0, HASH_CHARS);
+
+/**
+ * Where a version's files are, each path given by `at` from the file's
+ * name (core, or names or search and a language): those of `langs`.
+ * @param {string[]} langs English first
+ * @param {(name: string) => string} at
+ * @returns {import('../../src/types.js').ArmyVersionFiles}
+ */
+function filesIn(langs, at) {
+  const each = (/** @type {string} */ kind) => Object.fromEntries(langs.map((lang) => [lang, at(`${kind}.${lang}`)]));
+  return {core: at('core'), names: each('names'), search: each('search')};
+}
+// A file's name under dist/, army/<id>/<name>.<tag>.json: served at / and that.
+const fileName = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ tag) => `${VERSIONS_DIR}/${id}/${name}.${tag}.json`;
+
 /**
  * An older version's files: what the live one's modules hold, as minified
  * JSON. The core without names, each language's names (the English ones
  * split out of army.json, as for live) and each language's search index,
- * each named by its content.
+ * each named by its content, or by `tag` (the dev server's).
  * @param {string} id the version's
  * @param {ArmyData} data
+ * @param {(text: string) => string} [tag] what names a file, from its text
  * @returns {{files: import('../../src/types.js').ArmyVersionFiles, assets: Asset[]}}
  */
-export function versionFiles(id, {army, names, split, searchIndex}) {
+export function versionFiles(id, {army, names, split, searchIndex}, tag = contentHash) {
   /** @type {Asset[]} */
   const assets = [];
-  /** @param {string} name @param {unknown} value @returns {string} its path */
-  const asset = (name, value) => {
-    const text = JSON.stringify(value);
-    const hash = createHash('sha256').update(text).digest('base64url').slice(0, HASH_CHARS);
-    const fileName = `${VERSIONS_DIR}/${id}/${name}.${hash}.json`;
-    assets.push({fileName, text});
-    return `/${fileName}`;
+  /** @type {Record<string, (lang: string) => unknown>} */
+  const content = {
+    core: () => split.core,
+    names: (lang) => (lang === 'en' ? split.names : names[lang]),
+    search: (lang) => searchIndex(army, lang, names[lang]),
   };
-  const langs = ['en', ...Object.keys(names)];
-  const files = {
-    core: asset('core', split.core),
-    names: Object.fromEntries(langs.map((lang) => [lang, asset(`names.${lang}`, lang === 'en' ? split.names : names[lang])])),
-    search: Object.fromEntries(langs.map((lang) => [lang, asset(`search.${lang}`, searchIndex(army, lang, names[lang]))])),
-  };
+  const files = filesIn(['en', ...Object.keys(names)], (name) => {
+    const [kind, lang] = name.split('.');
+    const text = JSON.stringify(content[kind](lang));
+    const file = fileName(id, name, tag(text));
+    assets.push({fileName: file, text});
+    return `/${file}`;
+  });
   return {files, assets};
+}
+
+// The tag of the files the dev server lists (devVersions): new at each
+// start, from the clock, in the form of a hash.
+export const serveTag = (now = Date.now) => contentHash(String(now()));
+
+/**
+ * The dev server's source, which always has the test copy (source.mjs
+ * openArmySource).
+ * @typedef {import('./source.mjs').OpenSource & {testCopy: import('./source.mjs').OpenVersion}} DevSource
+ */
+
+/**
+ * The versions the dev server lists: the live one and the test copy (its
+ * cap of 1 lists no older one). The copy isn't built for the list, so that
+ * the dev server starts as fast as before: its files are named by the
+ * server's `tag`, in the live one's languages, and the server builds them
+ * (versionFiles with that tag) on the first request for one
+ * (vite.config.js).
+ * @param {DevSource} source
+ * @param {string} tag serveTag's
+ * @returns {import('../../src/types.js').ArmyVersion[]}
+ */
+export function devVersions({id, date, languages, testCopy}, tag) {
+  return [{id, date}, {id: testCopy.id, date: testCopy.date, testCopy: true, files: filesIn(languages, (name) => `/${fileName(testCopy.id, name, tag)}`)}];
 }
 
 /**
@@ -93,7 +140,10 @@ export function versionFiles(id, {army, names, split, searchIndex}) {
  * the build goes on. R2 failing (r2.mjs isR2Failure), while listing or
  * copying any of them, stops it: that is no fault of the snapshot. With a
  * cap of 1 (the fixture, the dev server), nothing older is listed or built:
- * the list is the live one's id and date.
+ * the list is the live one's id and date. Then the source's test copy, if
+ * it has one (a preview's), past the cap, so that a preview's real
+ * versions are those it would ship without it: built as an older one is,
+ * and left out the same way, flagged as the copy in `dropped` too.
  * @param {import('./source.mjs').OpenSource} source
  * @param {object} how
  * @param {() => Promise<unknown>} how.live builds the live version, once however often it is
@@ -110,13 +160,33 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
   const versions = [{id: source.id, date: source.date}];
   /** @type {Asset[]} */
   const assets = [];
-  /** @type {{id: string, error: string}[]} */
+  /** @type {import('./source.mjs').BuiltFrom['dropped']} */
   const dropped = [];
-  /** @param {string} id @param {unknown} e */
-  const drop = (id, e) => {
+  /** @param {string} id @param {unknown} e @param {string} [what] what the log calls it @param {Flag} [flag] */
+  const drop = (id, e, what = `older version ${id}`, flag = {}) => {
     const error = /** @type {Error} */ (e).message;
-    dropped.push({id, error});
-    warn(`Army data: older version ${id} left out: ${error}`);
+    dropped.push({id, error, ...flag});
+    warn(`Army data: ${what} left out: ${error}`);
+  };
+  /**
+   * Builds a version after the live one, and lists it if it builds.
+   * @param {import('./source.mjs').OpenVersion} version
+   * @param {string} what what the log calls it
+   * @param {Flag} [flag]
+   */
+  const take = async (version, what, flag = {}) => {
+    await live();
+    const started = now();
+    const built = await build(version).catch((e) => {
+      if (isR2Failure(e)) throw e;
+      drop(version.id, e, what, flag);
+      return null;
+    });
+    if (built) {
+      versions.push({id: version.id, date: version.date, ...flag, files: built.files});
+      assets.push(...built.assets);
+      log(`Army data: ${what} (${version.date}) built in ${((now() - started) / 1000).toFixed(1)} s`);
+    }
   };
   // The snapshots built, the live one included: a manifest that can't be
   // read costs no build, so it isn't counted.
@@ -124,25 +194,24 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
   const enough = () => versions.length >= source.cap || tried >= VERSION_TRIES * source.cap;
   if (!enough()) {
     for await (const version of source.older(drop)) {
-      await live();
       tried++;
-      const started = now();
-      const built = await build(version).catch((e) => {
-        if (isR2Failure(e)) throw e;
-        drop(version.id, e);
-        return null;
-      });
-      if (built) {
-        versions.push({id: version.id, date: version.date, files: built.files});
-        assets.push(...built.assets);
-        log(`Army data: older version ${version.id} (${version.date}) built in ${((now() - started) / 1000).toFixed(1)} s`);
-      }
+      await take(version, `older version ${version.id}`);
       // Before the next manifest is read.
       if (enough()) break;
     }
   }
-  return {versions, assets, builtFrom: {...source.builtFrom, older: versions.slice(1).map((v) => v.id), dropped}};
+  const older = versions.slice(1).map((v) => v.id);
+  if (source.testCopy) await take(source.testCopy, 'the test copy', {testCopy: true});
+  return {versions, assets, builtFrom: {...source.builtFrom, older, dropped, testCopy: versions.some((v) => v.testCopy)}};
 }
+
+/**
+ * The paths of the files `versions` name, as the app fetches them: each
+ * version's but the live one's, whose files are modules.
+ * @param {import('../../src/types.js').ArmyVersion[]} versions
+ */
+export const listedFiles = (versions) => versions.flatMap(({files}) => (
+  files ? [files.core, ...Object.values(files.names), ...Object.values(files.search)] : []));
 
 /**
  * The files `versions` name that aren't among `fileNames`, the build's
@@ -153,6 +222,5 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
  */
 export function missingFiles(versions, fileNames) {
   const written = new Set(fileNames.map((name) => `/${name}`));
-  return versions.flatMap(({files}) => (files ? [files.core, ...Object.values(files.names), ...Object.values(files.search)] : []))
-    .filter((file) => !written.has(file));
+  return listedFiles(versions).filter((file) => !written.has(file));
 }

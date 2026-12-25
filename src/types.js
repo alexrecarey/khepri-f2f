@@ -160,10 +160,13 @@
  * A version of the army data the build ships (vite.config.js
  * `virtual:army-versions`), which the app loads by (data/army.js).
  * @typedef {object} ArmyVersion
- * @property {string} id its snapshot's id (its folder under raw/), or 'fixture'
+ * @property {string} id its snapshot's id (its folder under raw/), 'fixture', or 'test-copy'
  * @property {string} date its date, YYYY-MM-DD (About)
  * @property {ArmyVersionFiles} [files] where an older version's files are;
  *   none for the Latest, whose files are the build's own modules
+ * @property {true} [testCopy] it is the test copy, no release: the live
+ *   data with known changes, which only previews and the dev server list
+ *   (scripts/army/testCopy.mjs)
  */
 
 /**

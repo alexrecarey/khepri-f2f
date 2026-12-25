@@ -31,7 +31,9 @@
 // before it in the same store (R2 or the folder), newest first, up to
 // VERSION_CAP of them that build, each copied (from R2, to .cache/army-r2
 // too) and built as the live one is, by this build. The fixture is one
-// version.
+// version. A preview and the dev server add the test copy
+// (scripts/army/testCopy.mjs), made from the live one's files: no other
+// build lists it.
 //
 // A build records which data it built (BUILT_FROM, vite.config.js) beside
 // its output, and the deploy reads it (scripts/cloudflare/deploy.mjs):
@@ -40,7 +42,9 @@ import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {R2_UNREACHABLE, r2Credentials, r2Store} from './r2.mjs';
 import {builtReport} from '../../src/pipeline/report.js';
+import {lazyOnce} from '../../src/lib/lazyOnce.js';
 import {R2_COPY, ROOT, copyKeys, dirStore} from './store.mjs';
+import {testCopy} from './testCopy.mjs';
 
 const FIXTURE = path.join(ROOT, 'src', 'army');
 // Outside dist/, whose every file is served; rewritten by each build.
@@ -82,17 +86,22 @@ export const VERSION_TRIES = 2;
  *   warning?: string,
  *   builtFrom: Pick<BuiltFrom, 'data' | 'snapshot'>,
  *   cap: number,
+ *   languages: string[],
  *   older: (onBroken: (id: string, error: Error) => void) => AsyncGenerator<OpenVersion, void, undefined>,
+ *   testCopy: OpenVersion | null,
  * }} OpenSource the live data, the version the app loads by default
  *   (vite.config.js `virtual:army-versions`): `label` says which it is, for
  *   the build's log; `warning` why it may not be production's data;
  *   `builtFrom` what the build records of it (BUILT_FROM); `cap` how many
- *   versions to ship (VERSION_CAP); `older` the older versions to build
- *   too, newest first, each read only once the one before it is taken
- *   (scripts/army/versions.mjs stops at the cap), with a snapshot whose
- *   manifest can't be read reported to `onBroken` and skipped; one with the
- *   files of a version built before is left out, so each is to be built
- *   before the next is asked for (versions.mjs builds one at a time)
+ *   versions to ship (VERSION_CAP); `languages` those it has names in,
+ *   English first; `older` the older versions to build too, newest first,
+ *   each read only once the one before it is taken (scripts/army/versions.mjs
+ *   stops at the cap), with a snapshot whose manifest can't be read
+ *   reported to `onBroken` and skipped; one with the files of a version
+ *   built before is left out, so each is to be built before the next is
+ *   asked for (versions.mjs builds one at a time); `testCopy` the test copy
+ *   (testCopy.mjs) for a preview and the dev server, null for any other
+ *   build. Its files are built once, for both the app and the test copy.
  */
 
 /**
@@ -102,9 +111,12 @@ export const VERSION_TRIES = 2;
  * @typedef {import('valibot').InferOutput<typeof import('../cloudflare/deploy.mjs').BuiltFromSchema>} BuiltFrom
  */
 
+// The fixture's languages but English (army.json): each has its names file.
+const FIXTURE_NAMES = ['es'];
+
 /**
  * @param {string} [warning]
- * @returns {Promise<OpenSource>}
+ * @returns {Promise<Omit<OpenSource, 'testCopy'>>}
  */
 async function openFixture(warning) {
   const read = (name) => readFile(path.join(FIXTURE, name), 'utf8');
@@ -116,9 +128,10 @@ async function openFixture(warning) {
     date: generatedAt.slice(0, 10),
     warning,
     builtFrom: {data: 'fixture'},
-    files: async () => ({'army.json': army, 'names.es.json': await read('names.es.json')}),
+    files: async () => ({'army.json': army, ...Object.fromEntries(await Promise.all(FIXTURE_NAMES.map(async (lang) => [`names.${lang}.json`, await read(`names.${lang}.json`)])))}),
     // The fixture is one version.
     cap: 1,
+    languages: ['en', ...FIXTURE_NAMES],
     older: async function* () {},
   };
 }
@@ -132,7 +145,7 @@ async function openFixture(warning) {
  *   against the manifest, then the manifest, and for the live one its own
  *   live.json
  * @param {Build} [build] buildSnapshot, for the tests
- * @returns {Promise<OpenSource>}
+ * @returns {Promise<Omit<OpenSource, 'testCopy'>>}
  */
 async function openSnapshot(data, store, cap, copy, build) {
   const {LIVE, SNAPSHOT_ID, buildSnapshot, checkFile, liveSnapshot, liveText, sameFiles, snapshotKey, snapshotPaths, wholeSnapshots} = await pipeline();
@@ -180,6 +193,7 @@ async function openSnapshot(data, store, cap, copy, build) {
     label: `snapshot ${live.id} (${store.name})`,
     builtFrom: {data, snapshot: live.id},
     cap,
+    languages: live.manifest.languages,
     // At or before live: a newer snapshot is one not yet made live, or one
     // rolled back. One with the same files as a version already built is
     // that version again (a download of a release that came back); one
@@ -244,15 +258,29 @@ const OFFLINE = 'To build without R2: ARMY_DATA=.cache/army-r2 (R2\'s snapshot, 
 /** @typedef {typeof import('../../src/pipeline/snapshot.js').buildSnapshot} Build */
 
 /**
- * The source ARMY_DATA names, opened.
+ * The source ARMY_DATA names, opened, with the test copy for a preview
+ * (PREVIEW=1) and the dev server only: never for another build, whatever
+ * data it reads. yarn build:production empties PREVIEW, so that its
+ * environment can't make it a preview's (source.test.mjs).
  * @param {Record<string, string | undefined>} env
  * @param {{serve?: boolean} & SourceIO} [how] serve: the dev server (armyData)
  * @returns {Promise<OpenSource>}
  */
-export async function openArmySource(env, {serve, r2 = r2Store, r2Copy = R2_COPY, build} = {}) {
+export async function openArmySource(env, how = {}) {
+  const kind = how.serve ? 'serve' : env.PREVIEW === '1' ? 'preview' : 'build';
+  const source = await openData(env, VERSION_CAP[kind], how);
+  const files = lazyOnce(source.files);
+  return {...source, files, testCopy: kind === 'build' ? null : testCopy(source, files)};
+}
+
+/**
+ * @param {Record<string, string | undefined>} env
+ * @param {number} cap the build's (VERSION_CAP)
+ * @param {{serve?: boolean} & SourceIO} how
+ */
+async function openData(env, cap, {serve, r2 = r2Store, r2Copy = R2_COPY, build}) {
   const {data, warning} = armyData(env, {serve});
   if (data === 'fixture') return openFixture(warning);
-  const cap = serve ? VERSION_CAP.serve : env.PREVIEW === '1' ? VERSION_CAP.preview : VERSION_CAP.build;
   if (data !== 'r2') return openSnapshot(data, dirStore(path.resolve(ROOT, data)), cap, undefined, build);
   const bucket = r2(/** @type {NonNullable<ReturnType<typeof r2Credentials>>} */ (r2Credentials(env)));
   const offline = (/** @type {Error} */ e) => {
