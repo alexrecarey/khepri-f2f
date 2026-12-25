@@ -2,7 +2,7 @@
 // made live. The bucket and git are handed in (wranglerBucket, gitRunner
 // below), so the tests run it without either.
 import path from 'node:path';
-import {LIVE, openSnapshot, sameFile, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {LIVE, openSnapshot, sameFiles, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
 import {ARMY_BUCKET} from './r2.mjs';
 import {eachAtOnce} from './store.mjs';
 
@@ -44,11 +44,6 @@ export const wranglerBucket = (r2Object, dir) => ({
     await r2Object(['put', `${ARMY_BUCKET}/${key}`, '--file', path.join(dir, key), '--content-type', 'application/json']);
   },
 });
-
-/** The same files: each path with the same hash and size, and no other. */
-const sameFiles = (/** @type {import('../../src/pipeline/snapshot.js').Manifest} */ a, /** @type {typeof a} */ b) =>
-  Object.keys(a.files).length === Object.keys(b.files).length &&
-  Object.entries(a.files).every(([p, f]) => sameFile(f, b.files[p]));
 
 /**
  * The snapshot's files to R2, a few at a time, then its manifest, then
