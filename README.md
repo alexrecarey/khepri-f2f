@@ -197,11 +197,12 @@ doesn't offer them yet (Settings will): the whole snapshots before the
 live one, in the same place (R2, or the `ARMY_DATA` folder), newest first,
 one for each set of files. Production ships the last 12 that build, the
 live one included; a preview (`PREVIEW=1`) the live one and the one before
-it; `yarn dev` and the fixture the live one alone (`VERSION_CAP`,
+it; `yarn dev` and the fixture no older one (`VERSION_CAP`,
 `scripts/army/source.mjs`). A build builds twice that many snapshots at
 most, the live one and those that fail included (24 for production, 4 for
 a preview: `VERSION_TRIES`), so a run of broken ones can't make it much
 slower; a manifest that can't be read costs no build and isn't counted.
+A preview and `yarn dev` add the test copy past the cap (below).
 Each is copied (from R2, into `.cache/army-r2` too) and built by
 the build, with its code and its checks, as the live one is, and written
 as minified JSON under `dist/army/<id>/`, each file named by its content
@@ -225,6 +226,35 @@ locally, make a folder holding a snapshot and an edited copy of it (an
 older id, one file changed, its manifest made again with `makeManifest`,
 with `fetchedAt` the id's time, `snapshotTime(id)`), and build with
 `ARMY_DATA=<that folder>`.
+
+A preview (`PREVIEW=1`) and `yarn dev` list one more version, after the
+real ones and past the cap: the test copy (`scripts/army/testCopy.mjs`),
+so that choosing a version can be tried before R2 holds two snapshots
+(plan question V8 a, Alex, 2026-12-25). It is the live data without Shock
+Army of Acontecimento (faction 102, and the 7 units no other army fields)
+and with the Fusiliers' BS 3 higher (12 to 15). It is made from the live
+one's files as the build built them (from R2, a folder or the fixture),
+not built again, then split, indexed and written under
+`dist/army/test-copy/` as an older version is. In `virtual:army-versions`
+it carries `testCopy: true`, and its id, `test-copy`, is no snapshot's.
+The record the deploy reads says whether a build has it (`testCopy`), and
+production refuses one that has. `yarn build:production` empties
+`PREVIEW`, so a `PREVIEW=1` in its environment doesn't make one; a build
+for production made another way with `PREVIEW=1` would stop there. The
+army checks aren't run on it again (4.5 s): live passed them, and
+`scripts/army/testCopy.test.mjs` runs them on the fixture's copy. A
+release that no longer has that faction, or that unit outside it, leaves
+it out as an older version would be (`dropped`, flagged `testCopy`, and
+"test copy dropped" in the deploy's message), and the error says where to
+pick others. It adds 1.3 s to a local build and 4.1 MB to dist/. So
+`PREVIEW=1 ARMY_DATA=fixture yarn build` gives two versions with no
+snapshot at all. `yarn dev` lists it without building it: its files are
+named by the server's start, not by their content, and built on the first
+request for one. Any other path under `/army/` gets a 404 without building
+anything, and a method but GET or HEAD a 405, as from the Worker, never
+index.html (`armyModules` in vite.config.js). When the copy can't be made,
+each of its files gets a 500 that says why, as text, the log says why
+once, and the next request tries again.
 
 The Spanish files give `names.es.json`: the
 same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever

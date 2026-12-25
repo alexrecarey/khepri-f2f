@@ -1,8 +1,9 @@
 // The army data is static reference data, not state: loaded once per
 // version and language, on first use, and shared by everything that needs
 // it (data/versionLoaders.js). The build lists the versions it ships
-// (vite.config.js `virtual:army-versions`), newest first: for now only the
-// Latest, whose files are the build's own modules. A version ships as a
+// (vite.config.js `virtual:army-versions`), newest first, then a preview's
+// test copy: for now the app loads only the Latest, whose files are the
+// build's own modules. A version ships as a
 // language-neutral core plus one names file per language
 // (src/army/localize.js), so a player only downloads their own language's
 // names; the build supplies each language's file, the English one split

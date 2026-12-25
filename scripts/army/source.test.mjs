@@ -12,6 +12,7 @@ import {deployMessage} from '../cloudflare/deploy.mjs';
 import {r2Credentials, r2Store} from './r2.mjs';
 import {VERSION_CAP, armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
+import {TEST_COPY_ID, testCopyFiles} from './testCopy.mjs';
 import {buildVersions, versionFiles} from './versions.mjs';
 import {splitNames} from '../../src/army/localize.js';
 import {searchIndex} from '../../src/search/indexes.js';
@@ -247,7 +248,7 @@ test('a build from R2 that passes returns the files the build made, from the cop
   // no older snapshot), and production deploys it.
   assert.deepEqual(source.builtFrom, {data: 'r2', snapshot: ID});
   const {builtFrom} = await buildVersions(source, {live: async () => {}, build: async () => { throw new Error('no older one'); }});
-  assert.deepEqual(builtFrom, {data: 'r2', snapshot: ID, older: [], dropped: []});
+  assert.deepEqual(builtFrom, {data: 'r2', snapshot: ID, older: [], dropped: [], testCopy: false});
   assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(builtFrom)), '3c8e386 army 20261221T111622Z');
   assert.deepEqual(built, [ID]);
   // R2 was asked for each file once, to copy it; the build read the copy.
@@ -357,7 +358,7 @@ const ids = async (/** @type {ReturnType<typeof shipped>} */ built) => (await bu
 // Each older one built from its files, as the build does.
 const copied = (/** @type {import('./source.mjs').OpenVersion} */ version) => version.files();
 
-test('a build ships 12 versions at most, live included; a preview (PREVIEW=1) live and the one before it; the dev server live alone', async (t) => {
+test('a build ships 12 versions at most, live included; a preview (PREVIEW=1) live and the one before it, then the test copy past the cap; the dev server no older one', async (t) => {
   assert.deepEqual(VERSION_CAP, {build: 12, preview: 2, serve: 1});
   const dir = await folderOf(t, snapshot, manifests);
   const newestFirst = [...MANY].reverse();
@@ -366,8 +367,8 @@ test('a build ships 12 versions at most, live included; a preview (PREVIEW=1) li
   assert.deepEqual(await ids(shipped(build)), [ID, ...newestFirst.slice(0, 11)]);
   // The source lists them all; the build stops at the cap.
   assert.deepEqual((await olderOf(build)).map(({id}) => id), newestFirst);
-  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir, PREVIEW: '1'}))), [ID, newestFirst[0]]);
-  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir}, {serve: true}))), [ID]);
+  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir, PREVIEW: '1'}))), [ID, newestFirst[0], TEST_COPY_ID]);
+  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir}, {serve: true}))), [ID, TEST_COPY_ID]);
   // From R2, the same: a preview with the key builds live and one more, and
   // reads the list and that one's manifest only: not live's again (read to
   // open it), nor any after.
@@ -375,7 +376,7 @@ test('a build ships 12 versions at most, live included; a preview (PREVIEW=1) li
   const preview = await r2.open({PREVIEW: '1'});
   assert.equal(preview.cap, 2);
   r2.asked.length = 0;
-  assert.deepEqual(await ids(shipped(preview)), [ID, newestFirst[0]]);
+  assert.deepEqual(await ids(shipped(preview)), [ID, newestFirst[0], TEST_COPY_ID]);
   assert.deepEqual(r2.asked, ['list raw/', snapshotKey(newestFirst[0], 'manifest')]);
 });
 
@@ -446,7 +447,8 @@ test('a run of manifests that can\'t be read doesn\'t keep an older whole snapsh
   const broken = ['20261220T090000Z', '20261219T090000Z', '20261218T090000Z', '20261217T090000Z', '20261216T090000Z', '20261215T090000Z'];
   const dir = await folderOf(t, snapshot, new Map(broken.map((id) => [snapshotKey(id, 'manifest'), '{}'])), await copyOf(OLDER));
   const {versions, builtFrom} = await shipped(await openArmySource({ARMY_DATA: dir, PREVIEW: '1'}));
-  assert.deepEqual(versions.map(({id}) => id), [ID, OLDER]);
+  // Then a preview's test copy, past the cap.
+  assert.deepEqual(versions.map(({id}) => id), [ID, OLDER, TEST_COPY_ID]);
   assert.deepEqual(builtFrom.dropped?.map(({id}) => id), broken);
 });
 
@@ -517,4 +519,78 @@ test('a snapshot that doesn\'t build hides no twin: an older one with the same f
   const {versions, builtFrom} = await shipped(await r2.open(), copied);
   assert.deepEqual(versions.map(({id}) => id), [ID, TWIN]);
   assert.deepEqual(builtFrom.dropped, [{id: OLDER, error: `${file} is not in R2 khepri-army`}]);
+});
+
+// Production never lists the test copy (testCopy.mjs), whatever its
+// environment holds: a build has it only when it is a preview's (PREVIEW=1),
+// and the dev server always.
+test('only a preview (PREVIEW=1) and the dev server have the test copy: no other build, from the fixture, a folder or R2, with the key or without', async (t) => {
+  const dir = await folderOf(t, snapshot);
+  const r2 = await fromR2(t, snapshot);
+  /** @type {[string, Promise<import('./source.mjs').OpenSource>][]} */
+  const builds = [
+    ['the fixture', openArmySource({ARMY_DATA: 'fixture'})],
+    ['the fixture, with the key', openArmySource({...KEY, ARMY_DATA: 'fixture'})],
+    ['a folder', openArmySource({ARMY_DATA: dir})],
+    ['R2, by its key', r2.open()],
+    ['R2, as build:production asks', r2.open({ARMY_DATA: 'r2'})],
+    ['PREVIEW other than 1', openArmySource({ARMY_DATA: 'fixture', PREVIEW: 'true'})],
+  ];
+  for (const [what, source] of builds) assert.equal((await source).testCopy, null, what);
+  /** @type {[string, Promise<import('./source.mjs').OpenSource>][]} */
+  const previews = [
+    ['a preview without the key (the fixture)', openArmySource({PREVIEW: '1'})],
+    ['a preview of a folder', openArmySource({ARMY_DATA: dir, PREVIEW: '1'})],
+    ['a preview from R2', r2.open({PREVIEW: '1'})],
+    ['the dev server without the key (the fixture)', openArmySource({}, {serve: true})],
+    ['the dev server on a folder', openArmySource({ARMY_DATA: dir}, {serve: true})],
+  ];
+  for (const [what, opened] of previews) {
+    const {date, testCopy} = await opened;
+    assert.deepEqual([testCopy?.id, testCopy?.date], [TEST_COPY_ID, date], what);
+  }
+});
+
+// What Workers Builds runs (docs/workers-builds.md): build:production
+// empties PREVIEW, so a PREVIEW=1 left in production's build environment
+// makes no build that its deploy then refuses (deploy.mjs).
+test('build:production has no test copy whatever PREVIEW its environment holds; build:preview has it', async (t) => {
+  const {scripts} = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  // The variables a script sets before its command, as the shell sets them.
+  const setBy = (/** @type {string} */ name) => Object.fromEntries(
+    scripts[name].split(' ').map((word) => /^(\w+)=(.*)$/.exec(word)).filter(Boolean).map((m) => [m[1], m[2]]));
+  assert.equal(setBy('build:production').ARMY_DATA, 'r2');
+  const r2 = await fromR2(t, snapshot);
+  assert.equal((await r2.open({PREVIEW: '1', ...setBy('build:production')})).testCopy, null);
+  assert.equal((await r2.open(setBy('build:preview'))).testCopy?.id, TEST_COPY_ID);
+});
+
+// The dev server builds again on the next request, a build on the next
+// module that asks (vite.config.js).
+test('a live build that fails isn\'t kept: the next to ask builds it again, the test copy too', async (t) => {
+  let fails = 1;
+  /** @type {string[]} */
+  const built = [];
+  const source = await openArmySource({ARMY_DATA: await folderOf(t, snapshot)}, {serve: true, build: async (get, snapshot) => {
+    built.push(snapshot.id);
+    if (fails-- > 0) throw new Error('out of memory');
+    return passing(get, snapshot);
+  }});
+  const copy = /** @type {import('./source.mjs').OpenVersion} */ (source.testCopy);
+  await assert.rejects(copy.files(), /out of memory/);
+  assert.equal(JSON.parse((await copy.files())['army.json']).units.find((/** @type {{id: number}} */ u) => u.id === 1).byFaction[101].groups[0].profiles[0].bs, 15);
+  assert.ok((await source.files())['army.json']);
+  assert.deepEqual(built, [ID, ID]);
+});
+
+test('the test copy is made from the live one\'s files as the build built them: the snapshot is built once, for both', async (t) => {
+  /** @type {string[]} */
+  const built = [];
+  const source = await openArmySource({ARMY_DATA: await folderOf(t, snapshot), PREVIEW: '1'}, {
+    build: async (get, snapshot) => { built.push(snapshot.id); return passing(get, snapshot); },
+  });
+  const copy = await /** @type {import('./source.mjs').OpenVersion} */ (source.testCopy).files();
+  const files = await source.files();
+  assert.deepEqual(built, [ID]);
+  assert.deepEqual(copy, testCopyFiles(files));
 });
