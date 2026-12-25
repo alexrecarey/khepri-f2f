@@ -36,8 +36,9 @@ GAME_RULES.md.
   Needs network access to api.corvusbelli.com. `yarn crests` is a separate
   step: it uploads the live data's new unit crests to R2, and the crests
   workflow runs it daily.
-- `node scripts/updater/measure.mjs` — the army updater's check in workerd
-  (wrangler dev and its local R2, no account) on `.cache/army`'s snapshot:
+- `node scripts/updater/measure.mjs` — the army updater's check, and a
+  "Make live", in workerd (wrangler dev and its local R2, no account) on
+  `.cache/army`'s snapshot:
   peak heap, CPU, peak RSS, subrequests and bytes downloaded, against a
   Worker's limits. Run it after a change to what the updater runs
   (`updater/`, `src/pipeline/`, the invariants), and edit none of those
@@ -60,11 +61,14 @@ GAME_RULES.md.
   release is not a merge: the army updater (`updater/`) looks for one
   daily, mails Alex a report and, while auto-live is on (Resume on its
   status page), makes one that passes every check live in R2 and asks
-  main's deploy hook for the production build that ships it. Alex can
-  still publish a snapshot by hand (`yarn fetch-army --publish`, from a
-  checkout of main, then "Rebuild now"), which is how a release goes out
-  while auto-live is paused, and how to roll one back. The crests workflow
-  uploads any new crests within a day.
+  main's deploy hook for the production build that ships it. "Make live"
+  on its status page makes any snapshot R2 keeps live again, checked
+  with today's code first, which is how a release goes out while
+  auto-live is paused, and how to roll one back (an older one pauses
+  auto-live). Alex can still publish a snapshot by hand (`yarn fetch-army
+  --publish`, from a checkout of main, then "Rebuild now"), the fallback
+  when the updater can't. The crests workflow uploads any new crests
+  within a day.
 - One change per PR. Everything in the diff is in the description; an
   unrelated fix or feature is its own PR. Product changes (what the picker
   lists, how it sorts) are agreed with Alex before the PR.
@@ -311,13 +315,14 @@ The army updater is a Worker of its own, `khepri-army-updater`
 (`updater/wrangler.jsonc`): a daily Cron Trigger, the R2 bucket
 `khepri-army` (it writes `raw/`, `reports/`, `updater/state.json`,
 `updater/live-log.json`, `updater/deploy.json`, `updater/switch.json`,
-and `live.json` when it makes a release live), Email Routing for its
-reports (the recipient is the secret `REPORT_TO`), the queue
-`khepri-army-checks` its "Check now" runs on, the queue
+and `live.json` when it makes a release, or a snapshot "Make live"
+names, live), Email Routing for its reports (the recipient is the secret
+`REPORT_TO`), the queue `khepri-army-checks` its "Check now" and "Make
+live" run on, the queue
 `khepri-army-builds` an Event Subscription puts Workers Builds' events of
 the site's builds on (a build it asked for that fails or is canceled is
 mailed), main's deploy hook that a
-check making a release live and its "Rebuild now" POST to (the secret
+check making a release live, "Make live" and "Rebuild now" POST to (the secret
 `DEPLOY_HOOK`), and a status page on
 `army-updater.infinitythecalculator.com` behind Cloudflare Access (whose
 token the Worker checks too). On Workers Paid;

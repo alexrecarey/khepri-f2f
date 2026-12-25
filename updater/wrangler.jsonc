@@ -2,9 +2,10 @@
 // Army files once a day, and when its status page's "Check now" asks. It
 // writes new snapshots and reports to R2 and, while auto-live is on
 // (updater/switch.json, Resume on the page), live.json for a release that
-// passes, then POSTs to main's deploy hook, the secret DEPLOY_HOOK, as its
-// "Rebuild now" does. Workers Builds' events say how that build ended, and
-// one that failed or was canceled is mailed (events.js).
+// passes, or for any snapshot kept that the page's "Make live" names
+// (make.js), then POSTs to main's deploy hook, the secret DEPLOY_HOOK, as
+// its "Rebuild now" does. Workers Builds' events say how that build ended,
+// and one that failed or was canceled is mailed (events.js).
 // Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
 // "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
@@ -20,12 +21,18 @@
     // and the updater's state.
     {"binding": "ARMY", "bucket_name": "khepri-army"}
   ],
-  // "Check now" puts a message on this queue and the Worker, its consumer,
-  // runs the check (index.js): one at a time, at once, never retried. The
-  // consumer catches a check's errors and acks the batch, so a retry would
-  // only rerun a check the runtime killed (CPU, memory, 15 minutes, a
-  // deploy); the message is dropped instead, and the next check, the cron
-  // or "Check now", finishes what that one left (check.js).
+  // "Check now" and "Make live" put a message on this queue and the Worker,
+  // its consumer, runs the check or the make (make.js checksBatch): one at a
+  // time, at once, never retried. One message a batch: the CPU time
+  // (limits.cpu_ms) and the wall time are an invocation's, so each check or
+  // make has them to itself, and a batch the runtime kills loses no other
+  // message with it (nothing is retried). The consumer catches their errors and
+  // acks the batch, so a retry would only rerun one the runtime killed
+  // (CPU, memory, 15 minutes, a deploy); the message is dropped instead,
+  // and the next check, the cron or "Check now", finishes what that one
+  // left and reports it (check.js). A make that finds the check's lock held
+  // sends itself again, a delivery delayed (make.js MAKE_DELAY_S), not a
+  // retry.
   // Made once: npx wrangler@4.149.0 queues create khepri-army-checks
   //
   // An Event Subscription puts Workers Builds' events of the site's builds
@@ -41,7 +48,7 @@
   "queues": {
     "producers": [{"binding": "CHECKS", "queue": "khepri-army-checks"}],
     "consumers": [
-      {"queue": "khepri-army-checks", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 0},
+      {"queue": "khepri-army-checks", "max_batch_size": 1, "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 0},
       {"queue": "khepri-army-builds", "max_batch_timeout": 0, "max_concurrency": 1, "max_retries": 5, "retry_delay": 300}
     ]
   },

@@ -18,8 +18,9 @@ interface UpdaterEnv {
   REPORT_FROM: string;
   // A secret: who they go to.
   REPORT_TO: string;
-  // The queue "Check now" asks on (its producer binding).
-  CHECKS: {send(body: string): Promise<void>};
+  // The queue "Check now" and "Make live" ask on (its producer binding):
+  // a make sends itself again, delayed, while the check's lock is held.
+  CHECKS: {send(body: unknown, options?: {delaySeconds?: number}): Promise<void>};
   // vars: the Access team's domain and the application's AUD tag (access.js).
   ACCESS_TEAM: string;
   ACCESS_AUD: string;

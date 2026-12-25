@@ -7,14 +7,15 @@
 // for a production build (release.js, deploy.js); "Rebuild now" asks for
 // one by hand. Workers Builds' events say how that build ended, and one
 // that failed or was canceled is mailed (events.js). This file only wires
-// the bindings to check.js, deploy.js, events.js, status.js and access.js,
-// which the tests run without them.
+// the bindings to check.js, make.js, deploy.js, events.js, status.js and
+// access.js, which the tests run without them.
 //
-// "Check now" (POST /check) puts a message on the queue CHECKS, and the
-// check runs as its consumer: a Queue consumer has 15 minutes of wall time,
-// where work a request leaves running (ctx.waitUntil) is cancelled 30 s
-// after the answer, too soon for a release's check. The page answers at
-// once, and closing it stops nothing. The Worker consumes a second queue,
+// "Check now" (POST /check) and "Make live" (POST /live: make.js) put a
+// message on the queue CHECKS, and the check or the make runs as its
+// consumer: a Queue consumer has 15 minutes of wall time, where work a
+// request leaves running (ctx.waitUntil) is cancelled 30 s after the
+// answer, too soon for a release's check. The page answers at once, and
+// closing it stops nothing. The Worker consumes a second queue,
 // BUILDS_QUEUE, which an Event Subscription fills with Workers Builds'
 // events of the site's builds; batch.queue tells the two apart.
 import {EmailMessage} from 'cloudflare:email';
@@ -22,6 +23,7 @@ import {fromAccess} from './access.js';
 import {armyBucket, check} from './check.js';
 import {rebuild} from './deploy.js';
 import {BUILDS_QUEUE, buildEvents} from './events.js';
+import {checksBatch} from './make.js';
 import {mimeMessage} from './report.js';
 import {handle} from './status.js';
 
@@ -55,21 +57,19 @@ export default {
   },
   /**
    * A batch of Workers Builds' events (BUILDS_QUEUE): each handled, then
-   * acked or delivered again (events.js). Else a batch of "Check now"
-   * presses: one check for it, however many it holds; check.js refuses one
-   * too soon after the last. Never retried (wrangler.jsonc max_retries 0):
-   * a check reports its own failures, and the next check finishes one the
+   * acked or delivered again (events.js). Else a "Check now" or "Make
+   * live" press, a batch of one (wrangler.jsonc max_batch_size; make.js
+   * checksBatch): check.js refuses a check too soon after the last, and a
+   * make the lock holds puts itself on CHECKS again, later. Never retried
+   * (wrangler.jsonc max_retries 0): a check reports its own failures, a
+   * make mails its own, and the next check finishes a check or a make the
    * runtime killed.
    * @param {{queue: string, messages: readonly import('./events.js').QueueMessage[], ackAll(): void}} batch
    * @param {UpdaterEnv} env
    */
   async queue(batch, env) {
     if (batch.queue === BUILDS_QUEUE) return buildEvents(io(env), batch.messages);
-    try {
-      await check(io(env), {manual: true});
-    } catch (e) {
-      console.error('The check asked for by hand stopped:', e);
-    }
+    await checksBatch(io(env), batch.messages, (body, delaySeconds) => env.CHECKS.send(body, {delaySeconds}));
     batch.ackAll();
   },
   /**
@@ -86,6 +86,9 @@ export default {
       fromAccess: (r) => fromAccess(r, {team: env.ACCESS_TEAM, aud: env.ACCESS_AUD}, fetchFn, now()),
       start: async () => {
         await env.CHECKS.send('check');
+      },
+      make: async (press) => {
+        await env.CHECKS.send(press);
       },
       rebuild: () => rebuild({bucket, fetch: fetchFn, now, hook: env.DEPLOY_HOOK}),
       hasHook: Boolean(env.DEPLOY_HOOK),

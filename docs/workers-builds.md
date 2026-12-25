@@ -63,8 +63,9 @@ packages with it before the build command.
 
 New army data ships by itself while the army updater's auto-live is on: a
 check that makes a release live in R2 POSTs to main's hook, and the build
-reads it. After `yarn fetch-army --publish` (by hand, or while auto-live
-is paused): `curl -fsS -X POST "$DEPLOY_HOOK"` (main's hook), or "Rebuild
+reads it; so does "Make live" on its status page (any kept snapshot, a
+rollback included). After `yarn fetch-army --publish` (by hand, the
+fallback): `curl -fsS -X POST "$DEPLOY_HOOK"` (main's hook), or "Rebuild
 now" on the army updater's status page, rebuilds production from the live
 snapshot. How a build the updater asked for ended reaches it as Builds'
 events, through an Event Subscription on the queue `khepri-army-builds`
