@@ -106,9 +106,13 @@ async function fakeApi() {
     api.sent += sent.length;
     res.writeHead(200, {etag, 'content-type': 'application/json', ...(encoding ? {'content-encoding': encoding} : {})}).end(sent);
   });
+  // Connections kept open while idle: the hook is asked after the build,
+  // past Node's 5 s, on the one workerd kept from the download, which
+  // would be closed under it (a reset, and the hook asked again).
+  server.keepAliveTimeout = 0;
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   api.port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
-  return {api, close: () => server.close()};
+  return {api, close: () => (server.close(), server.closeAllConnections())};
 }
 
 // wrangler dev starts two workerd processes in its group: a proxy on the dev
