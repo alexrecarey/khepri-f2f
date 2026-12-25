@@ -3,7 +3,7 @@
 // and what it asks R2 for, with fetch stood in for.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {queryString, r2Credentials, r2Store, signV4} from './r2.mjs';
+import {isR2Failure, queryString, r2Credentials, r2Store, signV4} from './r2.mjs';
 
 const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const signature = (/** @type {Record<string, string>} */ headers) => /Signature=(\w+)$/.exec(headers.authorization)?.[1];
@@ -113,13 +113,16 @@ test('r2Store GETs the key from the account\'s S3 endpoint, signed, and says wha
   assert.equal(asked[0][1]['x-amz-content-sha256'], 'UNSIGNED-PAYLOAD');
   assert.match(asked[0][1].authorization, /^AWS4-HMAC-SHA256 Credential=id\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/);
   await assert.rejects(store.get('raw/x/manifest.json'), /^Error: raw\/x\/manifest\.json is not in R2 khepri-army$/);
-  await assert.rejects(store.get('raw/y/manifest.json'), /R2 khepri-army answered 403 Forbidden for raw\/y\/manifest\.json: AccessDenied$/);
+  await assert.rejects(store.get('raw/y/manifest.json'), /^R2Failed: R2 khepri-army answered 403 Forbidden for raw\/y\/manifest\.json: AccessDenied$/);
+  // A key that isn't there is the snapshot's fault; a refused one, R2's.
+  assert.equal(isR2Failure(await store.get('raw/x/manifest.json').catch((e) => e)), false);
+  assert.equal(isR2Failure(await store.get('raw/y/manifest.json').catch((e) => e)), true);
   // find: the same GET, with null for a key that isn't there.
   assert.equal(await store.find('live.json'), '{"snapshot": "20261217T155616Z"}');
   assert.equal(await store.find('raw/x/manifest.json'), null);
   await assert.rejects(store.find('raw/y/manifest.json'), /answered 403 Forbidden for raw\/y\/manifest\.json/);
   assert.ok(asked.every(([, headers]) => headers.authorization), 'every request signed');
-  assert.equal(asked.length, 6, 'a 404 or a 403 is not tried again');
+  assert.equal(asked.length, 8, 'a 404 or a 403 is not tried again');
 });
 
 // ListObjectsV2's answer, as R2 gives it: the folders under the prefix as
@@ -175,13 +178,13 @@ test('r2Store\'s folder list says what failed: a refused key, a missing bucket, 
   const run = (/** @type {() => Response} */ answer) => r2Store({accountId: 'acc', accessKeyId: 'id', secretAccessKey: 'secret'},
     {fetch: /** @type {typeof fetch} */ (async () => answer()), wait: async () => {}}).folders('raw/');
   await assert.rejects(run(() => new Response('<Error><Code>AccessDenied</Code></Error>', {status: 403, statusText: 'Forbidden'})),
-    /^Error: R2 khepri-army answered 403 Forbidden for the folders under raw\/: AccessDenied$/);
+    /^R2Failed: R2 khepri-army answered 403 Forbidden for the folders under raw\/: AccessDenied$/);
   await assert.rejects(run(() => new Response('<Error><Code>NoSuchBucket</Code></Error>', {status: 404})), /answered 404 for the folders under raw\/: no such bucket/);
   await assert.rejects(run(() => new Response(listPage(['20261217T155616Z']).replace('<IsTruncated>false', '<IsTruncated>true'))), /cut the folders under raw\/ short with no token/);
   // A 200 that is something else (a proxy's page, an error R2 sent as a 200)
   // would read as no folder at all.
   for (const page of ['<!doctype html><title>Sign in</title>', '<?xml version="1.0"?><Error><Code>InternalError</Code></Error>', '']) {
-    await assert.rejects(run(() => new Response(page)), /^Error: R2 khepri-army answered the folders under raw\/ with something that isn't a list \(no ListBucketResult\)$/, page);
+    await assert.rejects(run(() => new Response(page)), /^R2Failed: R2 khepri-army answered the folders under raw\/ with something that isn't a list \(no ListBucketResult\)$/, page);
   }
   assert.deepEqual(await run(() => new Response(listPage([]))), []);
 });
@@ -226,14 +229,15 @@ test('r2Store tries a GET again on a network error, a 429 or a 5xx, up to 3 time
   const offline = await run([down, down, down, down]);
   const error = await offline.get.then(() => null, (e) => e);
   assert.equal(error.name, 'R2Unreachable');
+  assert.ok(isR2Failure(error));
   assert.match(error.message, /^R2 khepri-army unreachable for live\.json after 4 tries \(is CLOUDFLARE_ACCOUNT_ID the account\?\): getaddrinfo ENOTFOUND/);
   assert.doesNotMatch(error.message, /super-secret|Signature/);
 
   const failing = await run([broken, broken, broken, broken]);
-  await assert.rejects(failing.get, /^Error: R2 khepri-army answered 500 Internal Server Error for live\.json: InternalError: We encountered an internal error\.$/);
+  await assert.rejects(failing.get, /^R2Failed: R2 khepri-army answered 500 Internal Server Error for live\.json: InternalError: We encountered an internal error\.$/);
   assert.deepEqual(failing.waits, [500, 1000, 2000]);
 
   // A long message is cut, not dropped.
   const wordy = () => new Response(`<Error><Code>AccessDenied</Code><Message>${'x'.repeat(300)}</Message></Error>`, {status: 403, statusText: 'Forbidden'});
-  await assert.rejects((await run([wordy])).get, new RegExp(`^Error: R2 khepri-army answered 403 Forbidden for live\\.json: AccessDenied: x{200}…$`));
+  await assert.rejects((await run([wordy])).get, new RegExp(`^R2Failed: R2 khepri-army answered 403 Forbidden for live\\.json: AccessDenied: x{200}…$`));
 });

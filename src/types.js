@@ -162,6 +162,17 @@
  * @typedef {object} ArmyVersion
  * @property {string} id its snapshot's id (its folder under raw/), or 'fixture'
  * @property {string} date its date, YYYY-MM-DD (About)
+ * @property {ArmyVersionFiles} [files] where an older version's files are;
+ *   none for the Latest, whose files are the build's own modules
+ */
+
+/**
+ * An older version's files (scripts/army/versions.mjs versionFiles): each a
+ * path under /army/<id>/, of JSON.
+ * @typedef {object} ArmyVersionFiles
+ * @property {string} core the army without its names (army/localize.js splitNames)
+ * @property {Record<string, string>} names each language's names, English included
+ * @property {Record<string, string>} search each language's search index
  */
 
 /** A side of the matchup: A the active trooper, B the reactive one (lib/side.js).

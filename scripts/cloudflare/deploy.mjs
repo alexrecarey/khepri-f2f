@@ -5,7 +5,9 @@
 //   yarn deploy:preview      wrangler preview: any other branch, to its Preview
 //
 // The version's message says which code and which army data: "<sha7> army
-// <snapshot>". The commit is scripts/commit.mjs's (a build the deploy hook
+// <snapshot>", then how many older versions the build made too and how many
+// it left out, when there are any: "<sha7> army <snapshot> +<n> older, <m>
+// dropped". The commit is scripts/commit.mjs's (a build the deploy hook
 // starts names the branch where the sha should be), which never stops a
 // deploy: at worst the message says "main". The data is the record
 // the build wrote of the data it built (BUILT_FROM, scripts/army/source.mjs),
@@ -24,8 +26,19 @@ import {ROOT} from '../army/store.mjs';
 import {commitSha} from '../commit.mjs';
 import {WRANGLER} from '../crests/config.mjs';
 
-// The record's shape (source.mjs BuiltFrom), with live.json's snapshot id.
-const BuiltFromSchema = v.object({data: v.string(), snapshot: v.optional(LiveSchema.entries.snapshot)});
+// The record's shape (source.mjs BuiltFrom is its type), with live.json's
+// snapshot id, and an older version's.
+const SnapshotIdSchema = LiveSchema.entries.snapshot;
+export const BuiltFromSchema = v.object({
+  // ARMY_DATA's answer: 'r2', 'fixture' or a folder (source.mjs armyData).
+  data: v.string(),
+  // The live snapshot's id, for all but the fixture.
+  snapshot: v.optional(SnapshotIdSchema),
+  // The older versions it built too, newest first (scripts/army/versions.mjs).
+  older: v.array(SnapshotIdSchema),
+  // The older snapshots it left out, and why.
+  dropped: v.array(v.object({id: v.string(), error: v.string()})),
+});
 const RECORD = path.relative(ROOT, BUILT_FROM);
 
 /**
@@ -37,11 +50,12 @@ const RECORD = path.relative(ROOT, BUILT_FROM);
 export function deployMessage(sha, record, {preview = false} = {}) {
   const build = `yarn build:${preview ? 'preview' : 'production'}`;
   if (record === null) throw new Error(`No ${RECORD}, which says which army data dist/ was built from: build it with ${build}`);
-  const {data, snapshot} = v.parse(BuiltFromSchema, JSON.parse(record));
+  const {data, snapshot, older, dropped} = v.parse(BuiltFromSchema, JSON.parse(record));
   if (!preview && (data !== 'r2' || !snapshot)) {
     throw new Error(`Production deploys only a build from R2's live snapshot, and dist/ was built from ${data === 'fixture' ? 'the tests\' fixture' : data} (${RECORD}): build it with ${build}`);
   }
-  return `${sha.slice(0, 7)} army ${snapshot ?? data}`;
+  const counts = [older.length > 0 ? ` +${older.length} older` : '', dropped.length > 0 ? `, ${dropped.length} dropped` : ''];
+  return `${sha.slice(0, 7)} army ${snapshot ?? data}${counts.join('')}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

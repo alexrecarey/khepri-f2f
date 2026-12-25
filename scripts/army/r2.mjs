@@ -97,6 +97,18 @@ export function signV4({method, url, headers, payloadHash, now}, {accessKeyId, s
   return {...send, authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`};
 }
 
+// R2 failing to answer as it should, as against answering that a key isn't
+// there (find's null, get's "is not in"): out of reach (R2Unreachable), or
+// an error still after the retries, no bucket, a list that isn't one
+// (R2Failed). It says nothing of the snapshot asked for, so a build stops on
+// it whichever version it was reading (scripts/army/versions.mjs).
+export const R2_UNREACHABLE = 'R2Unreachable';
+const R2_FAILED = 'R2Failed';
+/** @param {string} message @param {string} [name] */
+const r2Error = (message, name = R2_FAILED) => Object.assign(new Error(message), {name});
+/** @param {unknown} e */
+export const isR2Failure = (e) => e instanceof Error && (e.name === R2_UNREACHABLE || e.name === R2_FAILED);
+
 // R2's error code and message, from its XML, each cut to DETAIL_CHARS: never
 // the whole body.
 const DETAIL_CHARS = 200;
@@ -138,13 +150,13 @@ export function r2Store({accountId, accessKeyId, secretAccessKey}, {fetch: fetch
       } catch (e) {
         if (!last) { await wait(BACKOFF_MS * 2 ** attempt); continue; }
         const err = /** @type {Error & {cause?: Error}} */ (e);
-        throw Object.assign(new Error(`R2 ${ARMY_BUCKET} unreachable for ${what} after ${RETRIES + 1} tries (is CLOUDFLARE_ACCOUNT_ID the account?): ${err.cause?.message ?? err.message}`),
-          {name: 'R2Unreachable'});
+        throw r2Error(`R2 ${ARMY_BUCKET} unreachable for ${what} after ${RETRIES + 1} tries (is CLOUDFLARE_ACCOUNT_ID the account?): ${err.cause?.message ?? err.message}`,
+          R2_UNREACHABLE);
       }
       if (res.status === 404) return null;
       const detail = errorDetail(await res.text().catch(() => ''));
       if (last || !(res.status === 429 || res.status >= 500)) {
-        throw new Error(`R2 ${ARMY_BUCKET} answered ${res.status} ${res.statusText} for ${what}${detail ? `: ${detail}` : ''}`);
+        throw r2Error(`R2 ${ARMY_BUCKET} answered ${res.status} ${res.statusText} for ${what}${detail ? `: ${detail}` : ''}`);
       }
       await wait(BACKOFF_MS * 2 ** attempt);
     }
@@ -173,14 +185,14 @@ export function r2Store({accountId, accessKeyId, secretAccessKey}, {fetch: fetch
       do {
         const params = {'list-type': '2', prefix, delimiter: '/', ...(token === undefined ? {} : {'continuation-token': token})};
         const page = await request(`${bucket}?${queryString(params)}`, what);
-        if (page === null) throw new Error(`R2 ${ARMY_BUCKET} answered 404 for ${what}: no such bucket`);
-        if (!/<ListBucketResult[\s>]/.test(page)) throw new Error(`R2 ${ARMY_BUCKET} answered ${what} with something that isn't a list (no ListBucketResult)`);
+        if (page === null) throw r2Error(`R2 ${ARMY_BUCKET} answered 404 for ${what}: no such bucket`);
+        if (!/<ListBucketResult[\s>]/.test(page)) throw r2Error(`R2 ${ARMY_BUCKET} answered ${what} with something that isn't a list (no ListBucketResult)`);
         for (const [, folder] of page.matchAll(/<CommonPrefixes>\s*<Prefix>([^<]*)<\/Prefix>\s*<\/CommonPrefixes>/g)) {
           names.push(xmlText(folder).slice(prefix.length, -1));
         }
         const next = /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(page)?.[1];
         token = /<IsTruncated>true<\/IsTruncated>/.test(page) ? xmlText(next ?? '') : undefined;
-        if (token === '') throw new Error(`R2 ${ARMY_BUCKET} cut ${what} short with no token for the rest`);
+        if (token === '') throw r2Error(`R2 ${ARMY_BUCKET} cut ${what} short with no token for the rest`);
       } while (token !== undefined);
       return names;
     },
