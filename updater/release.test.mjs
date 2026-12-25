@@ -1,6 +1,6 @@
-// Auto-live's pure rules (release.js): which rule holds a release, a hand
-// publish logged, a build owed; each on deep-frozen inputs, where a write
-// throws.
+// Auto-live's pure rules (release.js): which rule holds a release, or a
+// "Make live", a hand publish logged, a build owed; each on deep-frozen
+// inputs, where a write throws.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,6 +41,25 @@ test('each rule holds a release, the first that does in order: checks, changes n
   assert.equal(liveDecision(report(), {...ON, on: false}), 'paused');
   assert.equal(liveDecision(report(), {...ON, on: false, hook: false}), 'paused');
   assert.equal(liveDecision(report(), {...ON, hook: false}), 'no-hook');
+});
+
+test('"Make live" (by the owner): neither older, paused nor changes not known holds it; checks, live.json moved and no hook still do', () => {
+  const back = deepFreeze({...ON, live: LATER, log: deepFreeze([...SEED, {at: AT, from: OLD, to: LATER, by: /** @type {const} */ ('auto')}]), on: false});
+  // Back to ID from LATER, diffed against it, auto-live paused.
+  const rollback = report({live: LATER});
+  assert.equal(liveDecision(rollback, back), 'older');
+  assert.equal(liveDecision(rollback, back, 'owner'), null);
+  assert.equal(liveDecision(report(), {...ON, on: false}, 'owner'), null);
+  assert.equal(liveDecision(report({check: {passed: false, errors: ['x'], warnings: []}}), back, 'owner'), 'checks');
+  // Nothing to compare with: a diff that failed, live.json that names none it can read, or none at all (proposed by Claude, 2026-12-25, awaiting Alex).
+  assert.equal(liveDecision(report({live: LATER, changes: null}), back), 'unknown');
+  assert.equal(liveDecision(report({live: LATER, changes: null}), back, 'owner'), null);
+  assert.equal(liveDecision(report({live: null, changes: null}), {...back, live: null}, 'owner'), null);
+  // Its `live` is what live.json named as the make began (make.js), diffed or not: one that names another now was published by hand since.
+  assert.equal(liveDecision(report({live: null, changes: null}), back, 'owner'), 'moved');
+  assert.equal(liveDecision(report({changes: null}), back, 'owner'), 'moved');
+  assert.equal(liveDecision(report(), back, 'owner'), 'moved');
+  assert.equal(liveDecision(rollback, {...back, hook: false}, 'owner'), 'no-hook');
 });
 
 test('a hand publish is logged when live.json names what the log\'s last entry doesn\'t, once; no live.json logs nothing', () => {

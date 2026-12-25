@@ -57,30 +57,47 @@
 // is kept: D6 a, Alex, 2026-12-23): live.json naming what the log's last
 // entry doesn't. And it asks for a build again while the last flip's
 // wasn't started (the hook failed), until the hook takes one.
+//
+// "Make live" (make.js) flips with the same steps, `by: owner`, under the
+// check's lock: liveDecision skips auto-live's own two rules (newer than
+// every snapshot made live, the switch on), so the owner can go back, and
+// "unknown": with nothing to compare with, one that passes its checks goes
+// live all the same (proposed by Claude, 2026-12-25, awaiting Alex). It
+// holds one as "moved" when live.json names what it didn't as the make
+// began, diffed or not: a publish by hand while it built is never undone.
+// One older than live.json's also turns the switch off first (D5 a, Alex,
+// 2026-12-23), and so does one over a live.json whose snapshot can't be
+// known, taken as a rollback (rollsBack): Corvus Belli's next release then
+// waits for Resume, and auto-live never makes a snapshot made live before
+// live again by itself. Its report is the make's own, never the
+// snapshot's, so a flip it leaves pending is finished at once by the next
+// check (openRelease): made if live.json names it, logged as the owner's,
+// and its build asked for; the check reports the stopped make
+// (stoppedMake.js).
 import * as v from 'valibot';
 import {issuesText} from '../src/lib/parse.js';
-import {LIVE, LiveSchema, SNAPSHOT_ID, liveText} from '../src/pipeline/snapshot.js';
+import {LIVE, LiveSchema, SnapshotIdSchema, liveText} from '../src/pipeline/snapshot.js';
 import {DEPLOY, HOOK_TRIES, askBuild, lastDeploy, recordBuild} from './deploy.js';
-import {message, reportKey, stored} from './r2.js';
+import {TimeSchema, message, reportKey, stored} from './r2.js';
 
 // What was made live, and a flip under way: written only by a check.
 export const LIVE_LOG = 'updater/live-log.json';
 // Auto-live on or off: written by Pause and Resume (status.js).
 export const SWITCH = 'updater/switch.json';
 
-const Id = v.pipe(v.string(), v.regex(SNAPSHOT_ID));
-const Time = v.pipe(v.string(), v.isoTimestamp());
 // Who made it live: auto, a check; owner, "Make live" on the status page
-// (to come); hand, yarn fetch-army --publish, as the next check saw it.
+// (make.js); hand, yarn fetch-army --publish, as the next check saw it.
 const By = v.picklist(['auto', 'owner', 'hand']);
-const EntrySchema = v.object({at: Time, from: v.nullable(Id), to: Id, by: By});
-const PendingSchema = v.object({at: Time, from: Id, to: Id, by: By});
+const EntrySchema = v.object({at: TimeSchema, from: v.nullable(SnapshotIdSchema), to: SnapshotIdSchema, by: By});
+// `from` null: a "Make live" over a live.json that named none it could read.
+const PendingSchema = v.object({at: TimeSchema, from: v.nullable(SnapshotIdSchema), to: SnapshotIdSchema, by: By});
 const LiveLogSchema = v.object({pending: v.nullable(PendingSchema), log: v.array(EntrySchema)});
-const SwitchSchema = v.object({on: v.boolean(), at: Time, by: v.literal('owner'), why: v.string()});
+const SwitchSchema = v.object({on: v.boolean(), at: TimeSchema, by: v.literal('owner'), why: v.string()});
 /** @typedef {v.InferOutput<typeof EntrySchema>} Entry */
 /** @typedef {v.InferOutput<typeof PendingSchema>} Pending */
 /** @typedef {v.InferOutput<typeof LiveLogSchema>} LiveLog */
 /** @typedef {v.InferOutput<typeof SwitchSchema>} Switch */
+/** @typedef {v.InferOutput<typeof By>} By */
 /** @typedef {{live: string | null, unreadable: boolean}} Named what live.json names (null: none it can read), and whether it is there but can't be read */
 /**
  * Which rule held a release: its checks; what changed isn't known; live.json
@@ -91,31 +108,52 @@ const SwitchSchema = v.object({on: v.boolean(), at: Time, by: v.literal('owner')
  */
 /**
  * What became of a reported snapshot: made live (live.json named `from`
- * before), and the production build asked for (null: a flip finished when
- * the Worker had no hook to ask with); or held, with what live.json names
+ * before; null for a "Make live" over one that named none it could read),
+ * and the production build asked for (null: a flip finished when the
+ * Worker had no hook to ask with); or held, with what live.json names
  * (`unreadable` when it is there but can't be read, so it names none), and
  * `landed`, when its flip had made it live in R2, before a hand publish
- * rolled it back.
- * @typedef {{made: true, from: string, deploy: import('./deploy.js').Deploy | null}
- *   | {made: false, held: Hold, live: string | null, unreadable?: boolean, landed?: string}} Release
+ * rolled it back. Either way `paused` when a "Make live" turned auto-live
+ * off before its flip (makeLive), made or not.
+ * @typedef {{made: true, from: string | null, deploy: import('./deploy.js').Deploy | null, paused?: true}
+ *   | {made: false, held: Hold, live: string | null, unreadable?: boolean, landed?: string, paused?: true}} Release
  */
+/**
+ * Whether "Make live" of `to` over `from`, what live.json names (null: none
+ * it can read), is a rollback, which turns auto-live off (D5 a, Alex,
+ * 2026-12-23): older, or over a live snapshot that can't be known, taken as
+ * one (proposed by Claude, 2026-12-25, awaiting Alex).
+ * @param {string} to
+ * @param {string | null} from
+ */
+export const rollsBack = (to, from) => from === null || to < from;
 /** @typedef {{log: Entry[], pending: Pending | null}} Opened what a check knows of auto-live from its start: the log, and a flip left for its report */
 /** @typedef {Opened & {release: Release}} Flip a release, the log as R2 holds it (with the flip, if made), and the flip pending in R2 for settle to clear */
 
 /**
  * Why a reported snapshot isn't made live, or null when it is: the first
- * rule that holds it, in the order above.
+ * rule that holds it, in the order above. The report's `live` is what
+ * live.json named when the diff read it, or for "Make live" (`by` owner)
+ * when the make began (make.js), diffed or not. For "Make live", its
+ * checks, live.json still naming that, and the hook: not auto-live's
+ * own (older, paused), nor "unknown": with nothing to compare with (no
+ * live.json, one or its snapshot that can't be read, or a diff that
+ * failed), "Make live" is the way out, so one that passes its checks again
+ * goes live (proposed by Claude, 2026-12-25, awaiting Alex).
  * @param {import('./check.js').Report} report
  * @param {{live: string | null, log: Entry[], on: boolean, hook: boolean}} now what live.json names, the log,
  *   whether the switch is on and the Worker has its hook
+ * @param {By} [by]
  * @returns {Hold | null}
  */
-export function liveDecision({snapshot, check, changes, live: diffed}, {live, log, on, hook}) {
+export function liveDecision({snapshot, check, changes, live: diffed}, {live, log, on, hook}, by = 'auto') {
   if (snapshot === null || !check?.passed) return 'checks';
-  if (changes === null || diffed === null) return 'unknown';
-  if (live !== diffed) return 'moved';
-  if (!(diffed < snapshot && log.every((e) => e.to < snapshot))) return 'older';
-  if (!on) return 'paused';
+  if (by === 'auto') {
+    if (changes === null || diffed === null) return 'unknown';
+    if (live !== diffed) return 'moved';
+    if (!(diffed < snapshot && log.every((e) => e.to < snapshot))) return 'older';
+    if (!on) return 'paused';
+  } else if (live !== diffed) return 'moved';
   return hook ? null : 'no-hook';
 }
 
@@ -188,7 +226,7 @@ const writeLog = (bucket, value) => bucket.put(LIVE_LOG, JSON.stringify(value));
  * @param {import('./check.js').Bucket} bucket
  * @returns {Promise<Named & {etag: string | null}>}
  */
-async function readLive(bucket) {
+export async function readLive(bucket) {
   const object = await bucket.tagged(LIVE);
   const live = (object && stored(LiveSchema, object.text)?.snapshot) ?? null;
   return {live, unreadable: object !== null && live === null, etag: object?.etag ?? null};
@@ -203,15 +241,16 @@ export const switchOf = (text) => stored(SwitchSchema, text);
 /** @param {import('./check.js').Bucket} bucket */
 const lastSwitch = async (bucket) => switchOf(await bucket.get(SWITCH));
 /**
- * Pause (off) or Resume (on) pressed on the status page: the switch,
- * written whole.
+ * Pause (off) or Resume (on) pressed on the status page, or a "Make live"
+ * that pauses auto-live (`why`): the switch, written whole.
  * @param {import('./check.js').Bucket} bucket
  * @param {boolean} on
  * @param {Date} at
+ * @param {string} [why]
  */
-export async function setSwitch(bucket, on, at) {
+export async function setSwitch(bucket, on, at, why = `${on ? 'Resume' : 'Pause'} pressed on the status page`) {
   /** @type {Switch} */
-  const value = {on, at: at.toISOString(), by: 'owner', why: `${on ? 'Resume' : 'Pause'} pressed on the status page`};
+  const value = {on, at: at.toISOString(), by: 'owner', why};
   await bucket.put(SWITCH, JSON.stringify(value));
   return value;
 }
@@ -233,13 +272,14 @@ async function build(io, to) {
 }
 
 /**
- * Auto-live at the start of a check, before anything else. A flip a
- * stopped check left is done at once if its report was written, or if no
- * check's state owes it one (the state lost): made if it landed, or if
- * live.json names it (stopped before the log said so). One whose report
- * the check's state still owes (`owed`) is left for that report, which
- * this check rebuilds. Then a hand publish is logged, and the build of the
- * last flip asked for again while the hook hasn't taken one.
+ * Auto-live at the start of a check, or of a "Make live", before anything
+ * else. A flip a stopped check left is done at once if its report was
+ * written, or if no check's state owes it one (the state lost): made if it
+ * landed, or if live.json names it (stopped before the log said so); so is
+ * one a stopped make left. One whose report the check's state still owes
+ * (`owed`) is left for that report, which the check rebuilds. Then a hand
+ * publish is logged, and the build of the last flip asked for again while
+ * the hook hasn't taken one.
  * @param {import('./check.js').IO} io
  * @param {string | null} owed what the check's state names, still to report (a snapshot, or a check that left none whole)
  * @returns {Promise<Opened>}
@@ -251,7 +291,13 @@ export async function openRelease(io, owed) {
   let log = read;
   /** @type {Pending | null} */
   let left = null;
-  if (pending) {
+  if (pending?.by === 'owner') {
+    // A "Make live" stopped in its flip: made if live.json names it, and
+    // logged now if it was stopped before it could say so; else it never
+    // got that far, and isn't. Done here either way: the stopped make is
+    // reported by the check (check.js), never by its snapshot's report.
+    if (!landed(log, pending) && live === pending.to) log = [...log, entryOf(pending)];
+  } else if (pending) {
     const reported = await bucket.get(reportKey(pending.to)) !== null;
     if (!reported && owed === pending.to) left = pending;
     // Made if it landed, or if live.json names it: stopped before the log said so.
@@ -275,23 +321,26 @@ export async function openRelease(io, owed) {
  * publish rolled it back since; else liveDecision says whether it is made
  * live, a flip left for it included (its report was diffed against
  * `from`). Rejects when R2 does: the flip stays pending, and the check's
- * state names the snapshot, for the next check to finish.
+ * state names the snapshot (or a make's, the make: make.js), for the next
+ * check to finish. For "Make live" (`by` owner), one older than live.json's
+ * turns auto-live off first, when it is on.
  * @param {import('./check.js').IO} io
  * @param {Opened} opened
- * @param {import('./check.js').Report & {snapshot: string}} report a new snapshot's
+ * @param {import('./check.js').Report & {snapshot: string}} report a new snapshot's, or the make's
+ * @param {By} [by]
  * @returns {Promise<Flip>}
  */
-export async function makeLive(io, opened, report) {
+export async function makeLive(io, opened, report, by = 'auto') {
   const {bucket} = io;
   const to = report.snapshot;
   const resumed = opened.pending?.to === to ? opened.pending : null;
   const read = await readLive(bucket);
   const {live, etag} = read;
-  /** @type {(hold: Hold, pending: Pending | null, named?: Named, also?: {landed?: string}) => Flip} */
+  /** @type {(hold: Hold, pending: Pending | null, named?: Named, also?: {landed?: string, paused?: true}) => Flip} */
   const held = (hold, pending, named = read, also = {}) => ({release: {made: false, held: hold, live: named.live,
     ...(named.unreadable ? {unreadable: true} : {}), ...also}, log: opened.log, pending});
-  /** @type {(pending: Pending, log: Entry[], deploy: import('./deploy.js').Deploy | null) => Flip} */
-  const made = (pending, log, deploy) => ({release: {made: true, from: pending.from, deploy}, log, pending});
+  /** @type {(pending: Pending, log: Entry[], deploy: import('./deploy.js').Deploy | null, paused?: boolean) => Flip} */
+  const made = (pending, log, deploy, paused = false) => ({release: {made: true, from: pending.from, deploy, ...(paused ? {paused: true} : {})}, log, pending});
   /**
    * Step 3: the log with the flip, written (still pending) unless it has it.
    * @type {(pending: Pending) => Promise<Entry[]>}
@@ -314,19 +363,27 @@ export async function makeLive(io, opened, report) {
   // Made live, then published over by hand before its report (a rollback):
   // that stays, and settle logs the publish.
   if (resumed && landed(opened.log, resumed)) return held('older', resumed, read, {landed: resumed.at});
-  const hold = liveDecision(report, {live, log: opened.log, on: (await lastSwitch(bucket))?.on ?? false, hook: Boolean(io.hook)});
+  const on = (await lastSwitch(bucket))?.on ?? false;
+  const hold = liveDecision(report, {live, log: opened.log, on, hook: Boolean(io.hook)}, by);
   // A flip left pending and held now is cleared by settle.
   if (hold) return held(hold, resumed);
-  // liveDecision holds a snapshot unless live.json names the one diffed.
+  // liveDecision holds a snapshot unless live.json names the report's
+  // `live`: `from` null when it names none it can read.
+  const from = live;
+  // A rollback with "Make live" (rollsBack): paused before anything moves,
+  // so a make stopped or held from here on leaves it paused, as one that
+  // gets through does.
+  const paused = by === 'owner' && on && rollsBack(to, from);
+  if (paused) await setSwitch(bucket, false, io.now(), `"Make live" of ${to}, ${from === null ? 'with no live snapshot that can be read' : `older than ${from}`}`);
   /** @type {Pending} */
-  const pending = {at: io.now().toISOString(), from: /** @type {string} */ (live), to, by: 'auto'};
+  const pending = {at: io.now().toISOString(), from, to, by};
   await writeLog(bucket, {pending, log: opened.log});
   // live.json written since it was read (by hand): what it names now.
-  if (!await bucket.putIf(LIVE, liveText(to), etag)) return held('moved', pending, await readLive(bucket));
+  if (!await bucket.putIf(LIVE, liveText(to), etag)) return held('moved', pending, await readLive(bucket), paused ? {paused: true} : {});
   // Logged before the build is asked for: once a build of `to` may run, a
   // hand publish over it is a rollback that the next check keeps.
   const log = await logLanded(pending);
-  return made(pending, log, await build(io, to));
+  return made(pending, log, await build(io, to), paused);
 }
 
 /**

@@ -46,6 +46,12 @@
 // lets them run: each writes its own only if the state is still the one it
 // read (R2's onlyIf), so one runs and the other writes and sends nothing.
 //
+// "Make live" (make.js) takes the same lock: while it runs, the state is the
+// last check's with `making`, and a check writes and sends nothing. One
+// that was stopped leaves `making` there, and the next check reports it
+// (stoppedMake.js), once openRelease has finished its flip if it got as
+// far as live.json; the state names it until then.
+//
 // Memory: a Worker has 128 MB. The build holds the most (both languages'
 // files and the army), so it runs alone and only the army leaves it; the
 // live snapshot's army is built after (English only, unchecked) for the diff.
@@ -54,10 +60,11 @@ import {downloadSnapshot} from '../src/pipeline/armyApi.js';
 import {compactArmy} from '../src/pipeline/buildArmy.js';
 import {armyChangelog, versionRange} from '../src/pipeline/changelog.js';
 import {builtReport} from '../src/pipeline/report.js';
-import {LIVE, SNAPSHOT_ID, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime, wholeSnapshots} from '../src/pipeline/snapshot.js';
-import {message, reader, reportKey, stored} from './r2.js';
+import {LIVE, SnapshotIdSchema, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime, wholeSnapshots} from '../src/pipeline/snapshot.js';
+import {TimeSchema, message, reader, reportKey, stored} from './r2.js';
 import {makeLive, openRelease, settle} from './release.js';
 import {changeSummary, reportMail, utcTime} from './report.js';
+import {stoppedMake} from './stoppedMake.js';
 
 // The last check, for the status page and the next check.
 export const STATE = 'updater/state.json';
@@ -81,7 +88,7 @@ export const UNSENT_MAX = 30;
 const DIFF_TRIES = 3;
 const StateFields = v.object({
   // When the check began.
-  checkedAt: v.pipe(v.string(), v.isoTimestamp()),
+  checkedAt: TimeSchema,
   // unchanged: nothing new; changed: a new snapshot; failed: none could be
   // made; checking: asking the API; building: building and checking a new
   // snapshot. The last two are a check that runs, or one that was stopped
@@ -93,7 +100,7 @@ const StateFields = v.object({
   // it finishes (checking), or builds (building). After a check that
   // failed: what it was finishing (a snapshot, or the check that left
   // none whole), for the next.
-  snapshot: v.nullable(v.pipe(v.string(), v.regex(SNAPSHOT_ID))),
+  snapshot: v.nullable(SnapshotIdSchema),
   // The newest report (this check's or an earlier one's) and its subject.
   report: v.nullable(v.string()),
   subject: v.nullable(v.string()),
@@ -102,7 +109,13 @@ const StateFields = v.object({
   mailError: v.nullable(v.string()),
   // The reports whose emails weren't sent, oldest first (in the order they
   // were written), UNSENT_MAX at most: the next check sends each again.
-  unsent: v.optional(v.array(v.pipe(v.string(), v.regex(SNAPSHOT_ID)))),
+  unsent: v.optional(v.array(SnapshotIdSchema)),
+  // While "Make live" runs (make.js), which holds the lock: the snapshot it
+  // makes live, and when it began; the rest is the last check's state, as
+  // it was. Left by a make that was stopped, or that R2 failed in its flip
+  // or as it let go of the lock (make.js), until a check reports it;
+  // absent otherwise.
+  making: v.optional(v.object({snapshot: SnapshotIdSchema, at: TimeSchema})),
 });
 // A state from before `unsent` (2026-12-23) has one email not sent at most:
 // its newest report's, when it says why (mailError).
@@ -111,6 +124,7 @@ export const StateSchema = v.pipe(StateFields, v.transform(({unsent, ...state}) 
   unsent: unsent ?? (state.report !== null && state.mailError !== null ? [state.report] : []),
 })));
 /** @typedef {v.InferOutput<typeof StateSchema>} State */
+/** @typedef {NonNullable<State['making']>} Making */
 /** @typedef {Pick<State, 'report' | 'subject' | 'mailError' | 'unsent'>} Kept what a state keeps of the reports */
 // A stored report as the next check reads it, to send its email again.
 const StoredMailSchema = v.looseObject({mail: v.object({subject: v.string(), text: v.string()})});
@@ -121,19 +135,35 @@ const StoredMailSchema = v.looseObject({mail: v.object({subject: v.string(), tex
  * @returns {state is State}
  */
 const ran = (state) => state?.outcome === 'checking' || state?.outcome === 'building';
+/** When (ms since the epoch) the check `state` says runs can't be running any more; 0 when it says none runs. @param {State} state */
+const checkRunsUntil = (state) => (ran(state) ? Date.parse(state.checkedAt) + RUN_MS : 0);
+/** When (ms since the epoch) the make `making` can't be running any more. @param {Making} making */
+export const makeRunsUntil = (making) => Date.parse(making.at) + RUN_MS;
 /**
- * Whether the state is of a check that still runs at `at`.
+ * When (ms since the epoch) the check or the "Make live" `state` says runs
+ * can't be running any more; 0 when it says neither runs.
+ * @param {State} state
+ */
+export const runsUntil = (state) => Math.max(checkRunsUntil(state), state.making ? makeRunsUntil(state.making) : 0);
+/**
+ * Whether the state is of a check that still runs at `at`, a make aside.
+ * @param {State} state
+ * @param {Date} at
+ */
+export const checkRuns = (state, at) => at.getTime() < checkRunsUntil(state);
+/**
+ * Whether the state is of a check, or a "Make live", that still runs at `at`.
  * @param {State | null} state
  * @param {Date} at
  */
-export const isRunning = (state, at) => ran(state) && at.getTime() - Date.parse(state.checkedAt) < RUN_MS;
+export const isRunning = (state, at) => state !== null && at.getTime() < runsUntil(state);
 /**
  * When (ms since the epoch) a check asked for by hand may start after the
- * one `state` is of: once that one can't be running any more, and
- * MANUAL_GAP_MS after it began.
+ * one `state` is of: once that one, or a make, can't be running any more,
+ * and MANUAL_GAP_MS after the check began.
  * @param {State | null} state
  */
-export const manualFrom = (state) => (state === null ? 0 : Date.parse(state.checkedAt) + (ran(state) ? RUN_MS : MANUAL_GAP_MS));
+export const manualFrom = (state) => (state === null ? 0 : Math.max(runsUntil(state), Date.parse(state.checkedAt) + MANUAL_GAP_MS));
 
 /**
  * The R2 bucket khepri-army, as the updater reads and writes it.
@@ -196,7 +226,8 @@ export const armyBucket = (r2) => ({
  * @typedef {object} Report reports/<id>.json
  * @property {string} id the check's that found it: when it ran, as a snapshot id
  * @property {string} checkedAt
- * @property {'changed' | 'failed'} outcome a new snapshot, or a check that couldn't make one
+ * @property {'changed' | 'failed' | 'make'} outcome a new snapshot, a check that couldn't make one, or a
+ *   "Make live" (make.js: its id is the make's, its snapshot the one it made live, or not)
  * @property {string | null} snapshot the new snapshot (raw/<id>/); for a failed check, what an earlier check
  *   left that it was finishing (that check's id: its snapshot, or a check that left none whole), which the next
  *   check finishes
@@ -231,10 +262,11 @@ export async function newestSnapshot(bucket) {
 export const lastState = async (bucket) => stored(StateSchema, await bucket.get(STATE));
 /**
  * The last check's state and the ETag of the key that holds it (null when
- * there is no such key), for a check to write its own only over that one.
+ * there is no such key), for a check (or a make) to write its own only
+ * over that one.
  * @param {Bucket} bucket
  */
-async function taggedState(bucket) {
+export async function taggedState(bucket) {
   const object = await bucket.tagged(STATE);
   return {last: object && stored(StateSchema, object.text), etag: object?.etag ?? null};
 }
@@ -273,14 +305,14 @@ async function sinceLive(bucket, army, since) {
 }
 
 /**
- * The report on a new snapshot.
+ * The report on a new snapshot (or one "Make live" makes live: make.js).
  * @param {IO} io
  * @param {Found} found
  * @param {import('../src/pipeline/snapshot.js').Snapshot} snapshot
  * @param {string | null} since sinceLive's
  * @returns {Promise<Report>}
  */
-async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot, since) {
+export async function snapshotReport({bucket, build = buildSnapshot}, found, snapshot, since) {
   const {army, check} = await buildChecked(reader(bucket), snapshot, build);
   /** @type {Report} */
   const report = {...found, outcome: 'changed', snapshot: snapshot.id, live: null, version: null, check, changes: null, summary: null, error: null};
@@ -379,7 +411,7 @@ async function reportStopped(bucket, id, baseline, at) {
  * @param {Bucket} bucket
  * @param {Report} report
  */
-async function putReport(bucket, report) {
+export async function putReport(bucket, report) {
   const mail = reportMail(report);
   await bucket.put(reportKey(report.id), JSON.stringify({...report, mail}));
   return mail;
@@ -390,7 +422,7 @@ async function putReport(bucket, report) {
  * @param {string[]} unsent
  * @param {string} id
  */
-const andUnsent = (unsent, id) => (unsent.includes(id) ? unsent : [...unsent, id]);
+export const andUnsent = (unsent, id) => (unsent.includes(id) ? unsent : [...unsent, id]);
 /**
  * `kept` with the report a stopped check left (`reported`) as an email not
  * sent, and as the newest report, whose subject is read again from its
@@ -412,7 +444,7 @@ const andLeft = (kept, {reported, written = false}) => ({...kept,
  * stays in R2.
  * @param {string[]} unsent
  */
-function capped(unsent) {
+export function capped(unsent) {
   for (const old of unsent.slice(0, -UNSENT_MAX)) console.error(`${reportKey(old)}'s email is not sent again: more than ${UNSENT_MAX} were not sent`);
   return unsent.slice(-UNSENT_MAX);
 }
@@ -481,8 +513,12 @@ export async function check(io, {manual = false} = {}) {
   let owed = last?.snapshot ?? null;
   /** @type {string | null} */
   let baseline = owed === null ? null : last?.baseline ?? null;
+  // A "Make live" that was stopped (it can't be running: isRunning), named
+  // by this check's state until it is reported, for the next if this one
+  // stops first.
+  let making = last?.making;
   /** @param {Pick<State, 'outcome' | 'snapshot'>} running */
-  const stateText = (running) => JSON.stringify({checkedAt, baseline, ...running, ...kept});
+  const stateText = (running) => JSON.stringify({checkedAt, baseline, ...running, ...kept, ...(making ? {making} : {})});
   // The first write: the state that says this check runs, and still names
   // what the last left (built, unless the build is where it stopped). Only
   // over the state it read: when it isn't, another check that began at
@@ -510,20 +546,26 @@ export async function check(io, {manual = false} = {}) {
   /** @type {Report | null} */
   let report = null;
   try {
-    // A flip a stopped check left, and a hand publish, first (release.js).
+    // A flip a stopped check or make left, and a hand publish, first (release.js).
     opened = await openRelease(io, owed);
+    // A make that was stopped, made live or not as openRelease left it: its
+    // report, unless the make wrote one (stoppedMake.js).
+    const stopped = making ? await stoppedMake(bucket, making, opened.log, checkedAt) : null;
+    if (stopped?.report) await putReport(bucket, stopped.report);
+    const made = stopped && {reported: stopped.id, written: stopped.report !== null};
     const found = owed === null ? null : await leftBehind(bucket, /** @type {State} */ (last), owed);
     // A check that left neither a whole snapshot nor a report: this one
     // writes its report, and sends its email with those not sent.
     const left = found && 'stopped' in found ? {reported: await reportStopped(bucket, found.stopped, baseline, checkedAt), written: true} : found;
     if (!left || 'reported' in left) owed = null;
     // The emails not sent, again; with a stopped check's report (its own, or
-    // the one just written), its email last: the check was stopped before it
-    // could say it went. Each is tried before the oldest past UNSENT_MAX is
-    // dropped.
-    const resend = left && 'reported' in left ? andLeft(kept, left) : kept;
+    // the one just written), then a stopped make's (it began after that
+    // check), their emails last: they were stopped before they could say
+    // they went. Each is tried before the oldest past UNSENT_MAX is dropped.
+    const resend = [left && 'reported' in left ? left : null, made].reduce((k, l) => (l ? andLeft(k, l) : k), kept);
     const sent = await sendAgain(io, resend);
     kept = {...sent, unsent: capped(sent.unsent)};
+    making = undefined;
     // Said at once whenever it had something to send, even if none went, so
     // a check stopped from here on doesn't send again those that went. A
     // state R2 doesn't take doesn't stop the check: at worst, the next sends
@@ -568,8 +610,10 @@ export async function check(io, {manual = false} = {}) {
   if (flip) await settle(io, flip);
   /** @type {State} */
   // A failed check's state names what it was finishing, for the next.
-  const state = {checkedAt, outcome: report.outcome, baseline, snapshot: report.outcome === 'failed' ? report.snapshot : null, report: report.id, subject: mail.subject,
-    mailError: mailError ?? kept.mailError, unsent: mailError === null ? kept.unsent : capped(andUnsent(kept.unsent, report.id))};
+  const state = {checkedAt, outcome: report.outcome === 'failed' ? 'failed' : 'changed', baseline, snapshot: report.outcome === 'failed' ? report.snapshot : null,
+    report: report.id, subject: mail.subject, mailError: mailError ?? kept.mailError, unsent: mailError === null ? kept.unsent : capped(andUnsent(kept.unsent, report.id)),
+    // Still to report when this check failed before it could.
+    ...(making ? {making} : {})};
   await bucket.put(STATE, JSON.stringify(state));
   return state;
 }
