@@ -13,6 +13,7 @@
 import {CARD_PARAM, decodeCard, encodeCard, leadingSide, previewDescription, previewTitle} from '../src/share/card.js';
 import {initSync, calculate as wasmCalculate} from '../src/engine/wasm/khepri_engine.js';
 import engineWasm from '../src/engine/wasm/khepri_engine_bg.wasm';
+import {IMMUTABLE} from './cacheControl.js';
 import {CARD_H, CARD_W, renderCard, renderDefault} from './card.js';
 import {cardFromSetup} from './setupCard.js';
 import {SIDE_COLOR} from '../src/results/ramp.js';
@@ -24,8 +25,6 @@ const runEngine = /** @type {import('../src/types.js').RunEngine} */ (wasmCalcul
 const IMAGE_PATH = '/og/v1/';
 // Discord's embed stripe: the side that does better.
 const {active: ACTIVE, reactive: REACTIVE} = SIDE_COLOR;
-// The numbers in an image URL never change, so caches may keep it for good.
-const IMMUTABLE = 'public, max-age=31536000, immutable';
 
 /** @typedef {import('../src/share/card.js').Card} Card */
 
@@ -133,6 +132,7 @@ export async function previewImage(request, env, ctx, url) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const png = card ? await renderCard(env, card) : await renderDefault();
+  // The numbers in an image URL never change, so caches may keep it for good.
   const response = new Response(png, {headers: {'content-type': 'image/png', 'cache-control': IMMUTABLE}});
   ctx.waitUntil(cache.put(request, response.clone()));
   return response;

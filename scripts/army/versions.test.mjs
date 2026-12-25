@@ -1,0 +1,250 @@
+// Run with: yarn test:js
+// An older version of the army data as a build ships it (versions.mjs): its
+// files, made from the tests' fixture, and the order versions are built in.
+// Which snapshots are older versions: source.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {splitNames, withNames} from '../../src/army/localize.js';
+import {army} from '../../src/army/testArmy.mjs';
+import {searchIndex} from '../../src/search/indexes.js';
+import {VERSIONS_DIR} from '../../src/army/versions.js';
+import {r2Store} from './r2.mjs';
+import {VERSION_CAP, VERSION_TRIES} from './source.mjs';
+import {VERSIONS_CACHE, buildVersions, missingFiles, versionFiles} from './versions.mjs';
+
+/** @type {import('../../src/types.js').NamesFile} */
+const namesEs = JSON.parse(readFileSync(new URL('../../src/army/names.es.json', import.meta.url), 'utf8'));
+// The fixture as vite.config.js loadArmyData reads a version.
+/** @param {Record<string, import('../../src/types.js').NamesFile>} [names] */
+const armyData = (names = {es: namesEs}) => ({army, names, split: splitNames(army), searchIndex});
+const ID = '20261214T090000Z';
+
+/** @param {ReturnType<typeof versionFiles>} built */
+const texts = ({assets}) => new Map(assets.map(({fileName, text}) => [fileName, text]));
+
+test('an older version\'s files hold what the live modules do: the core with each language\'s names is army.json in it, and each search index is its language\'s', () => {
+  const built = versionFiles(ID, armyData());
+  const files = texts(built);
+  const read = (/** @type {string} */ path) => JSON.parse(/** @type {string} */ (files.get(path.slice(1))));
+  const core = read(built.files.core);
+  const {lang, terms, ...english} = withNames(core, read(built.files.names.en), 'en');
+  assert.deepEqual(english, army);
+  assert.deepEqual(withNames(core, read(built.files.names.es), 'es'), withNames(splitNames(army).core, namesEs, 'es'));
+  assert.deepEqual(read(built.files.search.en), searchIndex(army, 'en'));
+  assert.deepEqual(read(built.files.search.es), searchIndex(army, 'es', namesEs));
+  // Each is under /army/<id>/, named by what it is and its hash, minified.
+  assert.deepEqual(Object.keys(built.files.names), ['en', 'es']);
+  for (const path of [built.files.core, ...Object.values(built.files.names), ...Object.values(built.files.search)]) {
+    assert.match(path, /^\/army\/20261214T090000Z\/(core|names\.(en|es)|search\.(en|es))\.[A-Za-z0-9_-]{8}\.json$/);
+  }
+  assert.equal(built.assets.length, 5);
+  assert.ok(built.assets.every(({text}) => !text.includes('\n')), 'minified');
+});
+
+test('a file\'s name changes with its content, and only then', () => {
+  const before = versionFiles(ID, armyData());
+  assert.deepEqual(versionFiles(ID, armyData()), before, 'the same data, the same names');
+  // One Spanish unit renamed: its names file and its index change, nothing else.
+  const [unit] = Object.keys(namesEs.units ?? {});
+  const renamed = {...namesEs, units: {...namesEs.units, [unit]: {...namesEs.units?.[unit], name: 'Otro nombre'}}};
+  const after = versionFiles(ID, armyData({es: /** @type {import('../../src/types.js').NamesFile} */ (renamed)}));
+  const name = (/** @type {string} */ path) => path.replace(/\.[^.]+\.json$/, '');
+  const pairs = before.assets.map((b, i) => [b, after.assets[i]]);
+  assert.deepEqual(pairs.filter(([b, a]) => b.fileName !== a.fileName).map(([b]) => name(b.fileName)), ['army/20261214T090000Z/names.es', 'army/20261214T090000Z/search.es']);
+  for (const [b, a] of pairs) assert.equal(b.fileName === a.fileName, b.text === a.text, b.fileName);
+});
+
+test('the service worker keeps a version\'s file, and only that: a 200 that is JSON, under VERSIONS_DIR', async () => {
+  // Each function as the service worker has it: its text, made again where
+  // nothing of this module is in scope.
+  const inServiceWorker = (/** @type {Function} */ f) => new Function(`return ${f}`)();
+  const urlPattern = inServiceWorker(VERSIONS_CACHE.urlPattern);
+  const at = (/** @type {string} */ path) => ({url: new URL(`https://example.com${path}`)});
+  const {files} = versionFiles(ID, armyData());
+  for (const path of [files.core, ...Object.values(files.names), ...Object.values(files.search)]) assert.ok(urlPattern(at(path)), path);
+  assert.ok(urlPattern(at(`/${VERSIONS_DIR}/x`)));
+  assert.ok(!urlPattern(at('/assets/army-core-AbCd1234.js')));
+  const cacheWillUpdate = inServiceWorker(VERSIONS_CACHE.options.plugins[0].cacheWillUpdate);
+  const json = new Response('{}', {headers: {'content-type': 'application/json'}});
+  assert.equal(await cacheWillUpdate({response: json}), json);
+  const charset = new Response('{}', {headers: {'content-type': 'application/json; charset=utf-8'}});
+  assert.equal(await cacheWillUpdate({response: charset}), charset);
+  // The index.html the site's assets answer a missing path with, and a 404.
+  assert.equal(await cacheWillUpdate({response: new Response('<!doctype html>', {headers: {'content-type': 'text/html; charset=utf-8'}})}), null);
+  assert.equal(await cacheWillUpdate({response: new Response('Not found', {status: 404, headers: {'content-type': 'application/json'}})}), null);
+});
+
+// A source as source.mjs opens it, with its older versions given here.
+/**
+ * @param {import('./source.mjs').OpenVersion[]} older
+ * @param {{broken?: string[], cap?: number, taken?: string[]}} [how] broken: ids whose
+ *   manifest can't be read, before the others; cap: the build's (VERSION_CAP);
+ *   taken: each id the build takes, as it takes it
+ * @returns {import('./source.mjs').OpenSource}
+ */
+const sourceOf = (older, {broken = [], cap = VERSION_CAP.build, taken = []} = {}) => ({
+  id: '20261221T111622Z',
+  date: '2026-12-21',
+  label: 'snapshot 20261221T111622Z (R2 khepri-army)',
+  builtFrom: {data: 'r2', snapshot: '20261221T111622Z'},
+  files: async () => ({}),
+  cap,
+  older: async function* (onBroken) {
+    taken.push('list');
+    for (const id of broken) onBroken(id, new Error(`raw/${id}/manifest.json: fetchedAt: Invalid type`));
+    for (const version of older) {
+      taken.push(version.id);
+      yield version;
+    }
+  },
+});
+/** @param {string} id @param {string} date */
+const older = (id, date) => ({id, date, files: async () => ({})});
+
+test('buildVersions: the live one, then each older one built in turn; one that doesn\'t build, or whose manifest can\'t be read, is left out and recorded', async () => {
+  /** @type {string[]} */
+  const log = [];
+  let clock = 0;
+  const {versions, assets, builtFrom} = await buildVersions(sourceOf([older(ID, '2026-12-14'), older('20261207T090000Z', '2026-12-07')], {broken: ['20261130T090000Z']}), {
+    live: async () => { log.push('live'); },
+    build: async (version) => {
+      log.push(`build ${version.id}`);
+      if (version.id !== ID) throw new Error(`Army snapshot ${version.id} doesn't build:\n1 problem(s)`);
+      clock += 9500;
+      return versionFiles(version.id, armyData());
+    },
+    log: (line) => log.push(line),
+    warn: (line) => log.push(`warn ${line}`),
+    now: () => clock,
+  });
+  assert.deepEqual(versions.map(({id, date, files}) => [id, date, Boolean(files)]), [['20261221T111622Z', '2026-12-21', false], [ID, '2026-12-14', true]]);
+  assert.equal(assets.length, 5);
+  assert.deepEqual(builtFrom, {data: 'r2', snapshot: '20261221T111622Z', older: [ID], dropped: [
+    {id: '20261130T090000Z', error: 'raw/20261130T090000Z/manifest.json: fetchedAt: Invalid type'},
+    {id: '20261207T090000Z', error: 'Army snapshot 20261207T090000Z doesn\'t build:\n1 problem(s)'},
+  ]});
+  assert.deepEqual(log, [
+    'warn Army data: older version 20261130T090000Z left out: raw/20261130T090000Z/manifest.json: fetchedAt: Invalid type',
+    'live', `build ${ID}`, `Army data: older version ${ID} (2026-12-14) built in 9.5 s`,
+    'live', 'build 20261207T090000Z', 'warn Army data: older version 20261207T090000Z left out: Army snapshot 20261207T090000Z doesn\'t build:\n1 problem(s)',
+  ]);
+});
+
+test('buildVersions: a live one that doesn\'t build stops it before any older one is built', async () => {
+  /** @type {string[]} */
+  const built = [];
+  await assert.rejects(buildVersions(sourceOf([older(ID, '2026-12-14')]), {
+    live: async () => { throw new Error('Army snapshot 20261221T111622Z doesn\'t build:\n2 problem(s)'); },
+    build: async (version) => { built.push(version.id); return versionFiles(version.id, armyData()); },
+  }), /^Error: Army snapshot 20261221T111622Z doesn't build/);
+  assert.deepEqual(built, []);
+});
+
+test('buildVersions with no older version builds nothing: the list is the live one\'s id and date', async () => {
+  let asked = 0;
+  const {versions, assets, builtFrom} = await buildVersions(sourceOf([]), {
+    live: async () => { asked++; },
+    build: async () => { throw new Error('not asked'); },
+  });
+  assert.deepEqual(versions, [{id: '20261221T111622Z', date: '2026-12-21'}]);
+  assert.deepEqual(assets, []);
+  assert.deepEqual(builtFrom, {data: 'r2', snapshot: '20261221T111622Z', older: [], dropped: []});
+  assert.equal(asked, 0, 'the live data is built by the modules that need it, not for the list');
+});
+
+// Older versions with a day's ids, newest first, from the 20th down; those
+// named in `failing` don't build.
+const days = (/** @type {number} */ n) => Array.from({length: n}, (_, i) => older(`202612${String(20 - i).padStart(2, '0')}T090000Z`, `2026-12-${String(20 - i).padStart(2, '0')}`));
+/** @param {Set<string>} failing */
+const buildingBut = (failing) => async (/** @type {import('./source.mjs').OpenVersion} */ version) => {
+  if (failing.has(version.id)) throw new Error(`Army snapshot ${version.id} doesn't build:\n1 problem(s)`);
+  return {files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: []};
+};
+
+test('buildVersions ships the cap in versions that build: one left out is made up for with the next older one, and no more is read', async () => {
+  const [a, b, c, d, e] = days(5);
+  /** @type {string[]} */
+  const taken = [];
+  const {versions, builtFrom} = await buildVersions(sourceOf([a, b, c, d, e], {cap: 4, taken}), {live: async () => {}, build: buildingBut(new Set([b.id]))});
+  assert.deepEqual(versions.map(({id}) => id), ['20261221T111622Z', a.id, c.id, d.id]);
+  assert.deepEqual(builtFrom.dropped.map(({id}) => id), [b.id]);
+  assert.deepEqual(taken, ['list', a.id, b.id, c.id, d.id], 'e not taken: its manifest isn\'t read');
+});
+
+test('buildVersions builds VERSION_TRIES times the cap at most, the live one and those that fail included: a run of broken snapshots ends it', async () => {
+  assert.equal(VERSION_TRIES, 2);
+  const cap = VERSION_CAP.preview;
+  const [a, b, c, d] = days(4);
+  // The live one and three that don't build: four builds, so d isn't built,
+  // nor its manifest read.
+  /** @type {string[]} */
+  const taken = [];
+  const run = await buildVersions(sourceOf([a, b, c, d], {cap, taken}), {live: async () => {}, build: buildingBut(new Set([a.id, b.id, c.id]))});
+  assert.deepEqual(run.versions.map(({id}) => id), ['20261221T111622Z']);
+  assert.deepEqual(run.builtFrom.dropped.map(({id}) => id), [a.id, b.id, c.id]);
+  assert.deepEqual(taken, ['list', a.id, b.id, c.id]);
+});
+
+test('buildVersions: a manifest that can\'t be read costs no build, so a run of them doesn\'t keep a good older one out', async () => {
+  // The review of PR #151's case: a preview, the live one, six folders whose
+  // manifest is {}, then one that builds. All six are read before it anyway.
+  const broken = days(6).map(({id}) => id);
+  const a = older(ID, '2026-12-14');
+  /** @type {string[]} */
+  const built = [];
+  const run = await buildVersions(sourceOf([a], {cap: VERSION_CAP.preview, broken}), {
+    live: async () => {},
+    build: async (version) => { built.push(version.id); return buildingBut(new Set())(version); },
+  });
+  assert.deepEqual(run.versions.map(({id}) => id), ['20261221T111622Z', a.id]);
+  assert.deepEqual(run.builtFrom.dropped.map(({id}) => id), broken);
+  assert.deepEqual(built, [a.id]);
+});
+
+test('buildVersions with a cap of 1 (the dev server) doesn\'t list the older ones', async () => {
+  /** @type {string[]} */
+  const taken = [];
+  const {versions} = await buildVersions(sourceOf(days(2), {cap: VERSION_CAP.serve, taken}), {live: async () => {}, build: buildingBut(new Set())});
+  assert.deepEqual(versions.map(({id}) => id), ['20261221T111622Z']);
+  assert.deepEqual(taken, []);
+});
+
+// R2's errors as r2Store throws them, after its retries.
+/** @param {() => Response} answer */
+const r2Error = (answer) => r2Store({accountId: 'acc', accessKeyId: 'id', secretAccessKey: 'secret'},
+  {fetch: /** @type {typeof fetch} */ (async () => answer()), wait: async () => {}}).get('raw/20261219T090000Z/units/es/104.json').then(() => assert.fail('no error'), (e) => e);
+const refused = () => new Response('<Error><Code>AccessDenied</Code></Error>', {status: 403, statusText: 'Forbidden'});
+const unavailable = () => new Response('<Error><Code>InternalError</Code></Error>', {status: 500, statusText: 'Internal Server Error'});
+const down = () => { throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND')}); };
+const missing = () => new Response('<Error><Code>NoSuchKey</Code></Error>', {status: 404});
+
+test('buildVersions stops on R2 failing while it copies an older version (refused, failing, out of reach); a file missing from R2 leaves that version out', async () => {
+  const [a, b] = days(2);
+  for (const answer of [refused, unavailable, down]) {
+    const error = await r2Error(answer);
+    await assert.rejects(buildVersions(sourceOf([a, b]), {live: async () => {}, build: async () => { throw error; }}), (e) => e === error, error.message);
+  }
+  const notThere = await r2Error(missing);
+  /** @type {string[]} */
+  const built = [];
+  const {versions, builtFrom} = await buildVersions(sourceOf([a, b]), {
+    live: async () => {},
+    build: async (version) => {
+      built.push(version.id);
+      if (version.id === a.id) throw notThere;
+      return buildingBut(new Set())(version);
+    },
+  });
+  assert.deepEqual(versions.map(({id}) => id), ['20261221T111622Z', b.id]);
+  assert.deepEqual(builtFrom.dropped, [{id: a.id, error: 'raw/20261219T090000Z/units/es/104.json is not in R2 khepri-army'}]);
+});
+
+test('missingFiles: the files the list names that the build didn\'t write', () => {
+  const built = versionFiles(ID, armyData());
+  const versions = [{id: '20261221T111622Z', date: '2026-12-21'}, {id: ID, date: '2026-12-14', files: built.files}];
+  const written = built.assets.map(({fileName}) => fileName);
+  assert.deepEqual(missingFiles(versions, [...written, 'index.html']), []);
+  assert.deepEqual(missingFiles(versions, written.filter((name) => !name.includes('/search.es.'))), [built.files.search.es]);
+  assert.deepEqual(missingFiles(versions, []).length, 5);
+});

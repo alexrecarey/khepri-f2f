@@ -22,17 +22,26 @@ Worker of its own (`updater/wrangler.jsonc`), deployed by hand (README
 
 - `build:production` sets `ARMY_DATA=r2`: R2's live snapshot or nothing.
   Without the key the build stops and the site stays as it was
-  (`scripts/army/source.mjs`).
+  (`scripts/army/source.mjs`). It also builds older snapshots as versions
+  of the army data (README "Updating the Army data"): the last 11 that
+  build, building 23 at most, each one listed and read with the same key
+  (Object Read lists too). Each took 5.5-7.2 s in a local build (PR #151);
+  Workers Builds hasn't built one yet, as R2 had none to build. An older
+  one that doesn't build is left out; the live one failing stops the
+  build, and so does R2 failing to answer.
 - `build:preview` sets `PREVIEW=1`: the dev tools, and R2's data with the
-  key, else the tests' fixture with a warning.
+  key (the live snapshot and the one before it), else the tests' fixture
+  with a warning.
 - `deploy:production` / `deploy:preview` run `wrangler deploy` / `wrangler
   preview` (the version `scripts/crests/config.mjs` pins) with the message
-  `<sha7> army <snapshot>`: the commit from `scripts/commit.mjs`, which
-  About shows too, and the army data from the record each build writes of
-  the data it built (`dist-worker/army-source.json`, `scripts/army/source.mjs`
-  `BUILT_FROM`). Production refuses a build that record doesn't name as
-  R2's snapshot, the fixture or a folder included
-  (`scripts/cloudflare/deploy.mjs`).
+  `<sha7> army <snapshot>`, plus ` +<n> older` and `, <m> dropped` when
+  the build made older versions or left some out: the commit from
+  `scripts/commit.mjs`, which About shows too, and the army data from the
+  record each build writes of the data it built
+  (`dist-worker/army-source.json`, `scripts/army/source.mjs` `BUILT_FROM`;
+  `dropped` there says why each was left out). Production refuses a build
+  that record doesn't name as R2's snapshot, the fixture or a folder
+  included (`scripts/cloudflare/deploy.mjs`).
 
 ## Settings
 
@@ -46,7 +55,7 @@ them, secrets left out.
 | Build command | `yarn build:production` | `yarn build:preview` |
 | Deploy / Preview command | `yarn deploy:production` | `yarn deploy:preview` |
 | Root directory | `/` | `/` |
-| Build variables | `CLOUDFLARE_ACCOUNT_ID`; secrets `ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY` (the read-only key on khepri-army the GitHub secrets hold) | the same three, so previews show the live data as before |
+| Build variables | `CLOUDFLARE_ACCOUNT_ID`; secrets `ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY` (the read-only key on khepri-army the GitHub secrets hold, which also lists raw/ for the older versions) | the same three, so previews show the live data as before, and the version before it |
 | Build watch paths | include `*`, exclude nothing: every commit gets a build, which preview-url.sh waits for | the same |
 | Build cache, API token | on; the generated build token | the same |
 | Deploy hook | one on `main`; its URL is a secret, the owner's and the army updater's (`DEPLOY_HOOK`, which a check POSTs to once it makes a release live, and "Rebuild now" too; README "The army updater") | none |

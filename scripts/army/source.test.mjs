@@ -6,11 +6,15 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey} from '../../src/pipeline/snapshot.js';
+import {createHash} from 'node:crypto';
+import {LIVE, factionPath, makeManifest, metadataPath, snapshotKey, snapshotTime, wholeSnapshots} from '../../src/pipeline/snapshot.js';
 import {deployMessage} from '../cloudflare/deploy.mjs';
-import {r2Store} from './r2.mjs';
-import {armyData, openArmySource} from './source.mjs';
+import {r2Credentials, r2Store} from './r2.mjs';
+import {VERSION_CAP, armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
+import {buildVersions, versionFiles} from './versions.mjs';
+import {splitNames} from '../../src/army/localize.js';
+import {searchIndex} from '../../src/search/indexes.js';
 
 const KEY = {CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id', ARMY_R2_SECRET_ACCESS_KEY: 'secret'};
 
@@ -58,6 +62,7 @@ test('the fixture is army.json and names.es.json as committed, dated by army.jso
   assert.equal(source.date, JSON.parse(army).generatedAt.slice(0, 10));
   assert.equal(source.warning, undefined);
   assert.deepEqual(source.builtFrom, {data: 'fixture'});
+  assert.equal(source.cap, 1, 'one version');
   const files = await source.files();
   assert.deepEqual(Object.keys(files), ['army.json', 'names.es.json']);
   assert.equal(files['army.json'], army);
@@ -132,25 +137,77 @@ test('a snapshot folder is built by the build, and one that doesn\'t build stops
 });
 
 /**
+ * What R2 does instead of answering from the bucket, for what is asked (a
+ * key, or `list <prefix>`): nothing (null), be out of reach ('down'), or
+ * answer this.
+ * @typedef {(asked: string) => null | 'down' | Response} Trouble
+ */
+/**
  * R2 as r2Store reads it, over a fetch that answers from `bucket` (a key that
  * isn't there is a 404, as R2 answers it), and the folder it copies to.
+ * `trouble` can be changed once it is open (setTrouble).
  * @param {import('node:test').TestContext} t
  * @param {Map<string, string>} bucket
+ * @param {{trouble?: Trouble, build?: import('./source.mjs').SourceIO['build']}} [how]
  */
-async function fromR2(t, bucket, {down = false, build = /** @type {import('./source.mjs').SourceIO['build']} */ (undefined)} = {}) {
+async function fromR2(t, bucket, {trouble = () => null, build} = {}) {
   const copy = await tempDir(t);
   /** @type {string[]} */
   const asked = [];
+  let now = trouble;
   const fetchFn = /** @type {typeof fetch} */ (async (url) => {
-    const key = String(url).replace(/^.*\/khepri-army\//, '');
-    asked.push(key);
-    if (down) throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND')});
+    const {pathname, searchParams} = new URL(String(url));
+    const list = searchParams.has('list-type');
+    const prefix = searchParams.get('prefix') ?? '';
+    const key = pathname.replace(/^\/khepri-army\/?/, '');
+    const what = list ? `list ${prefix}` : key;
+    asked.push(what);
+    const instead = now(what);
+    if (instead === 'down') throw new TypeError('fetch failed', {cause: new Error('getaddrinfo ENOTFOUND')});
+    if (instead) return instead;
+    // A list (ListObjectsV2), in one page: the folders under the prefix.
+    if (list) {
+      const folders = new Set([...bucket.keys()].filter((k) => k.startsWith(prefix) && k.indexOf('/', prefix.length) > 0)
+        .map((k) => k.slice(0, k.indexOf('/', prefix.length) + 1)));
+      return new Response(`<ListBucketResult><Prefix>${prefix}</Prefix><IsTruncated>false</IsTruncated>` +
+        `${[...folders].map((f) => `<CommonPrefixes><Prefix>${f}</Prefix></CommonPrefixes>`).join('')}</ListBucketResult>`);
+    }
     const text = bucket.get(key);
     return text == null ? new Response('<Error><Code>NoSuchKey</Code></Error>', {status: 404}) : new Response(text);
   });
   const r2 = (/** @type {Parameters<typeof r2Store>[0]} */ credentials) => r2Store(credentials, {fetch: fetchFn, wait: async () => {}});
-  return {open: () => openArmySource(KEY, {r2, r2Copy: copy, build}), copy, asked};
+  return {
+    open: (/** @type {Record<string, string>} */ env = {}) => openArmySource({...KEY, ...env}, {r2, r2Copy: copy, build}),
+    copy, asked, bucket: r2(/** @type {Parameters<typeof r2Store>[0]} */ (r2Credentials(KEY))),
+    setTrouble: (/** @type {Trouble} */ trouble) => { now = trouble; },
+  };
 }
+
+// A download that stopped: a folder with a file and no manifest.
+const STOPPED = '20261222T052300Z';
+const stoppedFile = snapshotKey(STOPPED, factionPath('en', 101));
+/** @param {import('./store.mjs').Reader} store */
+async function wholeIds(store) {
+  const ids = [];
+  for await (const {id} of wholeSnapshots({folders: store.folders, get: store.find})) ids.push(id);
+  return ids;
+}
+
+test('a folder and R2 each list their folders, and find answers null for a key that isn\'t there: a folder without a manifest isn\'t a whole snapshot', async (t) => {
+  const dir = await tempDir(t);
+  const folder = dirStore(dir);
+  assert.deepEqual(await folder.folders('raw/'), [], 'no raw/ yet: no folders');
+  for (const [key, text] of [...snapshot, [stoppedFile, '{}']]) await folder.put(key, text);
+  assert.deepEqual((await folder.folders('raw/')).sort(), [ID, STOPPED]);
+  assert.equal(await folder.find(snapshotKey(STOPPED, 'manifest')), null);
+  assert.equal(await folder.find(LIVE), snapshot.get(LIVE));
+  assert.deepEqual(await wholeIds(folder), [ID]);
+
+  const r2 = await fromR2(t, new Map([...snapshot, [stoppedFile, '{}']]));
+  assert.deepEqual((await r2.bucket.folders('raw/')).sort(), [ID, STOPPED]);
+  assert.equal(await r2.bucket.find(snapshotKey(STOPPED, 'manifest')), null);
+  assert.deepEqual(await wholeIds(r2.bucket), [ID]);
+});
 
 test('a build from R2 copies the live snapshot to its own folder, checked, with its manifest and live.json, then builds it', async (t) => {
   const r2 = await fromR2(t, snapshot);
@@ -186,9 +243,12 @@ test('a build from R2 that passes returns the files the build made, from the cop
   const source = await r2.open();
   const files = await source.files();
   assert.deepEqual(files, {'army.json': snapshot.get(EN), 'names.es.json': '{}'});
-  // What the build records (vite.config.js), and production deploys it.
+  // What the build records (vite.config.js, through buildVersions: R2 holds
+  // no older snapshot), and production deploys it.
   assert.deepEqual(source.builtFrom, {data: 'r2', snapshot: ID});
-  assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(source.builtFrom)), '3c8e386 army 20261221T111622Z');
+  const {builtFrom} = await buildVersions(source, {live: async () => {}, build: async () => { throw new Error('no older one'); }});
+  assert.deepEqual(builtFrom, {data: 'r2', snapshot: ID, older: [], dropped: []});
+  assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(builtFrom)), '3c8e386 army 20261221T111622Z');
   assert.deepEqual(built, [ID]);
   // R2 was asked for each file once, to copy it; the build read the copy.
   assert.equal(r2.asked.filter((k) => k === EN).length, 1);
@@ -212,6 +272,249 @@ test('a file missing from R2 stops the build with its key', async (t) => {
 });
 
 test('R2 out of reach stops the build, and says how to build without it', async (t) => {
-  const r2 = await fromR2(t, snapshot, {down: true});
+  const r2 = await fromR2(t, snapshot, {trouble: () => 'down'});
   await assert.rejects(r2.open(), /^R2Unreachable: R2 khepri-army unreachable for live\.json after 4 tries .*\nTo build without R2: ARMY_DATA=\.cache\/army-r2/);
+});
+
+// ---- The older versions a build ships beside the live one ----
+
+/**
+ * The cut's snapshot again under another id, with one army's file edited
+ * (by `tag`: two copies with the same tag hold the same files) and its
+ * manifest made again: another version of the data, as a release that
+ * changed one army is. With a null tag, the live snapshot's files as they
+ * are.
+ * @param {string} id
+ * @param {string | null} [tag]
+ */
+async function copyOf(id, tag = id) {
+  const edited = snapshotKey(id, factionPath('es', 104));
+  /** @type {Map<string, string>} */
+  const texts = new Map([...files].map(([key, text]) => [key.replace(`raw/${ID}/`, `raw/${id}/`), text]));
+  if (tag !== null) {
+    const army = JSON.parse(/** @type {string} */ (texts.get(edited)));
+    texts.set(edited, JSON.stringify({...army, version: `${army.version} ${tag}`}));
+  }
+  const made = await makeManifest(async (key) => /** @type {string} */ (texts.get(key)), {...base, fetchedAt: snapshotTime(id)});
+  return new Map([...texts, [snapshotKey(id, 'manifest'), `${JSON.stringify(made)}\n`]]);
+}
+/**
+ * @param {import('./source.mjs').OpenSource} source
+ * @param {(id: string, error: Error) => void} [onBroken]
+ */
+async function olderOf(source, onBroken = (id, error) => { throw new Error(`${id} reported broken: ${error.message}`); }) {
+  const versions = [];
+  for await (const version of source.older(onBroken)) versions.push(version);
+  return versions;
+}
+/** @param {import('node:test').TestContext} t @param {Map<string, string>[]} maps */
+async function folderOf(t, ...maps) {
+  const dir = await tempDir(t);
+  const store = dirStore(dir);
+  for (const map of maps) for (const [key, text] of map) await store.put(key, text);
+  return dir;
+}
+const [NEWER, OLDER, FAILING, TWIN, SAME_AS_LIVE, OLDEST] =
+  ['20261224T090000Z', '20261214T090000Z', '20261213T090000Z', '20261212T090000Z', '20261210T090000Z', '20261207T090000Z'];
+/** @param {string} id */
+const editedVersion = async (id) => JSON.parse(/** @type {string} */ ((await copyOf(id)).get(snapshotKey(id, factionPath('es', 104))))).version;
+
+test('a build opens the older snapshots too: the whole ones before live, newest first, each dated by its fetch, none newer than live', async (t) => {
+  const dir = await folderOf(t, snapshot, await copyOf(NEWER), await copyOf(OLDER), await copyOf(OLDEST), new Map([[stoppedFile, '{}']]));
+  const source = await openArmySource({ARMY_DATA: dir});
+  assert.equal(source.id, ID, 'live.json still names the live one');
+  assert.deepEqual((await olderOf(source)).map(({id, date}) => [id, date]), [[OLDER, '2026-12-14'], [OLDEST, '2026-12-07']]);
+  // The seed and one edited copy of it: both.
+  const two = await openArmySource({ARMY_DATA: await folderOf(t, snapshot, await copyOf(OLDER))});
+  assert.deepEqual((await olderOf(two)).map(({id}) => id), [OLDER]);
+  // One alone: nothing older.
+  assert.deepEqual(await olderOf(await openArmySource({ARMY_DATA: await folderOf(t, snapshot)})), []);
+});
+
+// Thirteen older snapshots, each with files of its own: their manifests
+// alone, as the list reads no other file.
+const MANY = Array.from({length: 13}, (_, i) => `202612${String(i + 1).padStart(2, '0')}T090000Z`);
+const manifests = new Map(MANY.map((id) => {
+  const {files: held, ...rest} = JSON.parse(manifest);
+  const own = {...held, [factionPath('en', 101)]: {sha256: createHash('sha256').update(id).digest('hex'), bytes: 1}};
+  return [snapshotKey(id, 'manifest'), JSON.stringify({...rest, fetchedAt: snapshotTime(id), files: own})];
+}));
+
+// The versions a build ships from `source` (buildVersions), each older one
+// built by `build`: by default, one that builds without reading a file.
+/**
+ * @param {import('./source.mjs').OpenSource} source
+ * @param {(version: import('./source.mjs').OpenVersion) => Promise<unknown>} [build]
+ */
+const shipped = (source, build = async () => {}) => buildVersions(source, {
+  live: async () => {},
+  build: async (version) => {
+    await build(version);
+    return {files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: []};
+  },
+});
+const ids = async (/** @type {ReturnType<typeof shipped>} */ built) => (await built).versions.map(({id}) => id);
+// Each older one built from its files, as the build does.
+const copied = (/** @type {import('./source.mjs').OpenVersion} */ version) => version.files();
+
+test('a build ships 12 versions at most, live included; a preview (PREVIEW=1) live and the one before it; the dev server live alone', async (t) => {
+  assert.deepEqual(VERSION_CAP, {build: 12, preview: 2, serve: 1});
+  const dir = await folderOf(t, snapshot, manifests);
+  const newestFirst = [...MANY].reverse();
+  const build = await openArmySource({ARMY_DATA: dir});
+  assert.equal(build.cap, 12);
+  assert.deepEqual(await ids(shipped(build)), [ID, ...newestFirst.slice(0, 11)]);
+  // The source lists them all; the build stops at the cap.
+  assert.deepEqual((await olderOf(build)).map(({id}) => id), newestFirst);
+  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir, PREVIEW: '1'}))), [ID, newestFirst[0]]);
+  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir}, {serve: true}))), [ID]);
+  // From R2, the same: a preview with the key builds live and one more, and
+  // reads the list and that one's manifest only: not live's again (read to
+  // open it), nor any after.
+  const r2 = await fromR2(t, new Map([...snapshot, ...manifests]));
+  const preview = await r2.open({PREVIEW: '1'});
+  assert.equal(preview.cap, 2);
+  r2.asked.length = 0;
+  assert.deepEqual(await ids(shipped(preview)), [ID, newestFirst[0]]);
+  assert.deepEqual(r2.asked, ['list raw/', snapshotKey(newestFirst[0], 'manifest')]);
+});
+
+test('a folder under raw/ that isn\'t named as a snapshot is no version and isn\'t read: not one R2\'s key can\'t sign, nor one with a manifest', async (t) => {
+  // A copy made by hand of OLDER's folder, named so that it sorts before
+  // it, with a space (which signV4 won't sign), and a folder of notes.
+  const stray = '20261215T090000Z copy';
+  const strayFiles = new Map([...await copyOf(OLDER)].map(([key, text]) => [key.replace(`raw/${OLDER}/`, `raw/${stray}/`), text]));
+  const notes = new Map([['raw/2026-notes/manifest.json', '{}']]);
+  const r2 = await fromR2(t, new Map([...snapshot, ...await copyOf(OLDER), ...strayFiles, ...notes]));
+  assert.deepEqual((await olderOf(await r2.open())).map(({id}) => id), [OLDER]);
+  assert.deepEqual(r2.asked.filter((key) => key.includes(' copy') || key.includes('notes')), []);
+  // A folder, the same.
+  const dir = await folderOf(t, snapshot, await copyOf(OLDER), strayFiles, notes);
+  assert.deepEqual((await olderOf(await openArmySource({ARMY_DATA: dir}))).map(({id}) => id), [OLDER]);
+});
+
+test('a list of the snapshots without the live one\'s folder stops the build: it lists less than R2 holds', async (t) => {
+  const r2 = await fromR2(t, new Map([...snapshot, ...await copyOf(OLDER)]));
+  const source = await r2.open();
+  r2.setTrouble((asked) => (asked === 'list raw/' ? new Response('<ListBucketResult><Prefix>raw/</Prefix><IsTruncated>false</IsTruncated></ListBucketResult>') : null));
+  await assert.rejects(ids(shipped(source)), /^Error: R2 khepri-army lists no raw\/20261221T111622Z\/, the live snapshot's folder: its list of snapshots can't be right$/);
+});
+
+test('R2 out of reach or refusing while an older version is listed, read or copied stops the build (and says how to build without it); a file missing or wrong leaves that version out', async (t) => {
+  const bucket = new Map([...snapshot, ...await copyOf(OLDER)]);
+  const file = snapshotKey(OLDER, factionPath('es', 101));
+  /** @type {[string, string][]} what R2 can't be reached for, as it is asked and as the error names it */
+  const cuts = [['list raw/', 'the folders under raw/'], [snapshotKey(OLDER, 'manifest'), snapshotKey(OLDER, 'manifest')], [file, file]];
+  for (const [cut, named] of cuts) {
+    const r2 = await fromR2(t, bucket, {build: passing});
+    const source = await r2.open();
+    r2.setTrouble((asked) => (asked === cut ? 'down' : null));
+    await assert.rejects(ids(shipped(source, copied)), (e) => {
+      assert.equal(/** @type {Error} */ (e).name, 'R2Unreachable');
+      assert.equal(/** @type {Error} */ (e).message.split('\n')[0].replace(/ after .*/, ''), `R2 khepri-army unreachable for ${named}`);
+      assert.match(/** @type {Error} */ (e).message, /\nTo build without R2: ARMY_DATA=\.cache\/army-r2/);
+      return true;
+    }, cut);
+  }
+  const refusing = await fromR2(t, bucket, {build: passing});
+  const source = await refusing.open();
+  refusing.setTrouble((asked) => (asked === file ? new Response('<Error><Code>AccessDenied</Code></Error>', {status: 403, statusText: 'Forbidden'}) : null));
+  await assert.rejects(ids(shipped(source, copied)), /^R2Failed: R2 khepri-army answered 403 Forbidden for raw\/20261214T090000Z\/units\/es\/101\.json: AccessDenied$/);
+  // The snapshot's own faults: the build goes on without it.
+  const gone = await fromR2(t, new Map([...bucket].filter(([key]) => key !== file)), {build: passing});
+  assert.deepEqual((await shipped(await gone.open(), copied)).builtFrom.dropped, [{id: OLDER, error: `${file} is not in R2 khepri-army`}]);
+  const wrong = await fromR2(t, new Map([...bucket, [file, '{"version": "edited", "units": []}']]), {build: passing});
+  const [left] = (await shipped(await wrong.open(), copied)).builtFrom.dropped;
+  assert.equal(left.id, OLDER);
+  assert.match(left.error, /^raw\/20261214T090000Z\/units\/es\/101\.json: not the file the manifest names/);
+});
+
+test('a snapshot whose manifest can\'t be read is reported, with what is wrong, and skipped: the list goes on', async (t) => {
+  const dir = await folderOf(t, snapshot, await copyOf(OLDER), await copyOf(OLDEST), new Map([[snapshotKey(OLDER, 'manifest'), '{}']]));
+  /** @type {[string, string][]} */
+  const broken = [];
+  const versions = await olderOf(await openArmySource({ARMY_DATA: dir}), (id, error) => broken.push([id, error.message]));
+  assert.deepEqual(versions.map(({id}) => id), [OLDEST]);
+  assert.equal(broken.length, 1);
+  assert.equal(broken[0][0], OLDER);
+  assert.match(broken[0][1], /^raw\/20261214T090000Z\/manifest\.json: fetchedAt: /);
+});
+
+test('a run of manifests that can\'t be read doesn\'t keep an older whole snapshot out: they cost no build', async (t) => {
+  // The review of PR #151's case: a preview, six folders between live and
+  // OLDER whose manifest is {}.
+  const broken = ['20261220T090000Z', '20261219T090000Z', '20261218T090000Z', '20261217T090000Z', '20261216T090000Z', '20261215T090000Z'];
+  const dir = await folderOf(t, snapshot, new Map(broken.map((id) => [snapshotKey(id, 'manifest'), '{}'])), await copyOf(OLDER));
+  const {versions, builtFrom} = await shipped(await openArmySource({ARMY_DATA: dir, PREVIEW: '1'}));
+  assert.deepEqual(versions.map(({id}) => id), [ID, OLDER]);
+  assert.deepEqual(builtFrom.dropped?.map(({id}) => id), broken);
+});
+
+// A build that passes, for the cut that doesn't: army.json is the tests'
+// fixture, with the edited army's version as its own, so each snapshot
+// builds data of its own; one snapshot (FAILING) has a problem.
+const fixtureArmy = await readFile(new URL('../../src/army/army.json', import.meta.url), 'utf8');
+const namesEsText = await readFile(new URL('../../src/army/names.es.json', import.meta.url), 'utf8');
+/** @type {NonNullable<import('./source.mjs').SourceIO['build']>} */
+const passing = async (get, {id}) => {
+  const {version} = JSON.parse(await get(snapshotKey(id, factionPath('es', 104))));
+  return /** @type {import('../../src/pipeline/buildArmy.js').BuiltArmy} */ (/** @type {unknown} */ ({
+    files: id === FAILING ? null : {'army.json': JSON.stringify({...JSON.parse(fixtureArmy), version}), 'names.es.json': namesEsText},
+    problems: id === FAILING ? ['a skill the rules don\'t know yet'] : [], failed: [], languages: {}, unresolved: [], log: [],
+  }));
+};
+
+test('a build from R2 copies each older version to its folder too, checked, without moving live.json, and builds it from there', async (t) => {
+  const r2 = await fromR2(t, new Map([...snapshot, ...await copyOf(OLDER)]), {build: passing});
+  const source = await r2.open();
+  await source.files();
+  const [version] = await olderOf(source);
+  r2.asked.length = 0;
+  const built = await version.files();
+  assert.equal(JSON.parse(built['army.json']).version, await editedVersion(OLDER));
+  const copy = dirStore(r2.copy);
+  for (const [key, text] of await copyOf(OLDER)) assert.equal(await copy.get(key), text, key);
+  assert.equal(await copy.get(LIVE), `${JSON.stringify({snapshot: ID})}\n`, 'live.json names the live one');
+  assert.ok(r2.asked.length > 0 && r2.asked.every((key) => key.startsWith(`raw/${OLDER}/`)), 'only its own files read from R2');
+  // Offline, the copy holds the same versions.
+  assert.deepEqual((await olderOf(await openArmySource({ARMY_DATA: r2.copy}))).map(({id}) => id), [OLDER]);
+});
+
+// What vite.config.js does with them (scripts/army/versions.mjs), and what
+// the build records for the deploy.
+test('an older snapshot that doesn\'t build, or whose manifest can\'t be read, is left out and recorded; one that builds is a version with its files', async (t) => {
+  const dir = await folderOf(t, snapshot, await copyOf(OLDER), await copyOf(FAILING), await copyOf(OLDEST),
+    new Map([[snapshotKey(OLDEST, 'manifest'), '{"fetchedAt": 1}']]));
+  const source = await openArmySource({ARMY_DATA: dir}, {build: passing});
+  const {versions, assets, builtFrom} = await buildVersions(source, {
+    live: async () => {},
+    build: async (version) => {
+      const built = await version.files();
+      const army = JSON.parse(built['army.json']);
+      return versionFiles(version.id, {army, names: {es: JSON.parse(built['names.es.json'])}, split: splitNames(army), searchIndex});
+    },
+  });
+  assert.deepEqual(versions.map(({id, date, files}) => [id, date, Boolean(files)]), [[ID, '2026-12-21', false], [OLDER, '2026-12-14', true]]);
+  assert.equal(JSON.parse(/** @type {string} */ (assets.find(({fileName}) => fileName.startsWith(`army/${OLDER}/core.`))?.text)).version, await editedVersion(OLDER));
+  assert.deepEqual(builtFrom.older, [OLDER]);
+  assert.deepEqual(builtFrom.dropped?.map(({id}) => id), [FAILING, OLDEST]);
+  assert.match(builtFrom.dropped?.[0].error ?? '', /^Army snapshot 20261213T090000Z doesn't build:\n1 problem\(s\) the calculator can't take yet:\n {2}- a skill the rules don't know yet/);
+  assert.match(builtFrom.dropped?.[1].error ?? '', /^raw\/20261207T090000Z\/manifest\.json: fetchedAt: /);
+  assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(builtFrom), {preview: true}), `3c8e386 army ${ID} +1 older, 2 dropped`);
+});
+
+test('a snapshot with the same files as a version already built is that version again, not one more', async (t) => {
+  // TWIN holds OLDER's files; SAME_AS_LIVE the live one's, unedited.
+  const dir = await folderOf(t, snapshot, await copyOf(OLDER), await copyOf(TWIN, OLDER), await copyOf(SAME_AS_LIVE, null), await copyOf(OLDEST));
+  assert.deepEqual(await ids(shipped(await openArmySource({ARMY_DATA: dir}, {build: passing}), copied)), [ID, OLDER, OLDEST]);
+});
+
+test('a snapshot that doesn\'t build hides no twin: an older one with the same files, whole, is built in its turn', async (t) => {
+  // OLDER with a file missing from R2; TWIN holds OLDER's files, all of them.
+  const file = snapshotKey(OLDER, factionPath('es', 101));
+  const bucket = new Map([...snapshot, ...await copyOf(OLDER), ...await copyOf(TWIN, OLDER)].filter(([key]) => key !== file));
+  const r2 = await fromR2(t, bucket, {build: passing});
+  const {versions, builtFrom} = await shipped(await r2.open(), copied);
+  assert.deepEqual(versions.map(({id}) => id), [ID, TWIN]);
+  assert.deepEqual(builtFrom.dropped, [{id: OLDER, error: `${file} is not in R2 khepri-army`}]);
 });
