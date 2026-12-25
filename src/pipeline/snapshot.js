@@ -112,6 +112,15 @@ export async function fileDigest(text) {
 export const sameFile = (a, b) => a.sha256 === b?.sha256 && a.bytes === b.bytes;
 
 /**
+ * Whether two manifests hold the same files: each path with the same hash
+ * and size, and no other.
+ * @param {Manifest} a
+ * @param {Manifest} b
+ */
+export const sameFiles = (a, b) => Object.keys(a.files).length === Object.keys(b.files).length &&
+  Object.entries(a.files).every(([p, f]) => sameFile(f, b.files[p]));
+
+/**
  * Rejects unless `text` is the file the snapshot's manifest records at `path`.
  * @param {Snapshot} snapshot
  * @param {string} path an API path (snapshotPaths)
