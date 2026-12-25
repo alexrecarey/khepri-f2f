@@ -1,9 +1,9 @@
 // How a production build the army updater asked for ended (deploy.js: the
-// build of a release a check made live, or "Rebuild now"'s), as Workers
-// Builds says: an Event Subscription on the Worker khepri-f2f's builds puts
-// each build's outcome on the queue BUILDS_QUEUE, which the updater consumes
-// (index.js, wrangler.jsonc). Each message is read with BuildEventSchema;
-// one that isn't a build's outcome is dropped (logged).
+// build of a snapshot a check or "Make live" made live, or "Rebuild now"'s),
+// as Workers Builds says: an Event Subscription on the Worker khepri-f2f's
+// builds puts each build's outcome on the queue BUILDS_QUEUE, which the
+// updater consumes (index.js, wrangler.jsonc). Each message is read with
+// BuildEventSchema; one that isn't a build's outcome is dropped (logged).
 //
 // Only the build deploy.json names is the updater's: the last it asked for,
 // matched by its id (deploy.js sameBuild). Every other build is ignored
@@ -11,11 +11,12 @@
 // ask, so one from before a flip. Its outcome is written onto that record
 // (never the check's state, which is its lock), and one that failed or was
 // canceled is mailed, once, with its id, what it was to build, and how to
-// build it again or roll back: production still serves what it last
-// deployed, and while live.json names a snapshot main's code rejects, every
-// later build fails too. The snapshot to roll back to is the one live before
-// it, as the live log says, and only when it is older: after a rollback by
-// hand, the one before is the release just rolled back from.
+// build it again or roll back ("Make live", make.js, or by hand):
+// production still serves what it last deployed, and while live.json names
+// a snapshot main's code rejects, every later build fails too. The
+// snapshot to roll back to is the one live before it, as the live log
+// says, and only when it is older: after a rollback ("Make live" or by
+// hand), the one before is the release just rolled back from.
 //
 // A queue delivers at least once, so an event can come twice: one whose
 // outcome is recorded, and mailed if it had to be, does nothing more. An
@@ -35,7 +36,7 @@ import {issuesText} from '../src/lib/parse.js';
 import {BUILD_OUTCOMES, lastDeploy, recordOutcome, sameBuild} from './deploy.js';
 import {message} from './r2.js';
 import {liveLog} from './release.js';
-import {utcTime} from './report.js';
+import {handRecipe, utcTime} from './report.js';
 
 // The queue the events come on: wrangler.jsonc's second consumer.
 export const BUILDS_QUEUE = 'khepri-army-builds';
@@ -83,9 +84,9 @@ export function buildMail({build, snapshot, at: asked}, status, at, before) {
         'broke this build, they fail too. Workers Builds\' dashboard (the Worker khepri-f2f) has the build\'s log.',
       '',
       'To build it again: "Rebuild now" on the updater\'s status page.',
-      `To roll back to ${before ?? 'an earlier snapshot'}${before ? ', the snapshot live before it' : ''}, from a checkout of main: ` +
-        `yarn fetch-army --offline ${before ?? '<id>'} --publish, then "Rebuild now" (README, "Updating the Army data"). ` +
-        'Press Pause first, or auto-live makes the next release live by itself.',
+      `To roll back to ${before ?? 'an earlier snapshot'}${before ? ', the snapshot live before it' : ''}: "Make live" on it on the updater's ` +
+        'status page, which checks it again first and pauses auto-live.',
+      `Or by hand: ${handRecipe(before ?? '<id>')}; press Pause first, or auto-live makes the next release live by itself.`,
     ].join('\n'),
   };
 }

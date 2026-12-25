@@ -1,9 +1,14 @@
 // What the updater's modules share of R2 khepri-army: a report's key, a key
-// the updater wrote read back with its schema, the bucket as snapshot.js
-// reads it, and an error's message as the reports word it. A module of its
+// the updater wrote read back with its schema, and a time as its records
+// keep one, the bucket as snapshot.js reads it, and an error's message as
+// the reports word it. A module of its
 // own, so that release.js and deploy.js, which check.js runs, never import
 // check.js back.
+import * as v from 'valibot';
 import {parseJsonOr} from '../src/lib/parse.js';
+
+/** A time in a record the updater keeps, or in a message it queues: ISO, UTC. */
+export const TimeSchema = v.pipe(v.string(), v.isoTimestamp());
 
 /** @param {string} id a report's: the check that found it (snapshotId of when it ran) */
 export const reportKey = (id) => `reports/${id}.json`;
