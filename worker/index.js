@@ -2,7 +2,8 @@
 // served by Workers static assets before this code runs, with index.html
 // for any other path (single-page app). This only handles what the assets
 // can't: link previews for shared matchups (preview.js: the share page /s
-// and the card images under /og/), and the unit
+// and the card images under /og/), the older army versions' files under
+// /army/, so that a path that isn't one is a 404 (armyFiles.js), and the unit
 // crests, which live in R2 (scripts/crests/sync.mjs) under Corvus Belli's
 // file names and are served at /crests/<slug>. R2 holds each one as
 // <slug>.svg or, for the few heavy ones, <slug>.webp (never both); the
@@ -11,6 +12,7 @@
 import {CREST_CACHE_CONTROL} from '../scripts/crests/config.mjs';
 import {CREST_SLUG} from '../src/army/crests.js';
 import {SHARE_PATH} from '../src/share/card.js';
+import {VERSIONS_PATH, armyFile} from './armyFiles.js';
 import {previewImage, sharePage} from './preview.js';
 
 // /crests/<slug> (src/army/crests.js CREST_SLUG).
@@ -27,6 +29,7 @@ export default {
     if (request.method === 'GET' || request.method === 'HEAD') {
       if (url.pathname === SHARE_PATH || url.pathname === `${SHARE_PATH}/`) return sharePage(request, env, url);
       if (url.pathname.startsWith('/og/')) return previewImage(request, env, ctx, url);
+      if (url.pathname.startsWith(VERSIONS_PATH)) return armyFile(request, env);
     }
     const slug = url.pathname.startsWith(CREST_PATH) ? url.pathname.slice(CREST_PATH.length) : null;
     if (slug === null || !CREST_SLUG.test(slug) || (request.method !== 'GET' && request.method !== 'HEAD')) return env.ASSETS.fetch(request);

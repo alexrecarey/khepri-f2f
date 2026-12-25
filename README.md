@@ -56,8 +56,8 @@ src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
 src/data/      loads the army data chunk (useLazy: once per version and
-               language, retried after a failure; for now one version, the
-               Latest), and armyInvariants (invariants.js): every
+               language, retried after a failure; for now only the Latest,
+               though a build ships older versions too), and armyInvariants (invariants.js): every
                check a new Army release must pass, run by every build (the
                checks live in army/, rules/ and data/, by what they read);
                src/lib/ small shared helpers (clamp,
@@ -165,9 +165,11 @@ shows what is live. Snapshots never change: `--publish` refuses a snapshot
 whose id R2 already holds with other files. Rolling back is publishing an
 older snapshot again, which only moves `live.json`, then deploying:
 `yarn fetch-army --offline <old id> --publish` (the snapshot must be in
-`.cache/army`). The updater's next check logs a publish by hand
-(`updater/live-log.json`, `by: hand`). Auto-live makes a snapshot live
-only if it is newer than every one made live before, and logs a flip as
+`.cache/army`). The next build then ships that snapshot and the older
+ones as its versions (below), not the one rolled back. The updater's
+next check logs a publish by hand (`updater/live-log.json`, `by: hand`).
+Auto-live makes a snapshot live only if it is newer than every one made
+live before, and logs a flip as
 soon as `live.json` names it, before it asks for a build: so a release
 rolled back by hand is never made live again, even one whose check was
 stopped before its report (below). A newer release still goes live by
@@ -189,6 +191,40 @@ locally, `ARMY_DATA=fixture yarn build`. Production (`yarn build:production`)
 asks for R2 and fails without it. The data's date (About) is
 the snapshot's fetch time, which is also army.json's `generatedAt`: the
 same snapshot always builds the same app.
+
+A build also ships older versions of the army data, though the app
+doesn't offer them yet (Settings will): the whole snapshots before the
+live one, in the same place (R2, or the `ARMY_DATA` folder), newest first,
+one for each set of files. Production ships the last 12 that build, the
+live one included; a preview (`PREVIEW=1`) the live one and the one before
+it; `yarn dev` and the fixture the live one alone (`VERSION_CAP`,
+`scripts/army/source.mjs`). A build builds twice that many snapshots at
+most, the live one and those that fail included (24 for production, 4 for
+a preview: `VERSION_TRIES`), so a run of broken ones can't make it much
+slower; a manifest that can't be read costs no build and isn't counted.
+Each is copied (from R2, into `.cache/army-r2` too) and built by
+the build, with its code and its checks, as the live one is, and written
+as minified JSON under `dist/army/<id>/`, each file named by its content
+(`scripts/army/versions.mjs`); `virtual:army-versions` lists them, with
+their files, and the build stops if one it lists isn't in its output. The
+Worker answers for `/army/*`, so that a path that isn't a file is a 404
+rather than index.html, and the service worker keeps only a JSON answer
+(`worker/armyFiles.js`). The live one's files are the build's chunks, as
+before. An older snapshot that doesn't build (a file missing, or not the
+one its manifest names, a failed check), or whose manifest can't be read,
+is left out: the build log says why, and the record the deploy reads
+(`dist-worker/army-source.json`) has it in `dropped`. The live one failing
+stops the build, and so does R2 failing to answer at any step (out of
+reach, or an error still after the retries, `scripts/army/r2.mjs`): that
+is no fault of the snapshot. A folder under `raw/` not named as a
+snapshot's id is not one, and isn't read. Each older version added
+5.5-7.2 s to a local build (a laptop, the seed snapshot and an edited
+copy of it: PR #151's measurements) and adds 4.2 MB to dist/ (460 kB
+gzipped), uploaded once, when its files are new. To build two versions
+locally, make a folder holding a snapshot and an edited copy of it (an
+older id, one file changed, its manifest made again with `makeManifest`,
+with `fetchedAt` the id's time, `snapshotTime(id)`), and build with
+`ARMY_DATA=<that folder>`.
 
 The Spanish files give `names.es.json`: the
 same ids with Spanish names (`src/pipeline/localNames.js`). The rules only ever
