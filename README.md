@@ -137,10 +137,18 @@ checks it again after a code change without hitting the API, and
 `--fixture` also writes its army.json and names files to `src/army/`.
 
 While auto-live is on, the army updater (below) releases one that passes
-by itself. By hand, as when it is paused or a release is held, or to roll
-back, from a checkout of main (`git fetch && git switch --detach
-origin/main`: main's code is what builds production, so `--publish` refuses
-any other commit unless given `--force-branch`):
+by itself. Any snapshot R2 keeps, a release that was held or an older one
+(a rollback), goes live with "Make live" on its row of the updater's
+status page, which checks it again with the updater's code first (below).
+By hand, the fallback when the updater can't build it, from a checkout of
+main (`git fetch && git switch --detach origin/main`: main's code is what
+builds production, so `--publish` refuses any other commit unless given
+`--force-branch`). `--offline <id>` reads the snapshot from `.cache/army`,
+so it works only where fetch-army downloaded it: one only the updater
+downloaded is in R2 alone, and no script copies a snapshot from R2 to
+`.cache/army` yet (a build from R2 copies only the live one, to
+`.cache/army-r2`). For the release Corvus Belli serves now, `--publish`
+on a new download has the same files:
 
 ```
 yarn fetch-army --offline <id> --publish   # or --publish on a new download
@@ -162,17 +170,19 @@ also asks Corvus Belli whether any crest changed (`--check-changes`).
 `--publish` uploads the snapshot to the R2 bucket `khepri-army` and makes it
 live (`live.json`), with wrangler as whoever is logged in; the last line
 shows what is live. Snapshots never change: `--publish` refuses a snapshot
-whose id R2 already holds with other files. Rolling back is publishing an
-older snapshot again, which only moves `live.json`, then deploying:
-`yarn fetch-army --offline <old id> --publish` (the snapshot must be in
-`.cache/army`). The updater's next check logs a publish by hand
-(`updater/live-log.json`, `by: hand`). Auto-live makes a snapshot live
-only if it is newer than every one made live before, and logs a flip as
-soon as `live.json` names it, before it asks for a build: so a release
-rolled back by hand is never made live again, even one whose check was
-stopped before its report (below). A newer release still goes live by
-itself: press Pause first to hold that one too. The bucket is
-private: never turn on its public access or r2.dev URL.
+whose id R2 already holds with other files. Rolling back by hand is
+publishing an older snapshot again, which only moves `live.json`, then
+deploying: `yarn fetch-army --offline <old id> --publish` (the snapshot
+must be in `.cache/army`). The updater's next check logs a publish by
+hand (`updater/live-log.json`, `by: hand`). Auto-live makes a snapshot
+live only if it is newer than every one made live before, and logs a
+flip as soon as `live.json` names it, before it asks for a build: so a
+release rolled back, with "Make live" or by hand, is never made live
+again by itself, even one whose check was stopped before its report
+(below). A newer release still goes live by itself: "Make live" of an
+older snapshot pauses auto-live, and by hand, press Pause first to hold
+that one too. The bucket is private: never turn on its public access or
+r2.dev URL.
 
 `wrangler dev` and `wrangler deploy` need a build first (locally,
 `ARMY_DATA=fixture yarn build`): the Worker
@@ -272,14 +282,15 @@ The switch is `updater/switch.json`, written by the status page's Pause
 and Resume (`POST /pause`, `POST /resume`, refused as `POST /check` is).
 No key means off, so no deploy turns auto-live on: it is on only once
 Resume is pressed (Alex, 2026-12-23). Off, a release is reported and held,
-and goes live by hand, as above (`yarn fetch-army --publish` from main,
-then "Rebuild now"). That download has the same files, so the next check
-finds nothing new. A snapshot that fails the checks is kept: it is what
-the API serves, and the next check compares with it rather than report the
-same release again.
+and goes live with "Make live" (below), or by hand, as above (`yarn
+fetch-army --publish` from main, then "Rebuild now"; that download has the
+same files, so the next check finds nothing new). A snapshot that fails
+the checks is kept: it is what the API serves, and the next check
+compares with it rather than report the same release again.
 
 `GET /` shows what is live and how it got there (the log's last entry, a
-flip pending), auto-live, the last check and report, emails not sent yet;
+flip pending, a "Make live" running), auto-live, the last check and
+report, emails not sent yet, and the snapshots (below);
 `GET /reports/<id>.json` a report. "Check now" (`POST /check`) puts a
 message on the queue `khepri-army-checks` and answers at once; the check
 runs as the queue's consumer, with a Queue consumer's 15 minutes (work a
@@ -309,6 +320,77 @@ URL is its credential, the secret `DEPLOY_HOOK`, which the Worker never
 writes to R2, mails, shows or logs
 (a failed fetch's message can name it, so only the status code is kept);
 its traces, which record each fetch's URL, are off (`updater/wrangler.jsonc`).
+
+"Make live" (`POST /live`, `updater/make.js`) makes any snapshot R2 keeps
+live, an older one (a rollback) or a newer one (back again), with no
+terminal: nothing deletes a snapshot, so every one made is there to go
+back to (Alex, 2026-12-23). The status page lists every whole snapshot,
+newest first, 20 a page (`/?from=<id>` for the next): when it was
+downloaded, Corvus Belli's version and what its check said when it was
+found (its report; "unknown" with none: one published by hand, or one
+whose check was stopped, which the next reported under its own id), and
+a "Make live" button on each but the live one, with what it does: "goes
+forward" for one newer than the live snapshot, "rolls back, and pauses
+auto-live" for an older one. One whose manifest can't be read is listed
+with why, and hides none older. The button is refused as `POST /check`
+is (another site's page, no Access token), and with a 409 while a check
+or another make runs (with until when), or while a make that was stopped
+is still to be reported; there is no 10-minute gap, as it never asks the
+API. It puts `{make: <id>, at: <when it was pressed>, live: <what
+live.json named then>, tries: 0}` on `khepri-army-checks`, and the make
+runs as the queue's consumer (one message a batch, so a check and a make
+never share an invocation's CPU and wall time), under the check's lock:
+the state, written only over the one it read, says a make runs
+(`making`), the rest of it still the last check's. When a check holds
+the lock (the cron began meanwhile), or R2 fails as the make reads or
+writes the state, the make puts itself on the
+queue again 2 minutes later, 10 times at most (20 minutes, past the 15 a
+check can run), then mails that it gave up, and why the last try failed;
+a message the queue doesn't take is mailed too, never dropped. A cron
+check that begins while a make runs does nothing: that day's check is
+skipped. Under the lock the make first finishes what a stopped check or
+make left of a flip and logs a publish by hand, as a check does; a
+release's flip left for the next check to report holds the make (one
+flip at a time), and so does a flip by "Make live" or by hand since the
+press, which a press that waited for the lock never undoes (a publish by
+hand that this make is the first to log counts as one since, unless it is
+of what `live.json` named at the press, which the page read). Then it
+builds and checks the snapshot again with the updater's code and diffs
+it against the live one, as a release's check does (about as much memory
+and CPU: measured below). One that fails is not made live. One that
+passes is made live as a release is (`release.js` `makeLive`, `by:
+owner`: pending, `live.json` over its ETag, logged, its build asked for,
+mailed, pending cleared), with neither the switch nor "newer than every
+snapshot made live" asked. It is held when `live.json` names what it
+didn't as the make began, diffed or not, so a publish by hand while it
+built is never undone. Nor does it need what changed to be known: with
+no `live.json`, one that names no snapshot it can read, one whose
+snapshot can't be read, or a diff that failed, there is nothing to
+compare it with, and it goes live all the same; its email says so
+(proposed by Claude, 2026-12-25, awaiting Alex). One older than
+`live.json`'s turns auto-live off first (D5 a, Alex, 2026-12-23), and
+so does one over a `live.json` whose snapshot can't be known, taken as a
+rollback (proposed by Claude, 2026-12-25, awaiting Alex), so Corvus
+Belli's next release waits for Resume; a make held or stopped after that
+leaves it off, and its email says so. Auto-live never makes a snapshot
+made live before live again by itself, so a rollback sticks; once
+resumed, it takes Corvus Belli's next release. Its report
+(`reports/<id>.json`, the id the time it began) and its email say how it
+went, and the state names it as the newest report (its email kept to send
+again if it didn't go). R2 failing in a make is mailed at once. Before
+its flip, its report says nothing was made live, and the lock is let go;
+after it, too, as it writes its report (mailed all the same, saying R2
+didn't take it); as it lets go of the lock, the email says the next
+check will. In the flip itself, which may have left `live.json` naming it
+or not, the lock stays, as in a make the runtime stops anywhere (out of
+memory, say), which can say nothing: both leave `making` in the state,
+and the next check finishes the flip if it got as far as `live.json`
+(logged as the owner's, its build asked for), then mails the make's
+report, made live or not (whether it turned auto-live off included);
+until then "Make live" is refused. A held or
+stopped make's email gives the fallback by hand, `yarn fetch-army
+--offline <id> --publish` from main whose `.cache/army` holds the
+snapshot, then "Rebuild now" (D6 a, "Updating the Army data").
 
 How a build the updater asked for ended (a release's, or "Rebuild
 now"'s) comes from Workers Builds' events (`updater/events.js`): an Event
@@ -362,17 +444,22 @@ one whose report is gone from R2; one R2 doesn't read is kept, for the
 next check. The queue never retries a stopped check (`max_retries` 0): the
 next one, the cron or "Check now", finishes what it left.
 
-Measured on 2026-12-24 in workerd (`node scripts/updater/measure.mjs`:
+Measured on 2026-12-25 in workerd (`node scripts/updater/measure.mjs`:
 wrangler dev, its local R2, a fake Army API that answers as CB's does
 and a stub deploy hook, with auto-live on, serving the 2026-12-17
 snapshot, then that snapshot with every file changed): a day with nothing
-new takes 0.7 s of CPU, a 24 MB heap, 3 MB from the API and 94 + 104
-subrequests (API, R2; the first check also writes the auto-live log). A
-release takes 7 to 7.5 s of CPU, 94 + 448 subrequests and one to the
+new takes 0.7 to 0.9 s of CPU, a 24 MB heap, 3 MB from the API and 94 +
+104 subrequests (API, R2; the first check also writes the auto-live log).
+A release takes 7 to 8.5 s of CPU, 94 + 448 subrequests and one to the
 hook (543 in all): it is made live in the local R2. It passes with V8's
-heap held to 128 MB (peaks of 82 to 98 MB; 115 to 124 MB uncapped: V8
+heap held to 128 MB (peaks of 82 to 102 MB; 108 to 138 MB uncapped: V8
 collects late when it has room), and did even at 64 MB on 2026-12-23,
-before auto-live (a 61 MB peak, 9.4 s of CPU).
+before auto-live (a 61 MB peak, 9.4 s of CPU). "Make live" of the
+2026-12-17 snapshot after that release went live (a rollback: the
+snapshot built and checked again, and diffed against the release, with
+nothing downloaded) takes 5 to 6 s of CPU, 162 R2 subrequests and one to
+the hook, and passes with the heap held to 128 MB (peaks of 83 to
+103 MB; 108 to 170 MB uncapped).
 A Worker's limits are 128 MB of memory and the CPU time in its config
 (`cpu_ms`: 60 s).
 
@@ -391,7 +478,7 @@ and 50 subrequests; a release's check needs about 8 s and 540):
    `updater/wrangler.jsonc`.
 3. The address, as a secret (never in the repo):
    `npx wrangler@4.149.0 secret put REPORT_TO --config updater/wrangler.jsonc`
-4. The queue "Check now" uses:
+4. The queue "Check now" and "Make live" use:
    `npx wrangler@4.149.0 queues create khepri-army-checks`
 5. The queue Workers Builds' events come on, before the deploy that
    consumes it: `npx wrangler@4.149.0 queues create khepri-army-builds`.
@@ -423,10 +510,12 @@ and 50 subrequests; a release's check needs about 8 s and 540):
 8. Auto-live, once: Resume on the status page.
 
 It reads and writes the R2 bucket `khepri-army` (binding `ARMY`), but
-writes only `raw/`, `reports/`, `updater/state.json` (a check's),
-`updater/live-log.json` (a check's), `updater/deploy.json` (a check's,
-"Rebuild now"'s and Workers Builds' events'), `updater/switch.json` (Pause
-and Resume) and `live.json` (a check that makes a release live).
+writes only `raw/`, `reports/`, `updater/state.json` (a check's, and a
+"Make live"'s, which takes its lock), `updater/live-log.json` (a check's
+and a make's), `updater/deploy.json` (a check's, a make's, "Rebuild
+now"'s and Workers Builds' events'), `updater/switch.json` (Pause and
+Resume, and a make of an older snapshot) and `live.json` (a check that
+makes a release live, and a make).
 
 # Contributing
 

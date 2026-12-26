@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Measures one check of the army updater (updater/check.js) in workerd, the
-// Workers runtime, on a real snapshot: the isolate's peak heap and the CPU
-// time, against a Worker's 128 MB and its CPU limit.
+// Measures one check of the army updater (updater/check.js), and one "Make
+// live" (updater/make.js), in workerd, the Workers runtime, on a real
+// snapshot: the isolate's peak heap and the CPU time, against a Worker's
+// 128 MB and its CPU limit.
 //
 //   node scripts/updater/measure.mjs [snapshots folder] [--cap <MB>]
 //
@@ -15,18 +16,24 @@
 // worst case for the download, the build and the diff. Auto-live is on
 // (updater/switch.json seeded) and the same server answers as main's deploy
 // hook does at /hook, a stub, so a release that passes is made live in the
-// local R2 and its build asked for, as it would be. wrangler dev runs
+// local R2 and its build asked for, as it would be. Then "Make live" of
+// the folder's snapshot after such a release was made live (a rollback,
+// which pauses auto-live): it builds the snapshot again, checks it and
+// diffs it against the release, as a release's check does, without the
+// download; the check before it isn't measured. wrangler dev runs
 // measureWorker.mjs, which runs check() from its Cron Trigger
-// (--test-scheduled) with the API's address swapped. Each run reports:
+// (--test-scheduled) and make() from POST /make/<snapshot>, with the API's
+// address swapped. Each run reports:
 //   heap   V8's own figure: workerd runs with --trace-gc, which prints an
 //          isolate's heap at each garbage collection; the peak is the
 //          largest "used before" of the Worker's isolate (MB, 10^6 bytes)
-//   cap    the release again with --max-heap-size=<MB> (128 unless --cap):
-//          V8 stops the isolate if its heap ever needs more
+//   cap    the release, and the make, again with --max-heap-size=<MB> (128
+//          unless --cap): V8 stops the isolate if its heap ever needs more
 //   CPU    user + system time during the check (/proc) of the Worker's
 //          workerd: its busiest thread (the isolate's, the CPU time a Worker
 //          is charged) and all its threads (V8's GC helpers too)
-//   wall   from the trigger to the end of the check (local disk and API)
+//   wall   from the trigger (the make's POST) to the end of the check
+//          (local disk and API)
 //   RSS    the Worker's workerd's peak resident memory during the check
 //          (VmHWM, reset before it), and before it: the process's, so
 //          workerd itself too, not only the Worker's isolate
@@ -106,9 +113,13 @@ async function fakeApi() {
     api.sent += sent.length;
     res.writeHead(200, {etag, 'content-type': 'application/json', ...(encoding ? {'content-encoding': encoding} : {})}).end(sent);
   });
+  // Connections kept open while idle: the hook is asked after the build,
+  // past Node's 5 s, on the one workerd kept from the download, which
+  // would be closed under it (a reset, and the hook asked again).
+  server.keepAliveTimeout = 0;
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   api.port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
-  return {api, close: () => server.close()};
+  return {api, close: () => (server.close(), server.closeAllConnections())};
 }
 
 // wrangler dev starts two workerd processes in its group: a proxy on the dev
@@ -151,12 +162,14 @@ const FAILED = /\[ERROR\]|Uncaught|out of memory/i;
 const GC = /\[(\d+):(0x[0-9a-f]+)(?::\d+)?\]\s+\d+ ms: .*? ([\d.]+) \(([\d.]+)\) -> ([\d.]+) \(([\d.]+)\) MB/;
 
 /**
- * One check in a fresh wrangler dev, with `v8Flags`.
+ * One check in a fresh wrangler dev, with `v8Flags`; with `make`, that
+ * check unmeasured, then "Make live" of the folder's snapshot, measured.
  * @param {string} name
  * @param {Awaited<ReturnType<typeof fakeApi>>['api']} api
  * @param {string} v8Flags
+ * @param {boolean} [make]
  */
-async function run(name, api, v8Flags) {
+async function run(name, api, v8Flags, make = false) {
   const persist = await mkdtemp(path.join(ROOT, '.cache', 'measure-'));
   const port = 8700 + Math.floor(Math.random() * 200);
   /** @type {string[]} */
@@ -201,6 +214,12 @@ async function run(name, api, v8Flags) {
       const res = await fetch(`${base}/seed/${key}`, {method: 'PUT', body});
       if (!res.ok) throw new Error(`seed ${key}: ${res.status}`);
     }
+    // The release the make rolls back, made live by a check first.
+    if (make) {
+      const checked = lines.length;
+      await fetch(`${base}/__scheduled?cron=23+5+*+*+*`);
+      await until(/MEASURE \{/, checked);
+    }
     const pids = await workerds(/** @type {number} */ (dev.pid));
     if (!pids.length) throw new Error('no workerd process');
     for (const pid of pids) await writeFile(`/proc/${pid}/clear_refs`, '5');
@@ -211,7 +230,7 @@ async function run(name, api, v8Flags) {
     const sent = api.sent;
     const before = new Map(await Promise.all(pids.map(async (pid) => /** @type {const} */ ([pid, await threadSeconds(pid)]))));
     const t0 = Date.now();
-    await fetch(`${base}/__scheduled?cron=23+5+*+*+*`);
+    await fetch(make ? `${base}/make/${snapshot.id}` : `${base}/__scheduled?cron=23+5+*+*+*`, {method: make ? 'POST' : 'GET'});
     const done = await until(/MEASURE \{/, mark);
     const wall = (Date.now() - t0) / 1000;
     /** @type {Map<string, {pid: number, peak: number, committed: number, gcs: number}>} */
@@ -232,7 +251,9 @@ async function run(name, api, v8Flags) {
     const {state, count} = JSON.parse(done.slice(done.indexOf('MEASURE ') + 'MEASURE '.length));
     const mail = lines.slice(mark).find((l) => l.includes('MEASURE mail:'))?.replace(/^.*MEASURE mail: /, '');
     const live = await (await fetch(`${base}/seed/${LIVE}`)).text();
-    return {name, v8Flags, outcome: state.outcome, heap, cpu, wall, rss, api: api.requests - requests, hooks: api.hooks - hooks, sent: api.sent - sent, subrequests: count, mail, live};
+    // A make writes the last check's state back, its report the make's.
+    const outcome = state === null ? 'no lock taken' : make ? `report ${state.report}` : state.outcome;
+    return {name, v8Flags, outcome, heap, cpu, wall, rss, api: api.requests - requests, hooks: api.hooks - hooks, sent: api.sent - sent, subrequests: count, mail, live};
   } finally {
     process.kill(-(/** @type {number} */ (dev.pid)), 'SIGTERM');
     if (!(await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 10_000))]))) {
@@ -252,6 +273,10 @@ try {
   // A cap the run doesn't fit in fails it: say so rather than stop.
   results.push(await run(`release, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`)
     .catch((/** @type {Error} */ e) => ({name: `release, heap capped at ${CAP_MB} MB`, failed: e.message})));
+  const rollback = `"Make live" of ${snapshot.id} after the release (a rollback)`;
+  results.push(await run(rollback, api, '--trace-gc', true));
+  results.push(await run(`${rollback}, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`, true)
+    .catch((/** @type {Error} */ e) => ({name: `${rollback}, heap capped at ${CAP_MB} MB`, failed: e.message})));
 } finally {
   close();
 }

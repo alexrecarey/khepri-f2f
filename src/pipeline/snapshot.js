@@ -47,6 +47,8 @@ export const snapshotKey = (id, path) => `${RAW}${id}/${path}.json`;
 // 2026-12-17T15:56:16.834Z -> 20261217T155616Z. Sorts by time, and is a
 // plain file name.
 export const SNAPSHOT_ID = /^\d{8}T\d{6}Z$/;
+// A snapshot id where a schema reads one (live.json, the updater's records).
+export const SnapshotIdSchema = v.pipe(v.string(), v.regex(SNAPSHOT_ID));
 /** @param {string} fetchedAt an ISO timestamp */
 export const snapshotId = (fetchedAt) => new Date(fetchedAt).toISOString().replace(/\.\d+Z$/, 'Z').replace(/[-:]/g, '');
 /** The time an id names, to the second, as an ISO timestamp: snapshotId's inverse. @param {string} id */
@@ -54,7 +56,7 @@ export const snapshotTime = (id) => id.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d
 
 // A faction id is a small positive integer (101, 1103): it becomes a key.
 const MAX_FACTION = 99999;
-export const LiveSchema = v.object({snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID))});
+export const LiveSchema = v.object({snapshot: SnapshotIdSchema});
 /** live.json's text when it names the snapshot `id`. @param {string} id */
 export const liveText = (id) => `${JSON.stringify({snapshot: id})}\n`;
 const FileSchema = v.object({
@@ -186,16 +188,31 @@ export async function openSnapshot(get, id) {
  * before it has been taken, so a caller that stops (the newest, a page of
  * them) reads no more manifests; the folder list is read whole, at the
  * first take. A folder without a manifest is skipped; a manifest
- * it can't read stops it (openSnapshot).
+ * it can't read stops it (openSnapshot), so that a caller that needs the
+ * newest (the updater's baseline) never takes an older one for it. With
+ * `onBroken`, a caller that lists them all (the updater's status page) is
+ * told of such a snapshot, with why, and it is skipped: one broken
+ * manifest doesn't hide every older snapshot.
  * @param {Listing} store
- * @param {{from?: string | null}} [options]
+ * @param {{from?: string | null, onBroken?: (id: string, error: Error) => void}} [options]
  * @returns {AsyncGenerator<Snapshot, void, undefined>}
  */
-export async function* wholeSnapshots(store, {from = null} = {}) {
+export async function* wholeSnapshots(store, {from = null, onBroken} = {}) {
   const ids = (await store.folders(RAW)).filter((id) => from === null || id <= from).sort().reverse();
   for (const id of ids) {
     const text = await store.get(snapshotKey(id, 'manifest'));
-    if (text !== null) yield await openSnapshot(async () => text, id);
+    if (text === null) continue;
+    /** @type {Snapshot} */
+    let snapshot;
+    try {
+      snapshot = await openSnapshot(async () => text, id);
+    } catch (e) {
+      if (!onBroken) throw e;
+      // openSnapshot throws only its own Errors: the text is in hand.
+      onBroken(id, /** @type {Error} */ (e));
+      continue;
+    }
+    yield snapshot;
   }
 }
 

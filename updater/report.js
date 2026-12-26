@@ -1,8 +1,9 @@
-// What a check found, worded for the owner: the changes since the live
-// snapshot counted and named (changeSummary, kept in the report), the email
-// (reportMail), whether it was made live (releaseLines; release.js) and the
-// message the Worker sends it as (mimeMessage). Made live is "live in R2,
-// production build <id> started", never "is live": the build may fail.
+// What a check found, or a "Make live" did (make.js), worded for the owner:
+// the changes since the live snapshot counted and named (changeSummary,
+// kept in the report), the email (reportMail), whether it was made live
+// (releaseLines; release.js) and the message the Worker sends it as
+// (mimeMessage). Made live is "live in R2, production build <id> started",
+// never "is live": the build may fail.
 
 /** @typedef {import('../src/pipeline/changelog.js').Changelog} Changelog */
 /** @typedef {import('../src/pipeline/changelog.js').UnitEntry} UnitEntry */
@@ -114,12 +115,29 @@ const HELD = {
 };
 
 /**
- * What the email says of live.json: made live and the build asked for, or
- * held and why (each new snapshot's report says one: check.js).
- * @param {Report} report a new snapshot's
+ * How to make `snapshot` live by hand, from a checkout of main: the
+ * fallback when "Make live" can't (README, "Updating the Army data").
+ * `--offline` reads only .cache/army, and nothing copies a snapshot there
+ * from R2.
+ * @param {string} snapshot
  */
-function releaseLines({release, snapshot, check}) {
-  const byHand = 'To release it by hand, run yarn fetch-army --publish from main, then press "Rebuild now" (README, "Updating the Army data").';
+export const handRecipe = (snapshot) => `yarn fetch-army --offline ${snapshot} --publish, from a checkout of main whose .cache/army holds ${snapshot} ` +
+  '(not one only the updater downloaded: no script copies a snapshot from R2), then "Rebuild now" (README, "Updating the Army data")';
+
+/**
+ * What the email says of live.json: made live and the build asked for, or
+ * held and why (each new snapshot's report says one: check.js; and a
+ * "Make live"'s: make.js). A held release can go live with "Make live";
+ * a held make, by hand: `--offline`, as --publish alone would publish
+ * Corvus Belli's files of today.
+ * @param {Report} report a new snapshot's, or a make's
+ */
+function releaseLines({release, snapshot, check, outcome, summary, error}) {
+  const byHand = outcome === 'make' ? `To make it live by hand: ${handRecipe(/** @type {string} */ (snapshot))}.`
+    : 'To release it by hand, press "Make live" on it on the updater\'s status page, or run yarn fetch-army --publish from main, then press ' +
+      '"Rebuild now" (README, "Updating the Army data").';
+  // Turned off before a make's flip, which then stopped or was held (release.js makeLive).
+  const pausedHeld = 'Auto-live was paused before the flip, and stays paused: "Resume" on the status page turns it on again.';
   if (!release) return [];
   if (!release.made) {
     // Made live, then rolled back by hand before this report (release.js
@@ -132,12 +150,20 @@ function releaseLines({release, snapshot, check}) {
     const builds = release.live !== null ? `Production ${release.landed ? 'now' : 'still'} builds ${release.live}.`
       : release.unreadable ? 'R2\'s live.json can\'t be read, so a production build stops before it deploys: production keeps what it last built.'
         : 'R2 has no live.json, so production keeps what it last built.';
-    return [`Not live: ${why} ${builds}${release.held === 'checks' ? '' : ` ${byHand}`}`];
+    return [`Not live: ${why} ${builds}${release.held === 'checks' ? '' : ` ${byHand}`}`, ...(release.paused ? [pausedHeld] : [])];
   }
   return [
-    `Live in R2: live.json names ${snapshot} (it named ${release.from}).`,
+    `Live in R2: live.json names ${snapshot} (${release.from ? `it named ${release.from}` : 'before, it named no snapshot that could be read'}).`,
+    // Only "Make live" goes on without a diff: none to compare with, or a diff that failed (release.js liveDecision). A stopped one's report
+    // has neither checks nor diff (stoppedMake.js).
+    ...(outcome === 'make' && check !== null && summary === null
+      ? [error === null ? 'There was no live snapshot to compare it with, so what it changes is not known.'
+        : 'What it changes since the live snapshot is not known: working it out failed (below).'] : []),
     release.deploy ? deployLine(release.deploy) : 'No production build was asked for: the Worker has no deploy hook. The next check that has one asks for it.',
     ...(release.deploy?.status === 'not-started' ? ['The next check asks for it again, until the hook takes one.'] : []),
+    // A rollback by "Make live", or one over a live.json whose snapshot can't be known (release.js makeLive).
+    ...(release.paused ? [`Auto-live is paused, as ${release.from ? `${snapshot} is older than ${release.from}` : 'what was live could not be known'}: ` +
+      'Corvus Belli\'s next release waits for "Resume" on the status page.'] : []),
   ];
 }
 
@@ -175,6 +201,7 @@ export function reportMail(report) {
       ].join('\n'),
     };
   }
+  if (report.outcome === 'make') return makeMail(report, where);
   // No checks: the check was stopped while it built (check.js leftReport).
   const checks = !report.check ? 'did not finish' : report.check.passed ? 'pass' : 'FAIL';
   const release = report.version ? `release ${report.version}` : 'Army files';
@@ -188,10 +215,44 @@ export function reportMail(report) {
       ...releaseLines(report),
       '',
       `Checks: ${checks}`,
-      ...indent([...(report.check?.errors ?? []), ...(report.check?.warnings ?? [])]),
+      ...checkLines(report),
       '',
-      ...(report.summary ? [`What changed since the live snapshot (${report.live}):`, ...indent(report.summary.length ? summaryText(report.summary) : ['Nothing the calculator reads.'])]
-        : [report.error ?? 'No live snapshot to compare with.']),
+      ...changeLines(report),
+      '',
+      where,
+    ].join('\n'),
+  };
+}
+
+/** The checks' problems, one per line. @param {Report} report */
+const checkLines = ({check}) => indent([...(check?.errors ?? []), ...(check?.warnings ?? [])]);
+/** What changed since the live snapshot, or why that isn't known. @param {Report} report */
+const changeLines = ({summary, live, error}) => (summary
+  ? [`What changed since the live snapshot (${live}):`, ...indent(summary.length ? summaryText(summary) : ['Nothing the calculator reads.'])]
+  : [error ?? 'No live snapshot to compare with.']);
+
+/**
+ * A "Make live"'s report as an email (make.js): built and checked again, or
+ * not (refused, or stopped: its error says why), and made live or held.
+ * @param {Report} report
+ * @param {string} where
+ * @returns {{subject: string, text: string}}
+ */
+function makeMail(report, where) {
+  const {snapshot, check, release} = report;
+  const checks = !check ? null : check.passed ? 'pass' : 'FAIL';
+  const made = release?.made === true;
+  return {
+    subject: made ? `Army data: snapshot ${snapshot} made live in R2 by "Make live"`
+      : `Army data: "Make live" of snapshot ${snapshot}: not made live${checks ? `, checks ${checks}` : ''}`,
+    text: [
+      `"Make live" was pressed on the army updater's status page for snapshot ${snapshot} (raw/${snapshot}/ in R2 khepri-army)` +
+        (check ? `: the updater built and checked it again with its code at ${utcTime(report.checkedAt)}.` : '.'),
+      ...(report.version ? [`Corvus Belli's version: ${report.version}.`] : []),
+      ...releaseLines(report),
+      // Refused or stopped: no checks ran, or none finished.
+      ...(!release || !check ? ['', `${made ? '' : 'Not made live: '}${report.error}`] : []),
+      ...(check ? ['', `Checks: ${checks}`, ...checkLines(report), '', ...changeLines(report)] : []),
       '',
       where,
     ].join('\n'),

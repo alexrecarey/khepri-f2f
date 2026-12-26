@@ -26,8 +26,8 @@
 // (wrangler.jsonc).
 import * as v from 'valibot';
 import {parseJsonOr} from '../src/lib/parse.js';
-import {SNAPSHOT_ID, liveSnapshot} from '../src/pipeline/snapshot.js';
-import {message, reader, stored} from './r2.js';
+import {SnapshotIdSchema, liveSnapshot} from '../src/pipeline/snapshot.js';
+import {TimeSchema, message, reader, stored} from './r2.js';
 
 // The last production build the updater asked for. A key of its own: the
 // check's state (check.js STATE) is its lock, which only a check writes.
@@ -46,13 +46,12 @@ export const HOOK_TRIES = 3;
 const WRITE_TRIES = 3;
 // How a build ended, as Workers Builds' events say (events.js).
 export const BUILD_OUTCOMES = /** @type {const} */ (['succeeded', 'failed', 'canceled']);
-const Time = v.pipe(v.string(), v.isoTimestamp());
 const DeploySchema = v.object({
   // What live.json named when it was asked for: the snapshot the build reads.
-  snapshot: v.pipe(v.string(), v.regex(SNAPSHOT_ID)),
+  snapshot: SnapshotIdSchema,
   // The build's id (Workers Builds' build_uuid), when the hook gave one.
   build: v.nullable(v.string()),
-  at: Time,
+  at: TimeSchema,
   // started: the hook took it; queued: it handed back a build of main
   // still queued (its already_exists), and started no other; not-started:
   // it answered an error, or didn't answer (code null), when it may have
@@ -63,7 +62,7 @@ const DeploySchema = v.object({
   // How it ended, once Workers Builds said so (events.js): when the updater
   // heard it and, for one that failed or was canceled, why its email wasn't
   // sent, or null once it was. None in a record from before (2026-12-25).
-  outcome: v.optional(v.object({status: v.picklist(BUILD_OUTCOMES), at: Time, mailError: v.optional(v.nullable(v.string()))})),
+  outcome: v.optional(v.object({status: v.picklist(BUILD_OUTCOMES), at: TimeSchema, mailError: v.optional(v.nullable(v.string()))})),
 });
 /** @typedef {v.InferOutput<typeof DeploySchema>} Deploy */
 // What the hook answers a POST: the build it started, or the one still
