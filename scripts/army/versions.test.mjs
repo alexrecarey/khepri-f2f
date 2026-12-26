@@ -8,11 +8,11 @@ import {readFileSync} from 'node:fs';
 import {splitNames, withNames} from '../../src/army/localize.js';
 import {army} from '../../src/army/testArmy.mjs';
 import {searchIndex} from '../../src/search/indexes.js';
-import {VERSIONS_DIR} from '../../src/army/versions.js';
+import {VERSIONS_DIR, VERSIONS_LIST} from '../../src/army/versions.js';
 import {r2Store} from './r2.mjs';
 import {VERSION_CAP, VERSION_TRIES} from './source.mjs';
 import {TEST_COPY, TEST_COPY_ID, testCopy} from './testCopy.mjs';
-import {VERSIONS_CACHE, buildVersions, devVersions, missingFiles, releaseOf, serveTag, shortRange, versionFiles, versionsModule} from './versions.mjs';
+import {VERSIONS_CACHE, buildVersions, devVersions, missingFiles, releaseOf, serveTag, shortRange, versionFiles, versionsListFile, versionsModule} from './versions.mjs';
 
 /** @type {import('../../src/types.js').NamesFile} */
 const namesEs = JSON.parse(readFileSync(new URL('../../src/army/names.es.json', import.meta.url), 'utf8'));
@@ -48,6 +48,13 @@ test('the app\'s module: the list, and how many older snapshots the build left o
   assert.deepEqual(module.default, listed);
   assert.equal(module.dropped, 2);
   assert.equal((await import(`data:text/javascript,${encodeURIComponent(versionsModule(listed))}`)).dropped, 0);
+});
+
+test('the list as a file: at VERSIONS_LIST, the list the module exports', () => {
+  const listed = [{id: 'fixture', date: '2026-12-17', ...RELEASE}, {id: ID, date: '2026-12-14', ...RELEASE, files: versionFiles(ID, armyData()).files}];
+  const {fileName, text} = versionsListFile(listed);
+  assert.equal(`/${fileName}`, VERSIONS_LIST);
+  assert.deepEqual(JSON.parse(text), listed);
 });
 
 /** @param {Pick<ReturnType<typeof versionFiles>, 'assets'>} built */
@@ -95,6 +102,8 @@ test('the service worker keeps a version\'s file, and only that: a 200 that is J
   for (const path of [files.core, ...Object.values(files.names), ...Object.values(files.search)]) assert.ok(urlPattern(at(path)), path);
   assert.ok(urlPattern(at(`/${VERSIONS_DIR}/x`)));
   assert.ok(!urlPattern(at('/assets/army-core-AbCd1234.js')));
+  // The list changes under its name: a copy kept would be the first build's.
+  assert.ok(!urlPattern(at(VERSIONS_LIST)));
   const cacheWillUpdate = inServiceWorker(VERSIONS_CACHE.options.plugins[0].cacheWillUpdate);
   const json = new Response('{}', {headers: {'content-type': 'application/json'}});
   assert.equal(await cacheWillUpdate({response: json}), json);

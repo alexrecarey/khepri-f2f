@@ -4,8 +4,11 @@
 // source lists (scripts/army/source.mjs OpenSource.older), built by this
 // build, one at a time, and written as JSON files under dist/army/<id>/.
 // The app fetches an older version's files when Settings chooses it
-// (src/data/army.js). A preview and the dev server list the test copy after
-// them (testCopy.mjs), built the same way.
+// (src/data/army.js), and a page still running the last build fetches the
+// chosen one's anew when this build's service worker takes over, from the
+// list a build also writes as a file (versionsListFile,
+// src/data/keepPinned.js). A preview and the dev server list the test copy
+// after them (testCopy.mjs), built the same way.
 //
 // A file's name holds its content's hash: the same snapshot builds other
 // files after a code change, so a cached copy (the PWA's CacheFirst) is
@@ -14,7 +17,7 @@
 // the first request for one of its files (devVersions): there a name holds
 // the server's start instead, as a restart may build other files.
 import {createHash} from 'node:crypto';
-import {VERSIONS_DIR} from '../../src/army/versions.js';
+import {VERSIONS_DIR, VERSIONS_LIST} from '../../src/army/versions.js';
 import {versionBounds} from '../../src/pipeline/changelog.js';
 import {isR2Failure} from './r2.mjs';
 import {VERSION_CAP, VERSION_TRIES} from './source.mjs';
@@ -25,10 +28,17 @@ const HASH_CHARS = 8;
 // The service worker's rule for these files (vite.config.js runtimeCaching),
 // once the app fetches one: kept as they are named by their content. Four
 // a version (core, names, search index, and the English names for a version
-// without the player's language) for as many versions as a build ships;
-// the least recently used goes first. It is copied into the service worker
-// as written, where nothing outside it is in scope: the path is
-// VERSIONS_DIR's (versions.test.mjs checks).
+// without the player's language) for as many versions as a build ships,
+// about 38 MB at the cap (3.2 MB a version, on the fixture's data); the
+// least recently used goes first. A version used again after a deploy that
+// renamed its files is kept under the new names too (by the app, or for the
+// version chosen by src/data/keepPinned.js as the deploy takes over), and
+// the old copies stay until they are the least recently used: a player who
+// keeps one version through many deploys can fill the cap with its old
+// copies, about 67 MB if each deploy renames its core and search index, 90
+// MB if only its core (1.9 MB). The cap counts files, not bytes. It is
+// copied into the service worker as written, where nothing outside it is in
+// scope: the path is VERSIONS_DIR's (versions.test.mjs checks).
 export const VERSIONS_CACHE = {
   urlPattern: ({url}) => url.pathname.startsWith('/army/'),
   handler: /** @type {const} */ ('CacheFirst'),
@@ -246,6 +256,15 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
  */
 export const versionsModule = (versions, dropped = []) => (
   `export default ${JSON.stringify(versions)};\nexport const dropped = ${dropped.filter((d) => !d.testCopy).length};\n`);
+
+/**
+ * The same list as a file (src/army/versions.js VERSIONS_LIST), which a
+ * page still running the last build reads when this build's service worker
+ * takes over (src/data/keepPinned.js).
+ * @param {import('../../src/types.js').ArmyVersion[]} versions
+ * @returns {Asset}
+ */
+export const versionsListFile = (versions) => ({fileName: VERSIONS_LIST.slice(1), text: JSON.stringify(versions)});
 
 /**
  * The paths of the files `versions` name, as the app fetches them: each

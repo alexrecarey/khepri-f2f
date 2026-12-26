@@ -33,4 +33,8 @@ export const browserLanguages = () =>
 /** @param {import('../types.js').Prefs | null | undefined} prefs */
 export const languageChoice = (prefs) => (/** @type {string} */ (prefs?.language) in LANGUAGES ? /** @type {string} */ (/** @type {import('../types.js').Prefs} */ (prefs).language) : AUTO);
 
-export const useLanguage = () => useAppState((s) => resolveLanguage(s.prefs.language, browserLanguages()));
+// The app's language for a state: its Settings choice, else the browser's.
+/** @param {Pick<import('../types.js').AppState, 'prefs'>} state */
+export const appLanguage = (state) => resolveLanguage(state.prefs.language, browserLanguages());
+
+export const useLanguage = () => useAppState(appLanguage);
