@@ -3,6 +3,8 @@
 //
 //   GET  /                     the status: what is live and how it got
 //                              there, auto-live, the last check, the last
+//                              snapshot checked again once the code
+//                              changed (recheck.js), the last
 //                              report, the emails not sent yet, the last
 //                              production build asked for and how it ended,
 //                              and the whole snapshots R2 keeps, newest
@@ -28,24 +30,18 @@
 // session; so is one Access didn't let through (access.js), a check
 // sooner than check.js manualFrom, which the check refuses too, and a make
 // while the lock is taken (make.js makeBlocked).
-import * as v from 'valibot';
-import {LIVE, SNAPSHOT_ID, liveSnapshot, snapshotKey, wholeSnapshots} from '../src/pipeline/snapshot.js';
+import {LIVE, SNAPSHOT_ID, liveSnapshot, snapshotId, snapshotKey, wholeSnapshots} from '../src/pipeline/snapshot.js';
 import {MANUAL_GAP_MS, RUN_MS, checkRuns, lastState, makeRunsUntil, manualFrom} from './check.js';
 import {lastDeploy} from './deploy.js';
 import {buildOutcomeLine} from './events.js';
 import {makeBlocked} from './make.js';
-import {message, reader, reportKey, stored} from './r2.js';
+import {VerdictSchema, message, reader, reportKey, stored} from './r2.js';
 import {SWITCH, landed, liveLog, readLive, rollsBack, setSwitch, switchOf} from './release.js';
 import {deployLine, utcTime} from './report.js';
 
 const REPORT = /^\/reports\/([^/]+)\.json$/;
 // How many snapshots a page of the status lists.
 export const SNAPSHOTS_PAGE = 20;
-// What the report of a snapshot's id says of it, as the list reads it: the
-// check that downloaded it, its checks passed or failed, or none when an
-// error stopped it before them (check.js Report). No other report has a
-// snapshot's id: a make's is when it began, under the check's lock.
-const VerdictSchema = v.looseObject({version: v.nullable(v.string()), check: v.nullable(v.looseObject({passed: v.boolean()}))});
 
 /**
  * What the Worker hands the pages.
@@ -110,11 +106,30 @@ function outcomeLine(state, now) {
     case 'failed': return state.snapshot ? `it failed while it finished what the check ${state.snapshot} left (its snapshot, or a report that it left none whole): ` +
       'see the report. The next check finishes it.'
       : 'it failed: see the report.';
-    case 'checking': return runs ? 'asking the Army API: it is still running.'
+    case 'checking': return runs ? (state.recheck?.at === state.checkedAt && state.recheck.passed === null
+      ? `nothing new; checking snapshot ${state.recheck.snapshot} again with the updater's new code: it is still running.` : 'asking the Army API: it is still running.')
       : `it was stopped (past its ${RUN_MS / 60_000} minutes, or out of memory or CPU time) before it finished: the next check finishes what it left.`;
     case 'building': return runs ? `building and checking the new snapshot ${state.snapshot}.`
       : `it was stopped (past its ${RUN_MS / 60_000} minutes, or out of memory or CPU time) while it built snapshot ${state.snapshot}: the next check reports it.`;
   }
+}
+
+/**
+ * The last snapshot checked again once the updater's code changed
+ * (recheck.js), worded; none while its check still runs (outcomeLine says
+ * it), or before the first.
+ * @param {import('./check.js').State} state
+ * @param {Date} now
+ * @returns {string | null}
+ */
+function recheckLine(state, now) {
+  const {recheck} = state;
+  if (!recheck || (recheck.at === state.checkedAt && checkRuns(state, now))) return null;
+  const how = recheck.passed === null ? 'it was stopped before it finished: the check after it reports how far it got, and only a newer version checks it again'
+    : recheck.passed ? 'its checks pass, so it was made live, or held as a release is (its report says which)'
+      : 'its checks still fail, so no email was sent; a newer version checks it again';
+  return `Snapshot ${recheck.snapshot}, whose checks had failed, was checked again with the updater's version ${recheck.code} by the check of ` +
+    `${utcTime(recheck.at)}: ${how}.`;
 }
 
 /**
@@ -185,19 +200,25 @@ const makeDoes = (snapshot, live) => (!rollsBack(snapshot, live) ? 'goes forward
  * A whole snapshot's row: when it was downloaded, what its check said when
  * it was found (its report, reports/<id>.json; "unknown" with none: one
  * published by hand, or one whose check was stopped, reported by the next
- * under its own id), and "Make live" with what it does, or that it is live.
+ * under its own id), and what the last re-check (the state's: recheck.js)
+ * said, if it checked this one again and finished; and "Make live" with
+ * what it does, or that it is live.
  * @param {import('./check.js').Bucket} bucket
  * @param {import('../src/pipeline/snapshot.js').Snapshot} snapshot
  * @param {string | null} live what live.json names
+ * @param {import('./check.js').Recheck} [recheck]
  */
-async function snapshotRow(bucket, {id, manifest}, live) {
+async function snapshotRow(bucket, {id, manifest}, live, recheck) {
   const report = stored(VerdictSchema, await bucket.get(reportKey(id)));
   const verdict = !report ? 'unknown' : !report.check ? 'checks did not finish' : report.check.passed ? 'checks pass' : 'checks FAIL';
+  // `passed` is said once its report is written (check.js).
+  const again = recheck?.snapshot === id && recheck.passed !== null
+    ? `; checked again: <a href="/reports/${escapeHtml(snapshotId(recheck.at))}.json">${recheck.passed ? 'checks pass' : 'checks FAIL'}</a>` : '';
   const cells = [
     escapeHtml(id),
     escapeHtml(utcTime(manifest.fetchedAt)),
     escapeHtml(report?.version ?? ''),
-    report ? `<a href="/reports/${escapeHtml(id)}.json">${verdict}</a>` : verdict,
+    (report ? `<a href="/reports/${escapeHtml(id)}.json">${verdict}</a>` : verdict) + again,
     id === live ? '<strong>Live</strong>'
       : `<form method="post" action="/live"><input type="hidden" name="snapshot" value="${escapeHtml(id)}"><button>Make live</button> ` +
         `${escapeHtml(makeDoes(id, live))}</form>`,
@@ -211,8 +232,9 @@ async function snapshotRow(bucket, {id, manifest}, live) {
  * says why, where it falls, and hides none older (wholeSnapshots onBroken).
  * @param {import('./check.js').Bucket} bucket
  * @param {string | null} from
+ * @param {import('./check.js').Recheck} [recheck] the last snapshot checked again (the state's)
  */
-async function snapshotsList(bucket, from) {
+async function snapshotsList(bucket, from, recheck) {
   const {live} = await readLive(bucket);
   /** @type {string[]} */
   const rows = [];
@@ -229,7 +251,7 @@ async function snapshotsList(bucket, from) {
       break;
     }
     listed++;
-    rows.push(await snapshotRow(bucket, snapshot, live));
+    rows.push(await snapshotRow(bucket, snapshot, live, recheck));
   }
   const pages = [...(from ? ['<a href="/">Newest snapshots</a>'] : []), ...(next ? [`<a href="/?from=${escapeHtml(next)}">Older snapshots</a>`] : [])];
   return (rows.length ? `<table>
@@ -258,10 +280,16 @@ function switchLine(on, there, hasHook) {
  */
 async function statusPage({bucket, now, hasHook}, from) {
   const state = await lastState(bucket);
-  const last = state
-    ? `<p>${escapeHtml(state.checkedAt)}: ${escapeHtml(outcomeLine(state, now()))}</p>`
-    : '<p>None yet.</p>';
   const link = (/** @type {string} */ id) => `<a href="/reports/${escapeHtml(id)}.json">${escapeHtml(id)}</a>`;
+  const rechecked = state?.recheck && recheckLine(state, now());
+  // Its report has the check's id, linked once R2 has it: a stopped one's
+  // is written by the next check.
+  const recheckId = rechecked && state?.recheck ? snapshotId(state.recheck.at) : null;
+  const recheckReport = recheckId !== null && await bucket.get(reportKey(recheckId)) !== null ? ` Report: ${link(recheckId)}.` : '';
+  const last = state
+    ? `<p>${escapeHtml(state.checkedAt)}: ${escapeHtml(outcomeLine(state, now()))}</p>` +
+      (rechecked ? `\n<p>${escapeHtml(rechecked)}${recheckReport}</p>` : '')
+    : '<p>None yet.</p>';
   const report = state?.report
     ? `<p>${link(state.report)}: ${escapeHtml(state.subject ?? '')}</p>` +
       (state.unsent.length ? `<p>Emails not sent yet: ${state.unsent.map(link).join(', ')}${state.mailError ? ` (last failure: ${escapeHtml(state.mailError)})` : ''}. ` +
@@ -274,7 +302,7 @@ async function statusPage({bucket, now, hasHook}, from) {
   const switchText = await bucket.get(SWITCH);
   const on = switchOf(switchText);
   const live = [await liveLine(bucket), ...await logLines(bucket), ...makingLines(state, now())].map((l) => `<p>${escapeHtml(l)}</p>`).join('\n');
-  return page(`<p>Checks Corvus Belli's Army files once a day and reports what changed. While auto-live is on, a release that passes every check is made live in R2 (live.json) and main's deploy hook builds production from it. "Rebuild now" builds production again, from main and the snapshot live.json names.</p>
+  return page(`<p>Checks Corvus Belli's Army files once a day and reports what changed. While auto-live is on, a release that passes every check is made live in R2 (live.json) and main's deploy hook builds production from it. A release whose checks failed is checked again once this updater's code has changed, on a day with nothing new. "Rebuild now" builds production again, from main and the snapshot live.json names.</p>
 <h2>Live</h2>
 ${live}
 <h2>Auto-live</h2>
@@ -290,7 +318,7 @@ ${build}
 <form method="post" action="/rebuild"><button>Rebuild now</button> (Workers Builds builds and deploys main: a few minutes)</form>
 <h2>Snapshots</h2>
 <p>Every whole snapshot kept in R2, newest first. "Make live" builds and checks one again with this updater's code, then makes it live in R2 and asks for a production build, as auto-live does for a release that passes; one older than the live snapshot (a rollback), or any while none live can be read, also pauses auto-live, so a rollback sticks. An email says how it went.</p>
-${await snapshotsList(bucket, from)}`);
+${await snapshotsList(bucket, from, state?.recheck)}`);
 }
 
 const back = '<p><a href="/">Back to the status</a></p>';

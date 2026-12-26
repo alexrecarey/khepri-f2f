@@ -140,7 +140,8 @@ checks it again after a code change without hitting the API, and
 `--fixture` also writes its army.json and names files to `src/army/`.
 
 While auto-live is on, the army updater (below) releases one that passes
-by itself. Any snapshot R2 keeps, a release that was held or an older one
+by itself, and one whose checks failed once its code has changed and it
+passes then. Any snapshot R2 keeps, a release that was held or an older one
 (a rollback), goes live with "Make live" on its row of the updater's
 status page, which checks it again with the updater's code first (below).
 By hand, the fallback when the updater can't build it, from a checkout of
@@ -331,6 +332,9 @@ status page's "Check now" is pressed, it runs `updater/check.js`:
    snapshot (`src/pipeline/changelog.js`: units, profiles and loadouts
    added or removed, points, SWC, weapons...), whether it was made live
    or which rule held it, and the email it sends.
+6. When nothing is new, and the updater's code has changed since the
+   newest snapshot's checks failed, it builds and checks that snapshot
+   again, then makes it live or holds it, as for a release (below).
 
 Auto-live: a release is made live only if its checks pass (warnings, such
 as names kept in English, don't hold it: no other gate, Alex, 2026-12-23),
@@ -375,9 +379,61 @@ same files, so the next check finds nothing new). A snapshot that fails
 the checks is kept: it is what the API serves, and the next check
 compares with it rather than report the same release again.
 
+Checked again once the code changed (`updater/recheck.js`; D8 b, Alex,
+2026-12-23): a release can fail because the updater's code didn't handle
+something new in it. Once that is fixed and the updater redeployed, the
+first check that finds nothing new builds and checks the newest snapshot
+again with its code, diffs it against the live one, and makes it live or
+holds it by the rules above (the switch, newer than every snapshot made
+live, the hook): no step by hand. The code is the Worker's version, the
+id of its `CF_VERSION_METADATA` binding (`version_metadata` in
+`updater/wrangler.jsonc`, which `wrangler deploy` binds: nothing to set
+up), new with each deploy and each `wrangler secret put`; `wrangler
+rollback` brings back an older version, whose id is not the one that
+tried it last, so it checks it once more too. Each report a build makes
+says the version that built it (`code`), and the state says the last
+snapshot checked again and with which version (`recheck`). So a new
+version that runs the same code checks it once more, to the same
+verdict, and mails nothing (Alex, 2026-12-27). A Worker deployed without
+the binding checks nothing again. It is checked again only when:
+
+- it is the newest whole snapshot (the check found nothing new: Corvus
+  Belli still serves it) and its own report says its checks ran and
+  failed. One with no report (published by hand), or whose check was
+  stopped while it built ("checks did not finish"), was never built
+  here, and is left (D8 b's "skip snapshots never built", read as both:
+  Alex, 2026-12-27);
+- it was never made live, and is newer than every snapshot that was: a
+  release rolled back from, with "Make live" or by hand, is never made
+  live again by itself, whatever the version;
+- this version hasn't tried it. The state says so before the build, so
+  a check the runtime stops while it builds it (out of memory) is
+  reported by the next, mailed once, and no check of that version builds
+  it again; a newer version does. One whose re-check passed was made
+  live, or held as a release that passes is (paused, no hook): no version
+  checks it again, and "Make live" releases it (Alex, 2026-12-27);
+- the check began less than 10 minutes ago (`RECHECK_BY_MS`), so a slow
+  API's day leaves the build 5 of its 15 minutes; later, the next check
+  that finds nothing new tries it (Alex, 2026-12-27).
+
+Its report (`outcome: recheck`) has the check's id: the snapshot's own
+report still says how it was found, and its row on the status page says
+both; "Last check" says the last re-check. It is mailed when the verdict
+changed (D8 b): checks that pass now, made live or held. Checks that
+still fail are reported with no email, as the verdict is the one the
+release's email gave (Alex, 2026-12-27). A
+re-check stopped anywhere (by the runtime, or R2 failing) is never built
+again to finish it, as a release's is: the next check finishes its flip
+if it got as far as `live.json` (logged as auto-live's, its build asked
+for), then mails its report, made live or not, and only a newer version
+checks it again (Alex, 2026-12-27). It is
+part of the check, under its lock: a check or a "Make live" meanwhile
+waits, as for any check.
+
 `GET /` shows what is live and how it got there (the log's last entry, a
-flip pending, a "Make live" running), auto-live, the last check and
-report, emails not sent yet, and the snapshots (below);
+flip pending, a "Make live" running), auto-live, the last check (and the
+last snapshot checked again) and report, emails not sent yet, and the
+snapshots (below);
 `GET /reports/<id>.json` a report. "Check now" (`POST /check`) puts a
 message on the queue `khepri-army-checks` and answers at once; the check
 runs as the queue's consumer, with a Queue consumer's 15 minutes (work a
@@ -546,7 +602,13 @@ before auto-live (a 61 MB peak, 9.4 s of CPU). "Make live" of the
 snapshot built and checked again, and diffed against the release, with
 nothing downloaded) takes 5 to 6 s of CPU, 162 R2 subrequests and one to
 the hook, and passes with the heap held to 128 MB (peaks of 83 to
-103 MB; 108 to 170 MB uncapped).
+103 MB; 108 to 170 MB uncapped). On 2026-12-26, with the re-check: a day
+with nothing new reads one key more (the newest snapshot's report: 94 +
+105 subrequests), and one that checks a failed snapshot again (a copy of
+the 2026-12-17 snapshot, an hour newer, whose report says an earlier
+updater failed its checks; made live) takes 6.2 to 6.6 s of CPU, 94 +
+259 subrequests and one to the hook, and passes with the heap held to
+128 MB (peaks of 82 to 98 MB; 122 to 142 MB uncapped).
 A Worker's limits are 128 MB of memory and the CPU time in its config
 (`cpu_ms`: 60 s).
 

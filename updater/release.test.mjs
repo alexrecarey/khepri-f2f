@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deepFreeze} from '../src/lib/deepFreeze.js';
-import {buildAsked, liveDecision, ownFlip, withHandPublish} from './release.js';
+import {buildAsked, buildSince, flipSince, liveDecision, ownFlip, withHandPublish} from './release.js';
 
 const OLD = '20261217T155616Z';
 const ID = '20261222T052300Z';
@@ -84,4 +84,16 @@ test('a build is owed for the updater\'s own last flip of what is live, until th
   // Asked for before the flip: it built what live.json named then.
   assert.equal(buildAsked(deploy({at: '2026-12-22T05:22:00.000Z'}), ID, AT), false);
   assert.equal(buildAsked(null, ID, AT), false);
+  // The record itself, started or not: what a stopped make's or re-check's report says.
+  assert.deepEqual(buildSince(deploy({status: 'not-started', build: null, code: 500}), ID, AT), deploy({status: 'not-started', build: null, code: 500}));
+  assert.equal(buildSince(deploy({at: '2026-12-22T05:22:00.000Z'}), ID, AT), null);
+  assert.equal(buildSince(null, ID, AT), null);
+});
+
+test('the last flip by one of them of a snapshot since a time: what a stopped make or re-check made live', () => {
+  const log = deepFreeze([...SEED, {at: AT, from: OLD, to: ID, by: /** @type {const} */ ('auto')}, {at: AT, from: ID, to: OLD, by: /** @type {const} */ ('owner')}]);
+  assert.deepEqual(flipSince(log, 'auto', ID, AT), log[1]);
+  assert.equal(flipSince(log, 'owner', ID, AT), undefined);
+  // Made before it began: another flip's.
+  assert.equal(flipSince(log, 'auto', ID, '2026-12-22T05:24:00.000Z'), undefined);
 });

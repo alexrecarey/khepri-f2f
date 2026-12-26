@@ -20,7 +20,13 @@
 // the folder's snapshot after such a release was made live (a rollback,
 // which pauses auto-live): it builds the snapshot again, checks it and
 // diffs it against the release, as a release's check does, without the
-// download; the check before it isn't measured. wrangler dev runs
+// download; the check before it isn't measured. Then a check with nothing
+// new that checks a failed release again (updater/recheck.js): R2 also
+// holds a copy of the snapshot under a newer id, RECHECKED, whose report
+// says an earlier updater failed its checks, and the API serves its files;
+// the check downloads them, finds nothing new, then builds and checks the
+// copy with its version (each wrangler dev is a new one), diffs it and
+// makes it live, as a release's check does. wrangler dev runs
 // measureWorker.mjs, which runs check() from its Cron Trigger
 // (--test-scheduled) and make() from POST /make/<snapshot>, with the API's
 // address swapped. Each run reports:
@@ -49,7 +55,8 @@ import {createServer} from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {apiEtag} from '../../src/pipeline/armyApi.js';
-import {LIVE, isMetadataPath, liveSnapshot, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {LIVE, isMetadataPath, liveSnapshot, snapshotId, snapshotKey, snapshotPaths} from '../../src/pipeline/snapshot.js';
+import {reportKey} from '../../updater/r2.js';
 import {SWITCH} from '../../updater/release.js';
 import {CACHE, ROOT, dirStore} from '../army/store.mjs';
 import {WRANGLER} from '../crests/config.mjs';
@@ -62,6 +69,18 @@ const store = dirStore(path.resolve(folder));
 const snapshot = await liveSnapshot(store.get);
 const SNAPSHOT_KEYS = [snapshotKey(snapshot.id, 'manifest'), ...snapshotPaths(snapshot.manifest).map((p) => snapshotKey(snapshot.id, p))];
 const NEW_VERSION = '7.99999.1';
+// The copy a check with nothing new checks again: an hour newer, the same
+// files (its manifest's time is its id's), failed by an updater whose
+// report said no version.
+const RECHECKED_AT = new Date(Date.parse(snapshot.manifest.fetchedAt) + 3600_000).toISOString();
+const RECHECKED = snapshotId(RECHECKED_AT);
+/** @returns {Promise<[string, string][]>} */
+const recheckedKeys = async () => [
+  [snapshotKey(RECHECKED, 'manifest'), JSON.stringify({...JSON.parse(await store.get(snapshotKey(snapshot.id, 'manifest'))), fetchedAt: RECHECKED_AT})],
+  ...await Promise.all(snapshotPaths(snapshot.manifest).map(async (p) => /** @type {[string, string]} */ ([snapshotKey(RECHECKED, p), await store.get(snapshotKey(snapshot.id, p))]))),
+  [reportKey(RECHECKED), JSON.stringify({id: RECHECKED, outcome: 'changed', snapshot: RECHECKED, version: null,
+    check: {passed: false, errors: ['measure.mjs: failed by an earlier updater'], warnings: []}})],
+];
 
 // A release made of the snapshot: what the fake API serves when `release`.
 /** @param {string} apiPath @param {string} text */
@@ -163,13 +182,14 @@ const GC = /\[(\d+):(0x[0-9a-f]+)(?::\d+)?\]\s+\d+ ms: .*? ([\d.]+) \(([\d.]+)\)
 
 /**
  * One check in a fresh wrangler dev, with `v8Flags`; with `make`, that
- * check unmeasured, then "Make live" of the folder's snapshot, measured.
+ * check unmeasured, then "Make live" of the folder's snapshot, measured;
+ * with `recheck`, R2 holds RECHECKED too.
  * @param {string} name
  * @param {Awaited<ReturnType<typeof fakeApi>>['api']} api
  * @param {string} v8Flags
- * @param {boolean} [make]
+ * @param {{make?: boolean, recheck?: boolean}} [how]
  */
-async function run(name, api, v8Flags, make = false) {
+async function run(name, api, v8Flags, {make = false, recheck = false} = {}) {
   const persist = await mkdtemp(path.join(ROOT, '.cache', 'measure-'));
   const port = 8700 + Math.floor(Math.random() * 200);
   /** @type {string[]} */
@@ -210,7 +230,7 @@ async function run(name, api, v8Flags, make = false) {
     await until(/Ready on http/, 0, 120_000);
     const base = `http://127.0.0.1:${port}`;
     const on = JSON.stringify({on: true, at: new Date().toISOString(), by: 'owner', why: 'measure.mjs'});
-    for (const [key, body] of [...await Promise.all([...SNAPSHOT_KEYS, LIVE].map(async (k) => [k, await store.get(k)])), [SWITCH, on]]) {
+    for (const [key, body] of [...await Promise.all([...SNAPSHOT_KEYS, LIVE].map(async (k) => [k, await store.get(k)])), [SWITCH, on], ...recheck ? await recheckedKeys() : []]) {
       const res = await fetch(`${base}/seed/${key}`, {method: 'PUT', body});
       if (!res.ok) throw new Error(`seed ${key}: ${res.status}`);
     }
@@ -252,7 +272,8 @@ async function run(name, api, v8Flags, make = false) {
     const mail = lines.slice(mark).find((l) => l.includes('MEASURE mail:'))?.replace(/^.*MEASURE mail: /, '');
     const live = await (await fetch(`${base}/seed/${LIVE}`)).text();
     // A make writes the last check's state back, its report the make's.
-    const outcome = state === null ? 'no lock taken' : make ? `report ${state.report}` : state.outcome;
+    const outcome = state === null ? 'no lock taken' : make ? `report ${state.report}`
+      : `${state.outcome}${state.recheck ? `, ${state.recheck.snapshot} checked again: checks ${state.recheck.passed ? 'pass' : 'FAIL'}` : ''}`;
     return {name, v8Flags, outcome, heap, cpu, wall, rss, api: api.requests - requests, hooks: api.hooks - hooks, sent: api.sent - sent, subrequests: count, mail, live};
   } finally {
     process.kill(-(/** @type {number} */ (dev.pid)), 'SIGTERM');
@@ -274,9 +295,14 @@ try {
   results.push(await run(`release, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`)
     .catch((/** @type {Error} */ e) => ({name: `release, heap capped at ${CAP_MB} MB`, failed: e.message})));
   const rollback = `"Make live" of ${snapshot.id} after the release (a rollback)`;
-  results.push(await run(rollback, api, '--trace-gc', true));
-  results.push(await run(`${rollback}, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`, true)
+  results.push(await run(rollback, api, '--trace-gc', {make: true}));
+  results.push(await run(`${rollback}, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`, {make: true})
     .catch((/** @type {Error} */ e) => ({name: `${rollback}, heap capped at ${CAP_MB} MB`, failed: e.message})));
+  api.release = false;
+  const recheck = `nothing new, then ${RECHECKED} (failed earlier) checked again`;
+  results.push(await run(recheck, api, '--trace-gc', {recheck: true}));
+  results.push(await run(`${recheck}, heap capped at ${CAP_MB} MB`, api, `--trace-gc --max-heap-size=${CAP_MB}`, {recheck: true})
+    .catch((/** @type {Error} */ e) => ({name: `${recheck}, heap capped at ${CAP_MB} MB`, failed: e.message})));
 } finally {
   close();
 }

@@ -160,7 +160,7 @@ async function makeUnderLock(io, last, making, {at: pressed, live: seen}) {
   /** @type {string | null} */
   let live = null;
   try {
-    opened = await openRelease(io, last.snapshot);
+    opened = await openRelease(io, last.snapshot, last.recheck);
     ({live} = await readLive(bucket));
     // The last flip since the press by the owner or by hand: a hand publish
     // openRelease logged just now is taken as made after the press, so the

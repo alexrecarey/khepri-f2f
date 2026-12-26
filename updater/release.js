@@ -48,10 +48,15 @@
 //     since): liveDecision decides again, as for a new release, so a Pause
 //     pressed since, checks that fail with this code or a hand publish hold
 //     it, and a passing release is never left not live by a failure.
-// A flip whose report was written, or that no check's state owes a report
-// (the state lost), is done at once (openRelease): logged as made if it
-// landed, or if live.json names it (stopped before step 3). One the state
-// lost gets no report and no email, made or not: the console says so.
+// A flip whose report was written is done at once (openRelease): made if
+// it landed (the log has it); one that hadn't was held, and live.json
+// naming it is a hand publish since. So is one no check's state owes a
+// report (the state lost), logged as made if it landed or if live.json
+// names it (stopped before step 3), and the flip of a snapshot checked
+// again once the code changed (recheck.js), which is never built again to
+// finish it: its report has the re-check's id, and the next check writes
+// it, made live or not as openRelease left it. One the state lost gets no
+// report and no email, made or not: the console says so.
 //
 // Every check first logs a hand publish (yarn fetch-army --publish, which
 // is kept: D6 a, Alex, 2026-12-23): live.json naming what the log's last
@@ -76,7 +81,7 @@
 // (stoppedMake.js).
 import * as v from 'valibot';
 import {issuesText} from '../src/lib/parse.js';
-import {LIVE, LiveSchema, SnapshotIdSchema, liveText} from '../src/pipeline/snapshot.js';
+import {LIVE, LiveSchema, SnapshotIdSchema, liveText, snapshotId} from '../src/pipeline/snapshot.js';
 import {DEPLOY, HOOK_TRIES, askBuild, lastDeploy, recordBuild} from './deploy.js';
 import {TimeSchema, message, reportKey, stored} from './r2.js';
 
@@ -151,7 +156,7 @@ export function liveDecision({snapshot, check, changes, live: diffed}, {live, lo
   if (by === 'auto') {
     if (changes === null || diffed === null) return 'unknown';
     if (live !== diffed) return 'moved';
-    if (!(diffed < snapshot && log.every((e) => e.to < snapshot))) return 'older';
+    if (!(diffed < snapshot && newerThanLive(log, snapshot))) return 'older';
     if (!on) return 'paused';
   } else if (live !== diffed) return 'moved';
   return hook ? null : 'no-hook';
@@ -181,13 +186,43 @@ export function ownFlip(log, live) {
 }
 
 /**
+ * Whether `snapshot` is newer than every snapshot the log says was made
+ * live, by auto-live, "Make live" or hand: never one rolled back from, nor
+ * one live before. Auto-live's rule (liveDecision), and so a re-check's
+ * (recheck.js).
+ * @param {Entry[]} log
+ * @param {string} snapshot
+ */
+export const newerThanLive = (log, snapshot) => log.every((e) => e.to < snapshot);
+/**
+ * The last build asked for, when it is of `snapshot` and was asked for at
+ * `at` or since, started or not; else null.
+ * @param {import('./deploy.js').Deploy | null} deploy the last asked for
+ * @param {string} snapshot
+ * @param {string} at
+ */
+export const buildSince = (deploy, snapshot, at) => (deploy !== null && deploy.snapshot === snapshot && deploy.at >= at ? deploy : null);
+/**
  * Whether a build of `snapshot` was asked for at `at` or since, and the
  * hook took it.
  * @param {import('./deploy.js').Deploy | null} deploy the last asked for
  * @param {string} snapshot
  * @param {string} at
  */
-export const buildAsked = (deploy, snapshot, at) => deploy !== null && deploy.snapshot === snapshot && deploy.at >= at && deploy.status !== 'not-started';
+export function buildAsked(deploy, snapshot, at) {
+  const asked = buildSince(deploy, snapshot, at);
+  return asked !== null && asked.status !== 'not-started';
+}
+/**
+ * The last flip `by` made of `snapshot` at `at` or since, as the log says
+ * (openRelease logs one a stopped make or re-check left once live.json
+ * named it), or undefined.
+ * @param {Entry[]} log
+ * @param {By} by
+ * @param {string} snapshot
+ * @param {string} at
+ */
+export const flipSince = (log, by, snapshot, at) => log.filter((e) => e.by === by && e.to === snapshot && e.at >= at).at(-1);
 
 /** A pending flip, made: its log entry. @param {Pending} pending @returns {Entry} */
 const entryOf = ({at, from, to, by}) => ({at, from, to, by});
@@ -274,17 +309,20 @@ async function build(io, to) {
 /**
  * Auto-live at the start of a check, or of a "Make live", before anything
  * else. A flip a stopped check left is done at once if its report was
- * written, or if no check's state owes it one (the state lost): made if it
- * landed, or if live.json names it (stopped before the log said so); so is
- * one a stopped make left. One whose report the check's state still owes
- * (`owed`) is left for that report, which the check rebuilds. Then a hand
- * publish is logged, and the build of the last flip asked for again while
- * the hook hasn't taken one.
+ * written (made if it landed), or if no check's state owes it one (the
+ * state lost): made if it landed, or if live.json names it (stopped before
+ * the log said so); so is one a stopped make left, and one a stopped
+ * re-check left (`recheck`, the state's: its report, under the re-check's
+ * id, is the next check's to write). One whose report the check's state
+ * still owes (`owed`) is left for that report, which the check rebuilds.
+ * Then a hand publish is logged, and the build of the last flip asked for
+ * again while the hook hasn't taken one.
  * @param {import('./check.js').IO} io
  * @param {string | null} owed what the check's state names, still to report (a snapshot, or a check that left none whole)
+ * @param {import('./check.js').Recheck} [recheck] the last snapshot checked again, as the state says (recheck.js)
  * @returns {Promise<Opened>}
  */
-export async function openRelease(io, owed) {
+export async function openRelease(io, owed, recheck) {
   const {bucket} = io;
   const {pending, log: read} = await liveLog(bucket);
   const {live} = await readLive(bucket);
@@ -298,12 +336,20 @@ export async function openRelease(io, owed) {
     // reported by the check (check.js), never by its snapshot's report.
     if (!landed(log, pending) && live === pending.to) log = [...log, entryOf(pending)];
   } else if (pending) {
-    const reported = await bucket.get(reportKey(pending.to)) !== null;
+    // A re-check's flip (made at or after it began, of its snapshot) is
+    // reported under the re-check's id, not its snapshot's, whose report is
+    // from when it was found.
+    const rechecked = recheck !== undefined && pending.to === recheck.snapshot && pending.at >= recheck.at;
+    const reported = await bucket.get(reportKey(rechecked ? snapshotId(recheck.at) : pending.to)) !== null;
     if (!reported && owed === pending.to) left = pending;
-    // Made if it landed, or if live.json names it: stopped before the log said so.
+    // Made if it landed, or if live.json names it: stopped before the log
+    // said so. One reported and not landed was held: live.json naming it is
+    // a hand publish since, which withHandPublish logs.
     else if (!reported && !landed(log, pending) && live === pending.to) log = [...log, entryOf(pending)];
-    // No report, and no check to write it (a state lost): made or not, nothing will mail it.
-    if (!reported && !left) {
+    // No report, and no check to write it (a state lost): made or not,
+    // nothing will mail it. A stopped re-check's, the next check writes
+    // (check.js).
+    if (!reported && !left && !rechecked) {
       console.error(landed(log, pending) ? `${LIVE_LOG}: ${pending.to} was made live at ${pending.at}, but its check was stopped before its report, and no ` +
         'check\'s state names it to write one: the flip is logged, with no report or email' : `${LIVE_LOG}: the flip of ${pending.to} was left with no report to finish it: not made live`);
     }

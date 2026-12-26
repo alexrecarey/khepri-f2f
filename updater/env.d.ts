@@ -28,6 +28,10 @@ interface UpdaterEnv {
   // release live and "Rebuild now" POST to (deploy.js). Unset until it is
   // put, when auto-live holds every release; never logged or shown.
   DEPLOY_HOOK?: string;
+  // The Worker's version (wrangler.jsonc version_metadata): its id is new
+  // with each deploy and each secret put (recheck.js). Optional, so that
+  // a config without it is read as no version known, never a throw.
+  CF_VERSION_METADATA?: {id: string; tag: string; timestamp: string};
 }
 
 declare module 'cloudflare:email' {

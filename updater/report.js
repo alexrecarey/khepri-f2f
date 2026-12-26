@@ -1,4 +1,5 @@
-// What a check found, or a "Make live" did (make.js), worded for the owner:
+// What a check found, a "Make live" did (make.js), or a snapshot checked
+// again once the code changed (recheck.js), worded for the owner:
 // the changes since the live snapshot counted and named (changeSummary,
 // kept in the report), the email (reportMail), whether it was made live
 // (releaseLines; release.js) and the message the Worker sends it as
@@ -124,13 +125,42 @@ const HELD = {
 export const handRecipe = (snapshot) => `yarn fetch-army --offline ${snapshot} --publish, from a checkout of main whose .cache/army holds ${snapshot} ` +
   '(not one only the updater downloaded: no script copies a snapshot from R2), then "Rebuild now" (README, "Updating the Army data")';
 
+// What the report on a "Make live" or a re-check that was stopped
+// (stoppedMake.js, recheck.js) says of how it stopped, written by the
+// check of `at`.
+/** @param {string} at */
+export const stoppedWhy = (at) => 'a Worker the runtime stops (out of memory at 128 MB, or out of CPU or wall time) stops where it is, with no chance to ' +
+  `report, and R2 failing stops it too. The check of ${utcTime(at)} wrote this report.`;
+// ...of a flip that got as far as live.json: logged by that check as
+// `whose`, its build asked for.
+/** @param {string} whose */
+export const flippedWhy = (whose) => `It had got as far as live.json, after its checks passed: that check logged the flip as ${whose}, and asked for its ` +
+  'build unless one was.';
+/** @type {Record<import('./release.js').By, string>} */
+const MADE_BY = {auto: 'made live by auto-live', owner: 'made live with "Make live"', hand: 'published by hand'};
+/**
+ * ...of one that had not got as far as live.json, when live.json names its
+ * snapshot all the same: the log's last entry (as openRelease left it,
+ * naming what live.json does) is of it, made live or published by hand
+ * since. Else null: not live.
+ * @param {string} snapshot
+ * @param {import('./release.js').Entry[]} log
+ * @returns {string | null}
+ */
+export function liveAllTheSame(snapshot, log) {
+  const now = log.at(-1);
+  return now?.to === snapshot ? `It had not got as far as live.json, but live.json names ${snapshot} now all the same: ${MADE_BY[now.by]}, as the log ` +
+    `says (${utcTime(now.at)}).` : null;
+}
+
 /**
  * What the email says of live.json: made live and the build asked for, or
- * held and why (each new snapshot's report says one: check.js; and a
- * "Make live"'s: make.js). A held release can go live with "Make live";
+ * held and why (each new snapshot's report says one: check.js; a "Make
+ * live"'s: make.js; and a re-check's: recheck.js). A held release, or a
+ * snapshot checked again, can go live with "Make live";
  * a held make, by hand: `--offline`, as --publish alone would publish
  * Corvus Belli's files of today.
- * @param {Report} report a new snapshot's, or a make's
+ * @param {Report} report a new snapshot's, a make's, or a re-check's
  */
 function releaseLines({release, snapshot, check, outcome, summary, error}) {
   const byHand = outcome === 'make' ? `To make it live by hand: ${handRecipe(/** @type {string} */ (snapshot))}.`
@@ -202,6 +232,7 @@ export function reportMail(report) {
     };
   }
   if (report.outcome === 'make') return makeMail(report, where);
+  if (report.outcome === 'recheck') return recheckMail(report, where);
   // No checks: the check was stopped while it built (check.js leftReport).
   const checks = !report.check ? 'did not finish' : report.check.passed ? 'pass' : 'FAIL';
   const release = report.version ? `release ${report.version}` : 'Army files';
@@ -253,6 +284,33 @@ function makeMail(report, where) {
       // Refused or stopped: no checks ran, or none finished.
       ...(!release || !check ? ['', `${made ? '' : 'Not made live: '}${report.error}`] : []),
       ...(check ? ['', `Checks: ${checks}`, ...checkLines(report), '', ...changeLines(report)] : []),
+      '',
+      where,
+    ].join('\n'),
+  };
+}
+
+/**
+ * A snapshot checked again once the updater's code changed (recheck.js), as
+ * an email: built and checked again, made live or held; or stopped before
+ * it reported (its error says how far it got). One whose checks still fail
+ * is written, never sent (check.js).
+ * @param {Report} report
+ * @param {string} where
+ * @returns {{subject: string, text: string}}
+ */
+function recheckMail(report, where) {
+  const {snapshot, check, code} = report;
+  const checks = !check ? 'stopped before it finished' : check.passed ? 'checks pass' : 'checks still FAIL';
+  return {
+    subject: `Army data: snapshot ${snapshot} checked again with new code, ${checks}${report.release?.made ? ', live in R2' : ''}`,
+    text: [
+      `Snapshot ${snapshot} (raw/${snapshot}/ in R2 khepri-army) failed its checks with the army updater's code of then, and Corvus Belli still serves ` +
+        `it. The updater's code has changed since (version ${code}), so it was built and checked again at ${utcTime(report.checkedAt)}, as ` +
+        `a release is, by a check that found nothing new. How it was found: reports/${snapshot}.json.`,
+      ...(report.version ? [`Corvus Belli's version: ${report.version}.`] : []),
+      ...releaseLines(report),
+      ...(check ? ['', `Checks: ${check.passed ? 'pass' : 'FAIL'}`, ...checkLines(report), '', ...changeLines(report)] : ['', `${report.error}`]),
       '',
       where,
     ].join('\n'),
