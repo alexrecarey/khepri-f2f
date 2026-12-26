@@ -6,7 +6,7 @@ import {useEffect} from 'react';
 import {dispatch, useAppState} from '../state/store.js';
 import {BookmarkIcon, GearIcon, InfoIcon} from './icons.jsx';
 import {MODES} from '../state/modes.js';
-import {ARMY_DATE, VERSION} from './AboutPage.jsx';
+import {VERSION, useArmyAbout} from './AboutPage.jsx';
 import {Sheet} from './Sheet.jsx';
 import {useT} from './i18n.jsx';
 import {back} from './nav.js';
@@ -18,6 +18,7 @@ export function Menu() {
   const t = useT();
   const mode = useAppState((s) => s.mode);
   const savedCount = useAppState((s) => s.lists.saved.length);
+  const army = useArmyAbout();
   /**
    * @param {string} m
    * @param {string} text
@@ -48,7 +49,7 @@ export function Menu() {
           <span className="menu-ic"><InfoIcon /></span><span>{t('about.title')}</span>
         </button>
         <span className="note menu-version">
-          {t('about.armyData')} {ARMY_DATE} · v{VERSION}
+          {t('about.armyData')} {army.name} · v{VERSION}
         </span>
       </nav>
     </Sheet>

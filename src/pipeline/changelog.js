@@ -264,13 +264,24 @@ function compareVersions(a, b) {
 }
 
 /**
- * Corvus Belli's version of the data: each army has its own, so the lowest
- * and highest ("7.26351.308–7.26351.309").
+ * The lowest and highest of Corvus Belli's versions of the data: each army
+ * has its own. The same one twice when they agree.
+ * @param {Army} army
+ * @returns {[string, string]}
+ */
+export function versionBounds(army) {
+  const versions = [...new Set(Object.values(army.factions).map((faction) => faction.version))].sort(compareVersions);
+  return [versions[0], /** @type {string} */ (versions.at(-1))];
+}
+
+/**
+ * Corvus Belli's version of the data, the lowest and highest
+ * ("7.26351.308–7.26351.309"), or the one they agree on.
  * @param {Army} army
  */
 export function versionRange(army) {
-  const versions = [...new Set(Object.values(army.factions).map((faction) => faction.version))].sort(compareVersions);
-  return versions.length > 1 ? `${versions[0]}–${versions.at(-1)}` : versions[0];
+  const [low, high] = versionBounds(army);
+  return low === high ? low : `${low}–${high}`;
 }
 
 /**

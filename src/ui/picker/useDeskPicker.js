@@ -8,7 +8,7 @@ import {ROLE, other} from '../../state/schema.js';
 import {dispatch, getState, useAppState} from '../../state/store.js';
 import {listItems, matchedCount, paneTarget} from './deskList.js';
 import {orderLoadouts, profileGroups, unitDetail} from '../../state/pickerView.js';
-import {factionNameOf, useRecentIds} from './useRecentIds.js';
+import {factionNameOf, shownScope, useRecentIds} from './useRecentIds.js';
 import {useT} from '../i18n.jsx';
 
 /** @typedef {import('../../types.js').ProfileHit} ProfileHit */
@@ -26,7 +26,8 @@ export default function useDeskPicker({searcher, army}) {
   // Shown while the picker is open (ui.picker set).
   const picker = useAppState((s) => /** @type {import('../../types.js').PickerState} */ (s.ui.picker));
   const sides = useAppState((s) => s.matchup);
-  const {side, query, scope, stack} = picker;
+  const {side, query, stack} = picker;
+  const scope = shownScope(searcher, picker.scope);
   const cursor = picker.cursor ?? 0;
   const pane = picker.pane ?? 'list';
   const lcursor = picker.lcursor ?? 0;

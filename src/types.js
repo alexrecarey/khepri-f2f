@@ -161,7 +161,13 @@
  * `virtual:army-versions`), which the app loads by (data/army.js).
  * @typedef {object} ArmyVersion
  * @property {string} id its snapshot's id (its folder under raw/), 'fixture', or 'test-copy'
- * @property {string} date its date, YYYY-MM-DD (About)
+ * @property {string} date its date, YYYY-MM-DD, when it was fetched
+ * @property {string} time the time it was fetched, HH:MM in UTC: it tells
+ *   apart two versions with the same date and `version`
+ * @property {string} version Corvus Belli's version of the data
+ *   ("7.26351.308", or the lowest and highest of its armies', their shared
+ *   start once: "7.26351.308–309"); with the date, what names it
+ *   (state/armyVersion.js)
  * @property {ArmyVersionFiles} [files] where an older version's files are;
  *   none for the Latest, whose files are the build's own modules
  * @property {true} [testCopy] it is the test copy, no release: the live
@@ -737,6 +743,8 @@
  * @property {(type: string, factionId?: number | null) => UnitHit[]} unitsOfType
  * @property {(pick: {unitId: number, groupId: number, optionId: number, armyFactionId: number}) => number | null} findRow a saved pick's row id today
  * @property {(factionId: number) => number} unitCount units per vanilla faction
+ * @property {(factionId: number | null) => number | null} scopeOf a picker's scope as the index has it: a
+ *   vanilla faction it lists, else null (All factions)
  * @property {SearchIndex['factions']} factions
  */
 

@@ -14,8 +14,13 @@ import {VERSION_CAP, armyData, openArmySource} from './source.mjs';
 import {copyKeys, dirStore, eachAtOnce} from './store.mjs';
 import {TEST_COPY_ID, testCopyFiles} from './testCopy.mjs';
 import {buildVersions, versionFiles} from './versions.mjs';
+import {army as testArmy} from '../../src/army/testArmy.mjs';
 import {splitNames} from '../../src/army/localize.js';
 import {searchIndex} from '../../src/search/indexes.js';
+
+// The live version as buildVersions has it built, which names it: the
+// fixture's army stands in (its build is what vite.config.js armyData does).
+const builtLive = async () => ({army: testArmy});
 
 const KEY = {CLOUDFLARE_ACCOUNT_ID: 'acc', ARMY_R2_ACCESS_KEY_ID: 'id', ARMY_R2_SECRET_ACCESS_KEY: 'secret'};
 
@@ -247,7 +252,7 @@ test('a build from R2 that passes returns the files the build made, from the cop
   // What the build records (vite.config.js, through buildVersions: R2 holds
   // no older snapshot), and production deploys it.
   assert.deepEqual(source.builtFrom, {data: 'r2', snapshot: ID});
-  const {builtFrom} = await buildVersions(source, {live: async () => {}, build: async () => { throw new Error('no older one'); }});
+  const {builtFrom} = await buildVersions(source, {live: builtLive, build: async () => { throw new Error('no older one'); }});
   assert.deepEqual(builtFrom, {data: 'r2', snapshot: ID, older: [], dropped: [], testCopy: false});
   assert.equal(deployMessage('3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6', JSON.stringify(builtFrom)), '3c8e386 army 20261221T111622Z');
   assert.deepEqual(built, [ID]);
@@ -348,10 +353,10 @@ const manifests = new Map(MANY.map((id) => {
  * @param {(version: import('./source.mjs').OpenVersion) => Promise<unknown>} [build]
  */
 const shipped = (source, build = async () => {}) => buildVersions(source, {
-  live: async () => {},
+  live: builtLive,
   build: async (version) => {
     await build(version);
-    return {files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: []};
+    return {files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: [], release: {time: '09:00', version: '7.0.0'}};
   },
 });
 const ids = async (/** @type {ReturnType<typeof shipped>} */ built) => (await built).versions.map(({id}) => id);
@@ -489,7 +494,7 @@ test('an older snapshot that doesn\'t build, or whose manifest can\'t be read, i
     new Map([[snapshotKey(OLDEST, 'manifest'), '{"fetchedAt": 1}']]));
   const source = await openArmySource({ARMY_DATA: dir}, {build: passing});
   const {versions, assets, builtFrom} = await buildVersions(source, {
-    live: async () => {},
+    live: builtLive,
     build: async (version) => {
       const built = await version.files();
       const army = JSON.parse(built['army.json']);

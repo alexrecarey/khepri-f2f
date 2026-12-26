@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {nextRequest, replyCounts} from './latestRequest.js';
 import {paramsKey} from './params.js';
 
 // The dice engine, running in a Web Worker. Recalculates `params` whenever
@@ -7,7 +8,7 @@ import {paramsKey} from './params.js';
 //
 // Each request carries an id and only the reply to the newest one counts:
 // an older reply arriving late would show (and let you save) the odds of a
-// setup that is no longer on screen.
+// setup that is no longer on screen (latestRequest.js).
 //
 // `status` is a message for the screen, as a src/i18n key and its params.
 /** Where the engine is at, as a src/i18n key and its params.
@@ -36,7 +37,7 @@ export default function useEngine(params) {
         }
         return;
       }
-      if (requestId !== latest.current) return;
+      if (!replyCounts(latest.current, requestId)) return;
       setPending(false);
       if (command === 'result') {
         setResult(value);
@@ -56,14 +57,11 @@ export default function useEngine(params) {
 
   const key = params == null ? null : paramsKey(params);
   useEffect(() => {
-    if (key == null) {
-      latest.current += 1;   // whatever is in flight no longer counts
-      setPending(false);
-      return;
-    }
-    latest.current += 1;
-    setPending(true);
-    workerRef.current?.postMessage({command: 'calculate', data: params, requestId: latest.current});
+    // Null params send nothing, but whatever is in flight no longer counts.
+    const {id, send} = nextRequest(latest.current, key);
+    latest.current = id;
+    setPending(send);
+    if (send) workerRef.current?.postMessage({command: 'calculate', data: params, requestId: id});
   }, [key]);
 
   return useMemo(() => ({result, status, pending}), [result, status, pending]);

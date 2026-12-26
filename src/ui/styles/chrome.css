@@ -79,10 +79,14 @@
 .setting select:disabled { opacity: .6; }
 .setting.radio { justify-content: flex-start; cursor: pointer; min-height: var(--tap); box-sizing: border-box; }
 .setting.radio input { accent-color: var(--active); width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
+/* A choice whose names are long (the army data's versions): the select
+   under its label, full width, so a phone shows the whole name. */
+.setting.stacked { flex-direction: column; align-items: stretch; gap: 8px; }
+.setting.stacked select { max-width: none; text-overflow: ellipsis; }
 .radio-text { display: flex; flex-direction: column; gap: 2px; }
 .settings-note { padding: 0 12px; }
 .settings-note.foot { padding: 4px 12px; }
-.lang-page .note { padding: 0 12px; }
+.lang-page .note { display: block; padding: 0 12px; }
 
 .about { display: flex; flex-direction: column; gap: 16px; padding: 18px 12px; font-size: 15px; line-height: 1.55; color: var(--text-2); }
 .about p { margin: 0; }

@@ -173,6 +173,11 @@ export const MAX_RECENT_FACTIONS = 3;
 export const HeadlineSchema = v.fallback(v.picklist(HEADLINES), DEFAULT_HEADLINE);
 // A vanilla faction id; null for All (scopes) or the last one used (startFaction).
 const factionOrNull = v.optional(v.fallback(v.nullable(intFrom(1)), null));
+// No version's id is longer: a snapshot's is 16 characters
+// (pipeline/snapshot.js SNAPSHOT_ID, which state can't import), the
+// others 'fixture' and 'test-copy'. Which ids are versions, the build
+// says (state/armyVersion.js).
+const ARMY_ID_MAX = 32;
 
 // The player's preferences (types.js Prefs): each one optional, a bad one
 // read as never chosen.
@@ -185,6 +190,9 @@ export const PrefsSchema = v.object({
   // Classic: weapon PS + the target's ARM / BTS as one Opponent Save number
   // (ClassicScreen.jsx); absent: split, each on its own card
   classicUnifiedSave: v.optional(v.fallback(v.boolean(), false)),
+  // the army data version picked in Settings (state/armyVersion.js): its
+  // id; null or absent: the Latest
+  army: v.optional(v.fallback(v.nullable(textUpTo(ARMY_ID_MAX)), null)),
 });
 
 // A trooper picked before (types.js Recent): stable army ids plus the side

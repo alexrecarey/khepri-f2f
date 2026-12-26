@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {openArmySource} from '../army/source.mjs';
 import {buildVersions} from '../army/versions.mjs';
+import {army} from '../../src/army/testArmy.mjs';
 import {deployMessage} from './deploy.mjs';
+
+// The live version as buildVersions has it built, which names it.
+const builtLive = async () => ({army});
 
 const SHA = '3c8e3863f1c2d0a4b5e6f7a8b9c0d1e2f3a4b5c6';
 // The records a build writes (vite.config.js): JSON of the builtFrom its
@@ -28,7 +32,7 @@ test('a deploy counts the older versions the build made too, and those it left o
 // deploy's own stop, for a build that wasn't build:production, whatever
 // copy of R2 .cache holds from an earlier build.
 test('production refuses a build from the fixture, or from any folder', async () => {
-  const {builtFrom} = await buildVersions(await openArmySource({ARMY_DATA: 'fixture'}), {live: async () => {}, build: async () => { throw new Error('the fixture is one version'); }});
+  const {builtFrom} = await buildVersions(await openArmySource({ARMY_DATA: 'fixture'}), {live: builtLive, build: async () => { throw new Error('the fixture is one version'); }});
   const fixture = `${JSON.stringify(builtFrom)}\n`;
   assert.equal(fixture, '{"data":"fixture","older":[],"dropped":[],"testCopy":false}\n');
   assert.throws(() => deployMessage(SHA, fixture), /only a build from R2's live snapshot, and dist\/ was built from the tests' fixture \(dist-worker\/army-source\.json\): build it with yarn build:production/);
@@ -46,7 +50,7 @@ test('production refuses a build with the test copy, even from R2\'s live snapsh
   const dropped = [{id: '20261126T052300Z', error: '...'}];
   assert.equal(deployMessage(SHA, record({data: 'r2', snapshot: '20261217T155616Z', older: ['20261210T052300Z'], dropped, testCopy: true}), {preview: true}), '3c8e386 army 20261217T155616Z +1 older +test copy, 1 dropped');
   // What a preview's build of the fixture records.
-  const {builtFrom} = await buildVersions(await openArmySource({PREVIEW: '1'}), {live: async () => {}, build: async (version) => ({files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: []})});
+  const {builtFrom} = await buildVersions(await openArmySource({PREVIEW: '1'}), {live: builtLive, build: async (version) => ({files: {core: `/army/${version.id}/core.json`, names: {}, search: {}}, assets: [], release: {time: '09:00', version: '7.0.0'}})});
   assert.equal(deployMessage(SHA, JSON.stringify(builtFrom), {preview: true}), '3c8e386 army fixture +test copy');
   assert.throws(() => deployMessage(SHA, record({data: 'r2', snapshot: '20261217T155616Z', testCopy: /** @type {any} */ ('yes')})));
 });
@@ -58,7 +62,7 @@ test('a preview\'s message says it left the test copy out, apart from the snapsh
   assert.equal(at([copy]), '3c8e386 army 20261217T155616Z +1 older, test copy dropped');
   assert.equal(at([snapshot, copy]), '3c8e386 army 20261217T155616Z +1 older, 1 dropped, test copy dropped');
   // What a preview's build records of a copy it couldn't make.
-  const {builtFrom} = await buildVersions(await openArmySource({PREVIEW: '1'}), {live: async () => {}, build: async () => { throw new Error('no faction 102'); }});
+  const {builtFrom} = await buildVersions(await openArmySource({PREVIEW: '1'}), {live: builtLive, build: async () => { throw new Error('no faction 102'); }});
   assert.deepEqual(builtFrom.dropped, [{id: 'test-copy', error: 'no faction 102', testCopy: true}]);
   assert.equal(deployMessage(SHA, JSON.stringify(builtFrom), {preview: true}), '3c8e386 army fixture, test copy dropped');
   assert.throws(() => at([{...snapshot, testCopy: /** @type {any} */ (false)}]), /Expected true but received false/);
