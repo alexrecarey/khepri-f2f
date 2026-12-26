@@ -369,7 +369,16 @@ export function createSearch(index) {
   /** @param {number} factionId */
   const unitCount = (factionId) => unitCounts.get(factionId) ?? 0;
 
-  return {search, browse, unitRows, unitsOfType, findRow, unitCount, factions: index.factions};
+  // The picker's scope as this index has it: a vanilla faction it lists,
+  // else null, All factions. A side remembers its scope, and Settings a
+  // starting faction, across army data versions (state/armyVersion.js):
+  // one the loaded version lacks would list nothing under a name that says
+  // All factions (ui/picker/useRecentIds.js factionNameOf).
+  const listed = new Set(index.factions.map((f) => f.id));
+  /** @param {number | null} factionId */
+  const scopeOf = (factionId) => (factionId !== null && listed.has(factionId) ? factionId : null);
+
+  return {search, browse, unitRows, unitsOfType, findRow, unitCount, scopeOf, factions: index.factions};
 }
 
 // A saved pick -> its row id today. Row ids are positions in the index and

@@ -18,6 +18,14 @@ export function useRecentIds(searcher, side) {
   );
 }
 
+// The side's scope as the picker shows it: one the loaded army data version
+// lacks is All factions (Searcher scopeOf), as its name says.
+/**
+ * @param {import('../../types.js').Searcher | null} searcher
+ * @param {number | null} scope the state's (ui.picker.scope)
+ */
+export const shownScope = (searcher, scope) => (searcher ? searcher.scopeOf(scope) : scope);
+
 // A vanilla faction's name, or 'All factions' for none.
 /**
  * @param {import('../../types.js').Searcher | null} searcher

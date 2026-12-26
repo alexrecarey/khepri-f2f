@@ -9,7 +9,9 @@ import {dispatch, getState, useAppState} from '../state/store.js';
 import TrooperPicker from './picker/TrooperPicker.jsx';
 import DeskPicker from './picker/DeskPicker.jsx';
 import {useSearcher} from './picker/useTrooperSearch.js';
+import {useArmyVersion} from '../data/army.js';
 import {useLanguage} from '../state/language.js';
+import ArmyNotice from './ArmyNotice.jsx';
 import LoadFailed from './LoadFailed.jsx';
 import ResultsCard from './ResultsCard.jsx';
 import ResultsPanel from './ResultsPanel.jsx';
@@ -25,13 +27,13 @@ import {engineStatus, useT} from './i18n.jsx';
 /** @typedef {import('../types.js').ProfileHit} ProfileHit */
 
 /**
- * @param {{army: import('../types.js').Army | null, armyError: unknown, retryArmy: () => void, view: import('../types.js').MatchupView, engine: import('../types.js').EngineHook}} props
+ * @param {{army: import('../types.js').Army | null, armyError: unknown, armyLoading: boolean, retryArmy: () => void, view: import('../types.js').MatchupView, engine: import('../types.js').EngineHook}} props
  */
-export default function MatchupScreen({army, armyError, retryArmy, view, engine}) {
+export default function MatchupScreen({army, armyError, armyLoading, retryArmy, view, engine}) {
   const t = useT();
   // The picker overlay comes with its picker state.
   const picking = useAppState((st) => (st.ui.overlay === 'picker' ? /** @type {import('../types.js').PickerState} */ (st.ui.picker).side : null));
-  const {searcher, error: searchError, retry: retrySearch} = useSearcher(true, useLanguage());
+  const {searcher, error: searchError, retry: retrySearch} = useSearcher(true, useArmyVersion(), useLanguage());
   const result = view.complete ? engine.result : null;
   // Summarized once here; the card, the panel and Save all read it.
   const summaryOf = useCallback(/** @param {import('../types.js').Summary} s */ (s) => (view.complete ? matchupRollSummary(view, s, t) : null), [view, t]);
@@ -98,12 +100,16 @@ export default function MatchupScreen({army, armyError, retryArmy, view, engine}
       )}
     </div>
   );
-  const error = /** @type {import('react').ReactNode} */ ((armyError || searchError) && (
+  // Above the sides: the army data version when it isn't the Latest as
+  // chosen, or its failed load; and the trooper list's. When both fail (the
+  // same files, offline say), one line, whose Try again loads both.
+  const retryBoth = () => { retryArmy(); retrySearch(); };
+  const error = (
     <>
-      {armyError && <LoadFailed what={t('load.armyData')} onRetry={retryArmy} />}
-      {searchError && <LoadFailed what={t('load.trooperList')} onRetry={retrySearch} />}
+      <ArmyNotice error={armyError} loading={armyLoading} onRetry={searchError ? retryBoth : retryArmy} />
+      {searchError && !armyError && <LoadFailed what={t('load.trooperList')} onRetry={retrySearch} />}
     </>
-  ));
+  );
   const mods = view.ledger && result && <Ledger {...view.ledger} />;
   // Phone and tablet: the full-screen picker; wider: the two-pane overlay.
   const deskPicker = usesDialogs(layout);
@@ -115,7 +121,7 @@ export default function MatchupScreen({army, armyError, retryArmy, view, engine}
   if (layout === 'phone') {
     return (
       <>
-        <main className="screen">
+        <main className="screen" tabIndex={-1}>
           {error}{cardA}{range}{cardB}{clear}
         </main>
         <ResultsCard {...resultProps} />
@@ -127,7 +133,7 @@ export default function MatchupScreen({army, armyError, retryArmy, view, engine}
   const setup = <div className="col setup">{error}{cardA}{range}{cardB}{clear}</div>;
   return (
     <>
-      <main className={`workbench ${layout}`}>
+      <main className={`workbench ${layout}`} tabIndex={-1}>
         {layout === 'tablet' ? (
           <>
             {error}

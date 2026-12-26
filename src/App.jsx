@@ -2,7 +2,7 @@ import {useEffect, useMemo} from 'react'
 
 import './ui/app.css'
 import useEngine from "./engine/useEngine.js";
-import {useArmy} from "./data/army.js";
+import {useArmy, useArmyVersion} from "./data/army.js";
 import {dispatch, useAppState} from "./state/store.js";
 import {useLanguage} from "./state/language.js";
 import {useTranslator} from "./state/useTranslator.js";
@@ -32,7 +32,9 @@ function App() {
   const lang = useLanguage();
   const {t: base, ready} = useTranslator(lang);
   useEffect(() => { document.documentElement.lang = base.lang; }, [base.lang]);
-  const {army, error: armyError, retry: retryArmy} = useArmy(matchupMode, lang);
+  // The army data version chosen in Settings (state/armyVersion.js): the
+  // whole Matchup side runs on it.
+  const {army, error: armyError, loading: armyLoading, retry: retryArmy} = useArmy(matchupMode, useArmyVersion(), lang);
   // The army's own translations of the tokens the rules read (+1B, BS Mode),
   // once the army is in the same language as the copy.
   const t = useMemo(() => base.withTerms(army?.lang === base.lang ? army.terms : null), [base, army]);
@@ -75,7 +77,7 @@ function App() {
           : <button type="button" className="icon-btn" aria-label={t('menu.menu')} onClick={() => dispatch({type: 'openOverlay', overlay: 'menu'})}><MoreIcon /></button>}
       </header>
       {matchupMode
-        ? <MatchupScreen army={army} armyError={armyError} retryArmy={retryArmy} view={view} engine={engine} />
+        ? <MatchupScreen army={army} armyError={armyError} armyLoading={armyLoading} retryArmy={retryArmy} view={view} engine={engine} />
         : <ClassicScreen params={classic} engine={engine} />}
       <Overlays dialogs={dialogs} results={results} />
       <Toast />
@@ -91,7 +93,7 @@ function App() {
 function Overlays({dialogs, results}) {
   const overlay = useAppState((s) => s.ui.overlay);
   // Settings lists the factions; the search index has them without the army data.
-  const {searcher} = useSearcher(overlay === 'settings', useLanguage());
+  const {searcher} = useSearcher(overlay === 'settings', useArmyVersion(), useLanguage());
   const factions = searcher?.factions ?? [];
   if (overlay === 'menu') return <Menu />;
   if (overlay === 'saved') return <SavedRolls />;

@@ -4,7 +4,7 @@
 // keeps. On their own, the assets answer a missing path with index.html and
 // a 200 (the single-page app), and the browser and the service worker would
 // keep that as the file.
-import {VERSIONS_DIR} from '../src/army/versions.js';
+import {VERSIONS_DIR, isVersionFile} from '../src/army/versions.js';
 import {IMMUTABLE} from './cacheControl.js';
 
 export const VERSIONS_PATH = `/${VERSIONS_DIR}/`;
@@ -24,7 +24,7 @@ export async function armyFile(request, env) {
   const headers = new Headers(request.headers);
   for (const name of CONDITIONS) headers.delete(name);
   const asset = await env.ASSETS.fetch(new Request(request, {headers}));
-  if (!asset.ok || !/^application\/json\b/.test(asset.headers.get('content-type') ?? '')) {
+  if (!isVersionFile(asset)) {
     return new Response('Not found', {status: 404, headers: {'cache-control': 'no-store'}});
   }
   const sent = new Headers(asset.headers);

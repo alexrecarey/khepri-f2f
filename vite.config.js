@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
-import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles } from './scripts/army/versions.mjs'
+import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles, versionsModule } from './scripts/army/versions.mjs'
 import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 import { VERSIONS_PATH } from './worker/armyFiles.js'
@@ -60,11 +60,12 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // (src/search/indexes.js), built here from those same files rather than
 // committed, so it can't go stale.
 // The app loads them by version (src/data/army.js): `virtual:army-versions`
-// lists the versions the build ships, newest first. The first is the Latest,
-// this data, whose files are the modules above. Each older one's files are
-// JSON under dist/army/<id>/ (scripts/army/versions.mjs), and none is
-// offered to players yet. The dev server lists the Latest and the test copy,
-// whose files it builds on the first request for one (configureServer).
+// lists the versions the build ships, newest first, each named from its
+// built army. The first is the Latest, this data, whose files are the
+// modules above. Each older one's files are JSON under dist/army/<id>/
+// (scripts/army/versions.mjs), fetched when Settings chooses it. The dev
+// server lists the Latest and the test copy, whose files it builds on the
+// first request for one (configureServer).
 const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
@@ -94,9 +95,11 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
   // by this start's tag without building them, and those files, built the
   // first time one is asked for; a failure is forgotten, so the next
   // request tries again. Its source always has the copy (openArmySource).
+  // The list names both from the live army, which it builds (the app's
+  // modules need it anyway).
   const tag = serveTag()
   const devSource = async () => /** @type {import('./scripts/army/versions.mjs').DevSource} */ (await source())
-  const listed = lazyOnce(async () => devVersions(await devSource(), tag))
+  const listed = lazyOnce(async () => devVersions(await devSource(), tag, (await armyData()).army))
   const served = lazyOnce(async () => {
     const { testCopy } = await devSource()
     const { assets } = versionFiles(testCopy.id, await loadArmyData(testCopy), () => tag)
@@ -155,10 +158,10 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
       // content's hash: every version is built before it can be written.
       // The dev server's names the test copy's by its tag instead.
       if (name === ARMY_VERSIONS) {
-        if (serve) return `export default ${JSON.stringify(await listed())}`
+        if (serve) return versionsModule(await listed())
         const built = await versions()
         for (const {fileName, text} of built.assets) this.emitFile({type: 'asset', fileName, source: text})
-        return `export default ${JSON.stringify(built.versions)}`
+        return versionsModule(built.versions, built.builtFrom.dropped)
       }
       const index = SEARCH_INDEX.exec(name)?.[1]
       const lang = NAMES.exec(name.replace(/\.json$/, ''))?.[1]
