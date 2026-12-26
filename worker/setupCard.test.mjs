@@ -40,6 +40,16 @@ test('a split range shows both bands', () => {
   assert.equal(cardFromSetup(`${FINAL}&rangeB=100`, army, runEngine)?.x, '24-32" / 32-40"');
 });
 
+// The Worker has the Latest's army alone (worker/preview.js): a link on
+// another version (army=, state/url.js) unfurls as the site does, never
+// with the Latest's numbers. One on the Latest has no army= and its card.
+test('a link made on another army data version has no card; the same setup on the Latest has its own', () => {
+  for (const id of ['20261202T090000Z', 'test-copy', 'fixture', '']) {
+    assert.equal(cardFromSetup(`${FINAL}&headline=wpo&army=${id}`, army, runEngine), null, id);
+  }
+  assert.ok(cardFromSetup(`${FINAL}&headline=wpo`, army, runEngine));
+});
+
 test('anything that is not a complete matchup has no card', () => {
   assert.equal(cardFromSetup('', army, runEngine), null);
   assert.equal(cardFromSetup('?mode=basic&burstA=4', army, runEngine), null);

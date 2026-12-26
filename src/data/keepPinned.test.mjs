@@ -31,6 +31,15 @@ test('the files of the version chosen: its core, names and search index in the p
   assert.deepEqual(pinnedFiles(choosing(OLDER.id), VERSIONS, 'en'), [OLDER.files.core, OLDER.files.names.en, OLDER.files.search.en]);
 });
 
+// A link's version is for the visit it opened (state/armyVersion.js): the
+// next visit loads the one chosen in Settings, so that one is kept.
+test('a link\'s version for this visit doesn\'t change the files kept: the ones chosen in Settings', () => {
+  const onEnglish = {...choosing(OLDER.id), linkArmy: ENGLISH.id};
+  assert.deepEqual(pinnedFiles(onEnglish, VERSIONS, 'es'), [OLDER.files.core, OLDER.files.names.es, OLDER.files.search.es]);
+  const onOlder = {...choosing(null), linkArmy: OLDER.id};
+  assert.deepEqual(pinnedFiles(onOlder, VERSIONS, 'es'), []);
+});
+
 test('a version without the player\'s language: its English files, the ones the app loads for it', () => {
   assert.deepEqual(pinnedFiles(choosing(ENGLISH.id), VERSIONS, 'es'), [ENGLISH.files.core, ENGLISH.files.names.en, ENGLISH.files.search.en]);
   const loaders = versionLoaders(ENGLISH, {en: async () => null});

@@ -19,7 +19,7 @@ import {armyVersion} from '../state/armyVersion.js';
 import {useAppState} from '../state/store.js';
 import {fetchEach, fetchJson} from './fetchJson.js';
 import {useVersion} from './useLazy.js';
-import {loadersByVersion} from './versionLoaders.js';
+import {langOf, loadersByVersion} from './versionLoaders.js';
 
 // The versions the build ships; the first is the Latest. DROPPED: how many
 // older snapshots it left out, as this app can't build them (About).
@@ -49,8 +49,15 @@ function armyLoaders({files}) {
 }
 const armies = loadersByVersion(versions, armyLoaders);
 
-// The version the Matchup side runs on (state/armyVersion.js): one of
-// VERSIONS, the same object while the choice stands.
+// The Latest's names in `lang` (or English), loaded behind a link's older
+// version so that the browser keeps the file for offline use
+// (ui/useWarmLatest.js); the army isn't built. Offline, nothing happens.
+/** @param {string} lang */
+export const warmLatestNames = (lang) => LATEST_NAMES[langOf(LATEST_NAMES, lang)]().catch(() => null);
+
+// The version the Matchup side runs on (state/armyVersion.js): a link's for
+// this visit, else the one chosen in Settings; one of VERSIONS, the same
+// object while the choice stands.
 export const useArmyVersion = () => useAppState((s) => armyVersion(s, versions).version);
 
 // `version`'s army in `lang` once loaded (null until it is, `loading`

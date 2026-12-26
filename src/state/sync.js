@@ -1,5 +1,6 @@
 // Keeps the browser in step with the state document:
-//   URL      replaced with the shareable slices on every change (url.js)
+//   URL      replaced with the shareable slices on every change (url.js),
+//            the army data version on screen included
 //   history  one entry per open layer (reduce.js uiDepth), so Back closes the
 //            picker, a sheet or the menu instead of leaving the app
 //   storage  the persisted slices, written shortly after a change (storage.js),
@@ -21,11 +22,12 @@ import {urlFromState} from './url.js';
 /**
  * @param {import('@tanstack/store').Store<import('../types.js').AppState>} store
  * @param {(action: import('../types.js').Action) => void} dispatch
+ * @param {import('./armyVersion.js').Versions} versions the build's army data versions (data/army.js VERSIONS)
  * @param {{win?: SyncWindow, storage?: import('./storage.js').StorageLike | null}} [env]
  */
-export function startSync(store, dispatch, {win = window, storage = null} = {}) {
+export function startSync(store, dispatch, versions, {win = window, storage = null} = {}) {
   /** @param {import('../types.js').AppState} state */
-  const urlOf = (state) => `${win.location.pathname}${urlFromState(state)}${win.location.hash}`;
+  const urlOf = (state) => `${win.location.pathname}${urlFromState(state, versions)}${win.location.hash}`;
   let depth = 0;
   // A path other than / (old routes) lands on the calculator.
   win.history.replaceState({depth: 0}, '', urlOf(store.get()).replace(/^[^?]*/, '/'));

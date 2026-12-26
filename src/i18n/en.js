@@ -244,7 +244,8 @@ export default {
   'load.armyVersion': 'the army data ({name})',
 
   // The army data versions (state/armyVersion.js): a version's name, and
-  // the Matchup screen's line when it isn't the latest.
+  // the Matchup screen's line when it isn't the latest, or isn't the one
+  // chosen (a link's).
   'army.name': '{date} · {version}',
   'army.nameAt': '{date}, {time} UTC · {version}',
   'army.date': '{day} {month} {year}',
@@ -254,7 +255,10 @@ export default {
   'army.chosen': 'Army data: {name}, chosen in Settings.',
   'army.loading': 'Loading the army data ({name})…',
   'army.gone': 'The army data chosen in Settings is no longer offered: this is the latest.',
+  'army.fromLink': 'Army data: {name}, from the link.',
+  'army.linkGone': 'The link\'s army data is no longer offered: this is the latest.',
   'army.useLatest': 'Use latest',
+  'army.useChosen': 'Use {name}',
   'share.copied': 'Link copied',
   'share.failed': 'Could not copy the link',
 
@@ -271,6 +275,7 @@ export default {
   'settings.armyVersion': 'Version',
   'settings.armyVersionHint': 'Matchup runs on this version. Latest follows each Corvus Belli release; an older one stays as it was, for an event that still uses it.',
   'settings.armyGone': 'The version you chose is no longer offered: Matchup runs on the latest.',
+  'settings.armyLink': 'This visit runs on {name}, from a link. Choosing another version here replaces it.',
   'settings.language': 'Language',
   'settings.appLanguage': 'App language',
   'settings.automatic': 'Automatic ({language})',

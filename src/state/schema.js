@@ -6,6 +6,8 @@
 //   mode, matchup, classic   shareable: mirrored into the URL (url.js)
 //   prefs, lists             persisted on this device (storage.js)
 //   ui                       ephemeral: overlays, open selectors, picker stack
+//   linkArmy                 this visit only: the army data version a link
+//                            opened (state/armyVersion.js), undefined when none did
 import * as v from 'valibot';
 import {DEFAULT_PARAMS} from '../engine/params.js';
 import {arrayOf, intFrom, intIn, textUpTo} from '../lib/parse.js';
@@ -178,6 +180,9 @@ const factionOrNull = v.optional(v.fallback(v.nullable(intFrom(1)), null));
 // others 'fixture' and 'test-copy'. Which ids are versions, the build
 // says (state/armyVersion.js).
 const ARMY_ID_MAX = 32;
+// An army data version's id, as Settings keeps it (prefs.army) and a share
+// link carries it (url.js ARMY_PARAM).
+export const ArmyIdSchema = textUpTo(ARMY_ID_MAX);
 
 // The player's preferences (types.js Prefs): each one optional, a bad one
 // read as never chosen.
@@ -192,7 +197,7 @@ export const PrefsSchema = v.object({
   classicUnifiedSave: v.optional(v.fallback(v.boolean(), false)),
   // the army data version picked in Settings (state/armyVersion.js): its
   // id; null or absent: the Latest
-  army: v.optional(v.fallback(v.nullable(textUpTo(ARMY_ID_MAX)), null)),
+  army: v.optional(v.fallback(v.nullable(ArmyIdSchema), null)),
 });
 
 // A trooper picked before (types.js Recent): stable army ids plus the side
@@ -278,5 +283,8 @@ export function initialState() {
     //   before the tag existed have no side and count for both (recentsFor).
     // recentFactions: vanilla faction ids scoped to in the picker, newest first
     lists: {recents: [], recentFactions: [], saved: []},
+    // The army data version a link opened, for this visit (url.js): none.
+    // Never saved.
+    linkArmy: undefined,
   };
 }

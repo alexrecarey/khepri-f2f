@@ -45,7 +45,8 @@ export const snapshotKey = (id, path) => `${RAW}${id}/${path}.json`;
 
 // A snapshot's id is the time it was fetched, to the second, in UTC:
 // 2026-12-17T15:56:16.834Z -> 20261217T155616Z. Sorts by time, and is a
-// plain file name.
+// plain file name. It is public too: a share link names its army data
+// version by it (state/url.js ARMY_PARAM), so a folder is never renamed.
 export const SNAPSHOT_ID = /^\d{8}T\d{6}Z$/;
 // A snapshot id where a schema reads one (live.json, the updater's records).
 export const SnapshotIdSchema = v.pipe(v.string(), v.regex(SNAPSHOT_ID));

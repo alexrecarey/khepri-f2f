@@ -11,6 +11,7 @@ import {STORAGE_KEY, loadPersisted, savePersisted} from './storage.js';
 import {bootState} from './store.js';
 import {startSync} from './sync.js';
 import {stateFromUrl, urlFromState} from './url.js';
+import {ONE_VERSION} from './testVersions.mjs';
 import {MODES} from './modes.js';
 
 /** @typedef {import('../types.js').AppState} AppState */
@@ -81,7 +82,7 @@ test('split range: starts at the shared distance, B picks its own, joining keeps
 test('a split range round-trips through the URL', () => {
   const s = run(initialState(), {type: 'setSide', side: 'A', sel: fennec}, {type: 'setRange', rangeCm: 80},
     {type: 'setRangeSplit', on: true}, {type: 'setRange', side: 'B', rangeCm: 120});
-  assert.deepEqual(stateFromUrl(urlFromState(s)).matchup, s.matchup);
+  assert.deepEqual(stateFromUrl(urlFromState(s, ONE_VERSION)).matchup, s.matchup);
 });
 
 test('picker: open, drill in, back one screen at a time', () => {
@@ -164,23 +165,23 @@ test('matchup state round-trips through the URL', () => {
     {type: 'setSide', side: 'A', sel: {...fennec, ftSize: 3, surpriseAttack: true}},
     {type: 'setSide', side: 'B', sel: zhanshi},
     {type: 'setRange', rangeCm: 80});
-  const back = stateFromUrl(urlFromState(s));
+  const back = stateFromUrl(urlFromState(s, ONE_VERSION));
   assert.equal(back.mode, 'matchup');
   assert.deepEqual(back.matchup, s.matchup);
 });
 
 test('a Matchup address carries the headline the player sees; opening one keeps their own', () => {
   const s = run(initialState(), {type: 'setSide', side: 'A', sel: fennec});
-  assert.equal(new URLSearchParams(urlFromState(s)).get('headline'), 'wpo');
+  assert.equal(new URLSearchParams(urlFromState(s, ONE_VERSION)).get('headline'), 'wpo');
   const win = run(s, {type: 'setPref', key: 'headline', value: 'win'});
-  assert.equal(new URLSearchParams(urlFromState(win)).get('headline'), 'win');
-  assert.equal(/** @type {Partial<AppState>} */ (stateFromUrl(urlFromState(win))).prefs, undefined);
+  assert.equal(new URLSearchParams(urlFromState(win, ONE_VERSION)).get('headline'), 'win');
+  assert.equal(/** @type {Partial<AppState>} */ (stateFromUrl(urlFromState(win, ONE_VERSION))).prefs, undefined);
 });
 
 test('classic state round-trips through the URL, defaults left out', () => {
   const s = run(initialState(), {type: 'setMode', mode: 'basic'},
     {type: 'setClassic', key: 'burstA', value: 5}, {type: 'setClassic', key: 'ammoB', value: 'EXP'});
-  const url = urlFromState(s);
+  const url = urlFromState(s, ONE_VERSION);
   assert.equal(url, '?mode=basic&burstA=5&ammoB=EXP');
   assert.deepEqual(stateFromUrl(url).classic, s.classic);
 });
@@ -188,7 +189,7 @@ test('classic state round-trips through the URL, defaults left out', () => {
 test('classic links carry weapon PS, ARM and BTS apart, and come back the same', () => {
   const c = /** @type {Params} */ ({...DEFAULT_PARAMS, ammoA: 'PLASMA', damageA: 10, armB: 3, btsB: 2, damageB: 13, armA: 1});
   const s = run(initialState(), {type: 'setMode', mode: 'basic'}, {type: 'replace', state: {mode: 'basic', classic: c}});
-  const url = urlFromState(s);
+  const url = urlFromState(s, ONE_VERSION);
   assert.doesNotMatch(url, /ps[AB]|psBts/);
   assert.match(url, /damageA=10/);
   assert.match(url, /armB=3/);
@@ -204,7 +205,7 @@ test('links with the save as one number (psA, psBtsA) still load', () => {
   assert.equal(back.damageA + back.btsB, 11);
   assert.equal(back.damageB + back.armA, 9);
   // ...and come back out with each number apart.
-  assert.doesNotMatch(urlFromState({...initialState(), mode: 'basic', classic: back}), /ps[AB]/);
+  assert.doesNotMatch(urlFromState({...initialState(), mode: 'basic', classic: back}, ONE_VERSION), /ps[AB]/);
 });
 
 test('a unified-save pref is kept and defaults to split', () => {
@@ -279,7 +280,7 @@ test('sync: a share link (/s?<setup>&card=..) opens the app at /?<setup>, withou
   const store = createStore(bootState({search: new URL(link, 'https://x.test').search, storage: null}));
   const dispatch = (a) => store.setState((s) => reduce(s, a));
   const win = fakeWindow(link);
-  const stop = startSync(store, dispatch, {win});
+  const stop = startSync(store, dispatch, ONE_VERSION, {win});
   assert.equal(win.entries.length, 1);   // replaced, not a new history entry
   assert.match(win.entries[0].url, /^\/\?mode=matchup&unitA=10&/);
   assert.doesNotMatch(win.entries[0].url, /card=/);
@@ -290,7 +291,7 @@ test('sync: the URL follows the state, each overlay layer is a history entry', (
   const store = createStore(initialState());
   const dispatch = (a) => store.setState((s) => reduce(s, a));
   const win = fakeWindow('/old-route');
-  const stop = startSync(store, dispatch, {win});
+  const stop = startSync(store, dispatch, ONE_VERSION, {win});
   assert.equal(win.entries[0].url, '/?mode=matchup');
   dispatch({type: 'setSide', side: 'A', sel: fennec});
   assert.match(win.entries[win.index].url, /unitA=10/);
@@ -326,7 +327,7 @@ test('every fixture is a valid partial state', async () => {
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
     const s = reduce(initialState(), {type: 'replace', state: JSON.parse(read(new URL(f, dir), 'utf8'))});
     assert.ok(['matchup', 'basic'].includes(s.mode), f);
-    assert.equal(stateFromUrl(urlFromState(s)).mode, s.mode, f);
+    assert.equal(stateFromUrl(urlFromState(s, ONE_VERSION)).mode, s.mode, f);
   }
 });
 
@@ -449,12 +450,30 @@ test('classic: which inputs a side shows', async () => {
   assert.deepEqual(classicSide({...c, burstB: 0}, 'B'), {rollsDice: false, causesSaves: false, plasma: false});
 });
 
+// The address bar is a share link (url.js): it names the army data
+// version on screen when it isn't the Latest (state/armyVersion.js).
+test('sync: the address follows the army data version on screen; a Settings pick moves it', () => {
+  /** @type {[import('../types.js').ArmyVersion, ...import('../types.js').ArmyVersion[]]} */
+  const versions = [...ONE_VERSION, {id: '20261202T090000Z', date: '2026-12-02', time: '09:00', version: '7.26336.300', files: {core: '/army/x/core.json', names: {}, search: {}}}];
+  const link = '/?mode=matchup&unitA=10&factionA=101&groupA=1&optionA=2&weaponA=w1&range=40&headline=wpo&army=20261202T090000Z';
+  const store = createStore(bootState({search: new URL(link, 'https://x.test').search, storage: null}));
+  const dispatch = (a) => store.setState((s) => reduce(s, a));
+  const win = fakeWindow(link);
+  const stop = startSync(store, dispatch, versions, {win});
+  assert.equal(win.entries[0].url, link);
+  dispatch({type: 'chooseArmy', id: null});
+  assert.doesNotMatch(win.entries[win.index].url, /army=/);
+  dispatch({type: 'chooseArmy', id: '20261202T090000Z'});
+  assert.match(win.entries[win.index].url, /&army=20261202T090000Z$/);
+  stop();
+});
+
 test('sync: a save waiting on its 200 ms is written when the page is hidden or closed', () => {
   const store = createStore(initialState());
   const dispatch = (a) => store.setState((s) => reduce(s, a));
   const win = fakeWindow('/');
   const storage = memStorage({});
-  const stop = startSync(store, dispatch, {win, storage});
+  const stop = startSync(store, dispatch, ONE_VERSION, {win, storage});
   dispatch({type: 'setPref', key: 'startFaction', value: {A: 101}});
   assert.equal(loadPersisted(storage).prefs.startFaction, undefined);   // still waiting
   win.fire('pagehide');
@@ -489,7 +508,7 @@ test('Smoke / White Noise: setZone, kept by a swap, in the URL and back', () => 
   assert.equal(s.matchup.whiteNoise, false);
   s = run(s, {type: 'swapSides'});
   assert.equal(s.matchup.smoke, true);
-  const url = urlFromState(s);
+  const url = urlFromState(s, ONE_VERSION);
   assert.match(url, /smoke=1/);
   assert.equal(stateFromUrl(url).matchup?.smoke, true);
   assert.equal(stateFromUrl(url).matchup?.whiteNoise, false);

@@ -10,9 +10,10 @@
 // So when a new service worker takes over an open page, the page reads the
 // new build's list (army/versions.js VERSIONS_LIST) and fetches through it
 // the files that build loads for the version chosen, in the player's
-// language: the version state/armyVersion.js armyVersion picks, and the
-// files data/army.js and the picker load for it in the app's language
-// (state/language.js appLanguage, versionLoaders.js langOf).
+// language: the version state/armyVersion.js chosenVersion picks (the next
+// visit's, so not a link's for this one), and the files data/army.js and
+// the picker load for it in the app's language (state/language.js
+// appLanguage, versionLoaders.js langOf).
 // The page isn't reloaded: the player may be mid-matchup.
 // - On the Latest nothing is fetched, not even the list: its files are the
 //   new build's modules, cached as before. A chosen id the new build no
@@ -23,7 +24,7 @@
 //   third build was deployed before the list was read: its list is read.
 // - Two tabs take turns (a Web Lock): the second finds the files kept.
 import {VERSIONS_LIST} from '../army/versions.js';
-import {armyVersion, chosenId} from '../state/armyVersion.js';
+import {chosenId, chosenVersion} from '../state/armyVersion.js';
 import {appLanguage} from '../state/language.js';
 import {fetchFile, fetchJson} from './fetchJson.js';
 import {langOf} from './versionLoaders.js';
@@ -45,7 +46,7 @@ export const KEEP_LOCK = 'keep-army-version';
  * @returns {string[]}
  */
 export function pinnedFiles(state, versions, lang) {
-  const {files} = armyVersion(state, versions).version;
+  const {files} = chosenVersion(state, versions).version;
   return files ? [files.core, files.names[langOf(files.names, lang)], files.search[langOf(files.search, lang)]] : [];
 }
 

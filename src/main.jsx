@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import {VERSIONS} from './data/army.js';
 import {keepPinnedOnUpdate} from './data/keepPinned.js';
 import {bootStore, dispatch, store} from './state/store.js';
 import {browserStorage} from './state/storage.js';
@@ -19,7 +20,7 @@ const fixture = DEV_TOOLS ? new URLSearchParams(window.location.search).get('fix
 if (fixture) loadFixture(fixture).then((state) => state && dispatch({type: 'replace', state: /** @type {Partial<import('./types.js').AppState>} */ (state)}));
 
 // URL, history and localStorage follow the state document from here on.
-startSync(store, dispatch, {storage: fixture ? null : browserStorage()});
+startSync(store, dispatch, VERSIONS, {storage: fixture ? null : browserStorage()});
 
 // When the next build's service worker takes over this page, the version
 // chosen in Settings is fetched under that build's names, so that it works

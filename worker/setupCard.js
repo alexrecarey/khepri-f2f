@@ -4,6 +4,9 @@
 // exact). Only link-preview bots get here: a rewrite rule on the zone sends
 // their / requests to /s (scripts/cloudflare/), people never wait on it.
 // Pure: preview.js hands in the army data and the WASM engine.
+// The army data is the Latest's, the one version the Worker has: a link made
+// on another carries its army= (state/url.js) and gets no card, so it
+// unfurls as the site does, never with the Latest's numbers.
 import {calculate} from '../src/engine/calculate.js';
 import {MODES} from '../src/state/modes.js';
 import {matchupView} from '../src/state/matchupView.js';
@@ -15,8 +18,9 @@ import {LINK_HEADLINE} from '../src/share/card.js';
 import {HEADLINE_PARAM} from '../src/state/headlines.js';
 import {summarize} from '../src/results/summary.js';
 
-// The card for search ("?mode=..") given the army data and the engine's
-// calculate, or null when it isn't a complete matchup.
+// The card for search ("?mode=..") given the Latest's army data and the
+// engine's calculate, or null when it isn't a complete matchup, or is on
+// another version.
 /**
  * @param {string} search
  * @param {import('../src/types.js').Army} army
@@ -24,8 +28,8 @@ import {summarize} from '../src/results/summary.js';
  * @returns {import('../src/share/card.js').Card | null}
  */
 export function cardFromSetup(search, army, engine) {
-  const {mode, matchup} = stateFromUrl(search);
-  if (mode !== MODES.matchup || !matchup) return null;
+  const {mode, matchup, linkArmy} = stateFromUrl(search);
+  if (mode !== MODES.matchup || !matchup || linkArmy != null) return null;
   const view = matchupView(army, {...NO_ZONES, ...matchup});
   if (!view.complete) return null;
   // A complete matchup has its params.
