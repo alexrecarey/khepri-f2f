@@ -7,7 +7,7 @@ import {VERSIONS} from '../../data/army.js';
 import {fetchEach} from '../../data/fetchJson.js';
 import {createSearch} from '../../search/search.js';
 import {useVersion} from '../../data/useLazy.js';
-import {loadersByVersion} from '../../data/versionLoaders.js';
+import {langOf, loadersByVersion} from '../../data/versionLoaders.js';
 
 // One index per version and language, as the army data loads
 // (data/army.js): unit, weapon and skill names are searched in the app's
@@ -24,6 +24,12 @@ function searchLoaders({files}) {
   return Object.fromEntries(Object.entries(indexes).map(([lang, load]) => [lang, () => load().then(createSearch)]));
 }
 const searchers = loadersByVersion(VERSIONS, searchLoaders);
+
+// The Latest's index in `lang` (or English), loaded behind a link's older
+// version so that the browser keeps the file for offline use
+// (ui/useWarmLatest.js); no searcher is built. Offline, nothing happens.
+/** @param {string} lang */
+export const warmLatestIndex = (lang) => LATEST_INDEXES[langOf(LATEST_INDEXES, lang)]().catch(() => null);
 
 // {searcher, error, retry}: searcher is null until `version`'s is loaded
 // (never another version's: data/lazyState.js versionShown); after a failure,

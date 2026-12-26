@@ -19,6 +19,7 @@ import {MoreIcon} from "./ui/icons.jsx";
 import {MODES} from './state/modes.js';
 import {useSearcher} from "./ui/picker/useTrooperSearch.js";
 import useLayout, {usesDialogs} from "./ui/useLayout.js";
+import useWarmLatest from "./ui/useWarmLatest.js";
 
 // The whole app is a function of the state document (src/state): the mode
 // picks the screen, the screens read their slices, and the engine runs on the
@@ -32,9 +33,12 @@ function App() {
   const lang = useLanguage();
   const {t: base, ready} = useTranslator(lang);
   useEffect(() => { document.documentElement.lang = base.lang; }, [base.lang]);
-  // The army data version chosen in Settings (state/armyVersion.js): the
-  // whole Matchup side runs on it.
+  // The army data version on screen (state/armyVersion.js): a link's for
+  // this visit, else the one chosen in Settings. The whole Matchup side runs
+  // on it; behind a link's older version, the Latest's files load too
+  // (useWarmLatest), for its way back offline.
   const {army, error: armyError, loading: armyLoading, retry: retryArmy} = useArmy(matchupMode, useArmyVersion(), lang);
+  useWarmLatest(army !== null, lang);
   // The army's own translations of the tokens the rules read (+1B, BS Mode),
   // once the army is in the same language as the copy.
   const t = useMemo(() => base.withTerms(army?.lang === base.lang ? army.terms : null), [base, army]);

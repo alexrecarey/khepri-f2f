@@ -18,6 +18,7 @@ import {reduce} from './reduce.js';
 import {classicRollSummary, currentSetup, makeRoll, matchupRollSummary, setupKey} from './rolls.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {stateFromUrl, urlFromState} from './url.js';
+import {ONE_VERSION} from './testVersions.mjs';
 
 /** @typedef {import('../types.js').Params} Params */
 
@@ -117,11 +118,11 @@ test('a saved Classic roll names every ammunition and shows no PS where there is
 
 test('Not opposed round-trips through the Classic URL; a link without it is a Face to Face Roll', () => {
   const on = reduce({...initialState(), mode: 'basic'}, {type: 'setClassic', key: 'unopposed', value: true});
-  const url = urlFromState(on);
+  const url = urlFromState(on, ONE_VERSION);
   assert.match(url, /unopposed=true/);
   assert.equal(stateFromUrl(url).classic?.unopposed, true);
   const off = reduce(on, {type: 'setClassic', key: 'unopposed', value: false});
-  assert.doesNotMatch(urlFromState(off), /unopposed/);
+  assert.doesNotMatch(urlFromState(off, ONE_VERSION), /unopposed/);
   assert.equal(stateFromUrl('?mode=basic&burstA=4&ammoB=DODGE').classic?.unopposed, false);
 });
 

@@ -1,16 +1,21 @@
 // The army data version the Matchup side runs on (state/armyVersion.js):
 // which one loads, how it is named, the Settings choice, the Matchup
-// screen's line and About's; and a setup on another version, which may lack
+// screen's line and About's; a share link's version, in its address and
+// for the visit it opens; and a setup on another version, which may lack
 // a unit, a weapon or a faction the setup names.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LATEST, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, versionName} from './armyVersion.js';
+import {readFileSync} from 'node:fs';
+import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, versionName, warmsLatest} from './armyVersion.js';
 import {scopeFor} from './actions.js';
 import {matchupView} from './matchupView.js';
+import {MODES} from './modes.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {STORAGE_KEY, loadPersisted, savePersisted} from './storage.js';
+import {bootState} from './store.js';
+import {ARMY_PARAM, stateFromUrl, urlFromState} from './url.js';
 import {translator} from '../i18n/index.js';
 import es from '../i18n/es.js';
 import {paramsKey} from '../engine/params.js';
@@ -39,18 +44,18 @@ const VERSIONS = [latest, older, copy];
 const ONE = [latest];
 // What a later build no longer lists (past the cap, or left out).
 const GONE = '20261101T090000Z';
-/** @param {string | null | undefined} id the Settings choice */
-const choosing = (id) => ({prefs: id === undefined ? {} : {army: id}});
+/** @param {string | null | undefined} id the Settings choice; no link's version */
+const choosing = (id) => ({prefs: id === undefined ? {} : {army: id}, linkArmy: undefined});
 const tEs = translator(es, 'es');
 
 test('the Latest loads by default and when chosen; a listed version when chosen; an id the build no longer lists loads the Latest, as gone', () => {
-  assert.deepEqual(armyVersion(choosing(undefined), VERSIONS), {version: latest, gone: false});
-  assert.deepEqual(armyVersion(choosing(null), VERSIONS), {version: latest, gone: false});
-  assert.deepEqual(armyVersion(choosing(older.id), VERSIONS), {version: older, gone: false});
-  assert.deepEqual(armyVersion(choosing(copy.id), VERSIONS), {version: copy, gone: false});
-  assert.deepEqual(armyVersion(choosing(GONE), VERSIONS), {version: latest, gone: true});
+  assert.deepEqual(armyVersion(choosing(undefined), VERSIONS), {version: latest, gone: false, link: false});
+  assert.deepEqual(armyVersion(choosing(null), VERSIONS), {version: latest, gone: false, link: false});
+  assert.deepEqual(armyVersion(choosing(older.id), VERSIONS), {version: older, gone: false, link: false});
+  assert.deepEqual(armyVersion(choosing(copy.id), VERSIONS), {version: copy, gone: false, link: false});
+  assert.deepEqual(armyVersion(choosing(GONE), VERSIONS), {version: latest, gone: true, link: false});
   // An older version that a rollback made the newest: it loads, as the Latest.
-  assert.deepEqual(armyVersion(choosing(latest.id), VERSIONS), {version: latest, gone: false});
+  assert.deepEqual(armyVersion(choosing(latest.id), VERSIONS), {version: latest, gone: false, link: false});
 });
 
 test('the choice is kept on the device and read back; one that can\'t be an id reads as the Latest, and the other settings stay', () => {
@@ -66,13 +71,22 @@ test('the choice is kept on the device and read back; one that can\'t be an id r
     store.set(STORAGE_KEY, JSON.stringify({...saved, prefs: {language: 'es', army: bad}}));
     const {prefs} = loadPersisted(storage);
     assert.deepEqual(prefs, {language: 'es', army: null}, JSON.stringify(bad));
-    assert.equal(armyVersion({prefs}, VERSIONS).version, latest);
+    assert.equal(armyVersion({prefs, linkArmy: undefined}, VERSIONS).version, latest);
   }
 });
 
 test('Settings\' choice: the Latest is no pref, a version its id', () => {
   assert.equal(reduce(initialState(), chooseArmy(LATEST)).prefs.army, null);
   assert.equal(reduce(initialState(), chooseArmy(older.id)).prefs.army, older.id);
+});
+
+// `yarn typecheck` fails if setPref can set it: only chooseArmy, which
+// drops a link's version too (types.js Action).
+test('setPref can\'t set the army data version, only chooseArmy can', () => {
+  // @ts-expect-error: the army pref is chooseArmy's
+  /** @type {import('../types.js').Action} */ const bad = {type: 'setPref', key: 'army', value: older.id};
+  assert.equal(bad.type, 'setPref');
+  assert.deepEqual(chooseArmy(older.id), {type: 'chooseArmy', id: older.id});
 });
 
 test('a version is named by its date and Corvus Belli\'s version, with the time (UTC) when another has both; the test copy by its flag', () => {
@@ -93,6 +107,9 @@ test('a version is named by its date and Corvus Belli\'s version, with the time 
   assert.equal(versionName({...older, date: '2027-09-05'}, VERSIONS, tEs), '5 sep 2027 · 7.26336.300');
 });
 
+// What Settings says under the choice, when it is what loads.
+const HINT = 'Matchup runs on this version. Latest follows each Corvus Belli release; an older one stays as it was, for an event that still uses it.';
+
 test('Settings hides the choice with one version; else the Latest, named by the newest, then each older one, then the test copy, with the one that loads picked', () => {
   assert.equal(armySetting(choosing(undefined), ONE), null);
   assert.equal(armySetting(choosing(older.id), ONE), null, 'one version: nothing to choose, whatever was chosen before');
@@ -101,10 +118,10 @@ test('Settings hides the choice with one version; else the Latest, named by the 
     {value: older.id, name: '2 Dec 2026 · 7.26336.300'},
     {value: copy.id, name: 'Test copy (preview only)'},
   ];
-  assert.deepEqual(armySetting(choosing(undefined), VERSIONS), {choices, value: LATEST, gone: false});
-  assert.deepEqual(armySetting(choosing(older.id), VERSIONS), {choices, value: older.id, gone: false});
-  assert.deepEqual(armySetting(choosing(copy.id), VERSIONS), {choices, value: copy.id, gone: false});
-  assert.deepEqual(armySetting(choosing(GONE), VERSIONS), {choices, value: LATEST, gone: true});
+  assert.deepEqual(armySetting(choosing(undefined), VERSIONS), {choices, value: LATEST, note: HINT, back: null});
+  assert.deepEqual(armySetting(choosing(older.id), VERSIONS), {choices, value: older.id, note: HINT, back: null});
+  assert.deepEqual(armySetting(choosing(copy.id), VERSIONS), {choices, value: copy.id, note: HINT, back: null});
+  assert.deepEqual(armySetting(choosing(GONE), VERSIONS), {choices, value: LATEST, note: 'The version you chose is no longer offered: Matchup runs on the latest.', back: null});
   assert.equal(armySetting(choosing(undefined), VERSIONS, tEs)?.choices[0].name, 'Última (17 dic 2026 · 7.26351.308)');
 });
 
@@ -120,7 +137,8 @@ test('a version chosen by id that a rollback made the newest shows under its own
       {value: copy.id, name: 'Test copy (preview only)'},
     ],
     value: latest.id,
-    gone: false,
+    note: HINT,
+    back: null,
   });
   const unpinned = reduce({...initialState(), prefs: {army: latest.id}}, chooseArmy(LATEST));
   assert.equal(unpinned.prefs.army, null);
@@ -131,18 +149,21 @@ test('a version chosen by id that a rollback made the newest shows under its own
   assert.equal(armyNotice(pinned, VERSIONS).text, null);
 });
 
+// The line's button back to the Latest, which chooses it in Settings.
+const TO_LATEST = {label: 'Use latest', action: chooseArmy(LATEST)};
+
 test('the Matchup screen\'s line: none on the Latest as chosen; the version and the way back to the Latest otherwise; a failed load names what it couldn\'t load', () => {
-  assert.deepEqual(armyNotice(choosing(undefined), VERSIONS), {text: null, what: 'the army data', older: false});
+  assert.deepEqual(armyNotice(choosing(undefined), VERSIONS), {text: null, what: 'the army data', back: TO_LATEST, leave: false});
   assert.deepEqual(armyNotice(choosing(older.id), VERSIONS),
-    {text: 'Army data: 2 Dec 2026 · 7.26336.300, chosen in Settings.', what: 'the army data (2 Dec 2026 · 7.26336.300)', older: true});
+    {text: 'Army data: 2 Dec 2026 · 7.26336.300, chosen in Settings.', what: 'the army data (2 Dec 2026 · 7.26336.300)', back: TO_LATEST, leave: true});
   assert.deepEqual(armyNotice(choosing(copy.id), VERSIONS),
-    {text: 'Army data: Test copy (preview only), chosen in Settings.', what: 'the army data (Test copy (preview only))', older: true});
+    {text: 'Army data: Test copy (preview only), chosen in Settings.', what: 'the army data (Test copy (preview only))', back: TO_LATEST, leave: true});
   // A choice the build no longer lists: the Latest loads, and the line says
   // so; a failed load is the Latest's, with nothing older to leave.
   assert.deepEqual(armyNotice(choosing(GONE), VERSIONS),
-    {text: 'The army data chosen in Settings is no longer offered: this is the latest.', what: 'the army data', older: false});
+    {text: 'The army data chosen in Settings is no longer offered: this is the latest.', what: 'the army data', back: TO_LATEST, leave: false});
   assert.deepEqual(armyNotice(choosing(GONE), ONE).text, 'The army data chosen in Settings is no longer offered: this is the latest.');
-  assert.deepEqual(armyNotice(choosing(undefined), ONE), {text: null, what: 'the army data', older: false});
+  assert.deepEqual(armyNotice(choosing(undefined), ONE), {text: null, what: 'the army data', back: TO_LATEST, leave: false});
   assert.equal(armyNotice(choosing(older.id), VERSIONS, tEs).text, 'Datos de Army: 2 dic 2026 · 7.26336.300, elegidos en Ajustes.');
   // While an older version loads (fetched: seconds on a slow network, the
   // sides empty), the line says so; the Latest's load says nothing, as
@@ -158,6 +179,233 @@ test('About and the menu: with one version, its date, as before a version could 
   assert.deepEqual(armyAbout(choosing(undefined), VERSIONS), {name: '17 Dec 2026 · 7.26351.308', latest: null});
   assert.deepEqual(armyAbout(choosing(older.id), VERSIONS), {name: '2 Dec 2026 · 7.26336.300', latest: '17 Dec 2026 · 7.26351.308'});
   assert.deepEqual(armyAbout(choosing(copy.id), VERSIONS), {name: 'Test copy (preview only)', latest: '17 Dec 2026 · 7.26351.308'});
+});
+
+// ---- A share link's version (V3 a, V4 a, Alex, 2026-12-25): army=<id>
+// when the version on screen isn't the Latest; opening a link uses its
+// version for the visit, over the one chosen in Settings, which stays.
+
+// A Matchup setup with a trooper on each side, and its address without a
+// version: what a link made on the Latest is, as before versions.
+const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1'};
+const zhanshi = {...EMPTY_SIDE, unitId: 20, factionId: 201, groupId: 1, optionId: 1};
+const SETUP = '?mode=matchup&unitA=10&factionA=101&groupA=1&optionA=2&weaponA=w1&unitB=20&factionB=201&groupB=1&optionB=1&range=40&headline=wpo';
+/** @param {import('../types.js').Prefs} prefs */
+const withSetup = (prefs) => ({...initialState(), prefs, matchup: {...initialState().matchup, A: fennec, B: zhanshi}});
+/** The device of a player who chose `id` in Settings (undefined: never chose). @param {string | null | undefined} id */
+const deviceOf = (id) => {
+  const store = new Map();
+  const storage = {getItem: (/** @type {string} */ k) => store.get(k) ?? null, setItem: (/** @type {string} */ k, /** @type {string} */ v) => { store.set(k, v); }};
+  savePersisted(storage, {...initialState(), prefs: choosing(id).prefs});
+  return {storage, store};
+};
+/** What a player who chose `id` sees on opening `search`. @param {string | null | undefined} id @param {string} search */
+const opening = (id, search) => bootState({search, storage: deviceOf(id).storage});
+/** @param {string} search */
+const armyOf = (search) => new URLSearchParams(search).get(ARMY_PARAM);
+
+test('a link made on an older version carries army=<its id> and opens on it; one made on the Latest carries none, as before', () => {
+  for (const version of [older, copy]) {
+    const sent = urlFromState(withSetup({army: version.id}), VERSIONS);
+    assert.equal(sent, `${SETUP}&army=${version.id}`);
+    const read = opening(undefined, sent);
+    assert.equal(read.linkArmy, version.id);
+    assert.deepEqual(armyVersion(read, VERSIONS), {version, gone: false, link: true});
+    assert.deepEqual(read.matchup, withSetup({}).matchup);
+  }
+  assert.equal(urlFromState(withSetup({}), VERSIONS), SETUP);
+  assert.equal(urlFromState(withSetup({army: null}), VERSIONS), SETUP);
+  assert.equal(urlFromState(withSetup({}), ONE), SETUP);
+  // A version chosen by id that a rollback made the newest: the Latest's numbers.
+  assert.equal(urlFromState(withSetup({army: latest.id}), VERSIONS), SETUP);
+});
+
+test('a link\'s version beats the one chosen in Settings for the visit, and the choice stays as it was, on the device too', () => {
+  const {storage, store} = deviceOf(copy.id);
+  const read = bootState({search: `${SETUP}&army=${older.id}`, storage});
+  assert.equal(armyVersion(read, VERSIONS).version, older);
+  assert.equal(read.prefs.army, copy.id);
+  savePersisted(storage, read);
+  assert.equal(JSON.parse(store.get(STORAGE_KEY)).prefs.army, copy.id);
+  assert.equal(JSON.parse(store.get(STORAGE_KEY)).linkArmy, undefined, 'the link\'s version is never kept');
+  // The next visit, without the link, is on the choice.
+  assert.equal(armyVersion(bootState({storage}), VERSIONS).version, copy);
+  assert.deepEqual(armyNotice(read, VERSIONS), {
+    text: 'Army data: 2 Dec 2026 · 7.26336.300, from the link.',
+    what: 'the army data (2 Dec 2026 · 7.26336.300)',
+    back: {label: 'Use Test copy (preview only)', action: USE_CHOSEN},
+    leave: true,
+  });
+  // A player on the Latest: the way back is to it, and the choice stays none.
+  const onLatest = opening(undefined, `${SETUP}&army=${older.id}`);
+  assert.deepEqual(armyNotice(onLatest, VERSIONS).back, {label: 'Use latest', action: USE_CHOSEN});
+  assert.equal(armyNotice(onLatest, VERSIONS, tEs).text, 'Datos de Army: 2 dic 2026 · 7.26336.300, del enlace.');
+  assert.equal(armyNotice(onLatest, VERSIONS, undefined, true).text, 'Loading the army data (2 Dec 2026 · 7.26336.300)…');
+  assert.deepEqual(armyAbout(onLatest, VERSIONS), {name: '2 Dec 2026 · 7.26336.300', latest: '17 Dec 2026 · 7.26351.308'});
+  // Settings shows the choice, not the link's, and says the link's is on screen.
+  assert.equal(armySetting(onLatest, VERSIONS)?.value, LATEST);
+  assert.equal(armySetting(read, VERSIONS)?.value, copy.id);
+  assert.equal(armySetting(read, VERSIONS)?.note, 'This visit runs on 2 Dec 2026 · 7.26336.300, from a link. Choosing another version here replaces it.');
+});
+
+// M2 in the plan: a link from a sender on the Latest has no army=.
+test('a player who chose an older version opens a link without army= on the Latest, for the visit; their choice stays', () => {
+  const read = opening(older.id, SETUP);
+  assert.equal(read.linkArmy, null);
+  assert.deepEqual(armyVersion(read, VERSIONS), {version: latest, gone: false, link: true});
+  assert.equal(read.prefs.army, older.id);
+  assert.deepEqual(armyNotice(read, VERSIONS), {
+    text: 'Army data: Latest (17 Dec 2026 · 7.26351.308), from the link.',
+    what: 'the army data',
+    back: {label: 'Use 2 Dec 2026 · 7.26336.300', action: USE_CHOSEN},
+    leave: true,
+  });
+  assert.equal(armyNotice(read, VERSIONS, tEs).back.label, 'Usar 2 dic 2026 · 7.26336.300');
+  assert.equal(armySetting(read, VERSIONS)?.note, 'This visit runs on Latest (17 Dec 2026 · 7.26351.308), from a link. Choosing another version here replaces it.');
+  assert.equal(armySetting(read, VERSIONS)?.value, older.id);
+  // Its address stays the sender's: no army=.
+  assert.equal(urlFromState(read, VERSIONS), SETUP);
+  // The way back: the choice loads, and the address now carries it.
+  const back = reduce(read, USE_CHOSEN);
+  assert.equal(armyVersion(back, VERSIONS).version, older);
+  assert.equal(back.prefs.army, older.id);
+  assert.equal(armyNotice(back, VERSIONS).text, 'Army data: 2 Dec 2026 · 7.26336.300, chosen in Settings.');
+  assert.equal(armyOf(urlFromState(back, VERSIONS)), older.id);
+  // An address without troopers isn't a link: the choice loads.
+  for (const search of ['', '?mode=matchup']) {
+    const app = opening(older.id, search);
+    assert.equal(app.linkArmy, undefined, search);
+    assert.equal(armyVersion(app, VERSIONS).version, older, search);
+  }
+});
+
+test('a player\'s own address carries the version they chose, troopers or not, so a reload keeps it, with the same line', () => {
+  for (const version of [older, copy]) {
+    for (const state of [withSetup({army: version.id}), {...initialState(), prefs: {army: version.id}}]) {
+      const reloaded = opening(version.id, urlFromState(state, VERSIONS));
+      assert.deepEqual(armyVersion(reloaded, VERSIONS), {version, gone: false, link: false});
+      assert.deepEqual(armyNotice(reloaded, VERSIONS), armyNotice(state, VERSIONS));
+      assert.deepEqual(armySetting(reloaded, VERSIONS), armySetting(state, VERSIONS));
+    }
+  }
+  assert.equal(urlFromState({...initialState(), prefs: {army: older.id}}, VERSIONS), `?mode=matchup&army=${older.id}`);
+  // Chosen and no longer listed, or chosen by id and now the newest: the
+  // Latest shows, its address carries none, and a reload says the same.
+  for (const id of [GONE, latest.id]) {
+    const state = withSetup({army: id});
+    assert.equal(urlFromState(state, VERSIONS), SETUP);
+    const reloaded = opening(id, SETUP);
+    assert.deepEqual(armyVersion(reloaded, VERSIONS), armyVersion(state, VERSIONS), id);
+    assert.deepEqual(armyNotice(reloaded, VERSIONS), armyNotice(state, VERSIONS), id);
+  }
+  // A link's version: a reload keeps it too, troopers or not.
+  const linked = opening(undefined, `${SETUP}&army=${older.id}`);
+  const cleared = reduce(linked, {type: 'clearSides'});
+  assert.equal(urlFromState(cleared, VERSIONS), `?mode=matchup&army=${older.id}`);
+  assert.equal(armyVersion(opening(undefined, urlFromState(cleared, VERSIONS)), VERSIONS).version, older);
+});
+
+test('picking another version in Settings drops the link\'s (a select offers no pick of the option it shows); so does the way back, which leaves the choice as it was', () => {
+  const read = opening(copy.id, `${SETUP}&army=${older.id}`);
+  // The select shows the test copy: the Latest and the older one are the picks it can fire.
+  for (const value of [LATEST, older.id]) {
+    const picked = reduce(read, chooseArmy(value));
+    assert.equal(picked.linkArmy, undefined, value);
+    assert.equal(picked.prefs.army, value === LATEST ? null : value);
+    assert.equal(armyVersion(picked, VERSIONS).link, false);
+  }
+  const back = reduce(read, USE_CHOSEN);
+  assert.equal(back.linkArmy, undefined);
+  assert.equal(back.prefs, read.prefs);
+  assert.equal(armyVersion(back, VERSIONS).version, copy);
+  // Switching to Classic and back keeps the visit's version.
+  assert.equal(reduce(reduce(read, {type: 'setMode', mode: MODES.basic}), {type: 'setMode', mode: MODES.matchup}).linkArmy, older.id);
+});
+
+// A select fires no change for the option it shows: a player pinned to the
+// test copy, on a link's Latest, couldn't pick the test copy again there,
+// nor a player on the Latest pick it back from a link's older version.
+// Settings offers the Matchup line's own way back instead.
+test('with a link\'s version on screen, Settings offers the Matchup line\'s way back, which loads the player\'s own choice; never otherwise', () => {
+  const pinnedOnLatest = opening(copy.id, SETUP);
+  const onOlder = opening(undefined, `${SETUP}&army=${older.id}`);
+  const onGone = opening(copy.id, `${SETUP}&army=${GONE}`);
+  for (const state of [pinnedOnLatest, onOlder, onGone]) {
+    const setting = armySetting(state, VERSIONS);
+    assert.deepEqual(setting?.back, armyNotice(state, VERSIONS).back);
+    assert.deepEqual(armySetting(state, VERSIONS, tEs)?.back, armyNotice(state, VERSIONS, tEs).back);
+  }
+  assert.deepEqual(armySetting(pinnedOnLatest, VERSIONS)?.back, {label: 'Use Test copy (preview only)', action: USE_CHOSEN});
+  assert.equal(armySetting(pinnedOnLatest, VERSIONS)?.value, copy.id, 'the option it shows is the one the way back loads');
+  assert.equal(armyVersion(reduce(pinnedOnLatest, /** @type {import('../types.js').Action} */ (armySetting(pinnedOnLatest, VERSIONS)?.back?.action)), VERSIONS).version, copy);
+  assert.deepEqual(armySetting(onOlder, VERSIONS)?.back, {label: 'Use latest', action: USE_CHOSEN});
+  assert.equal(armySetting(onOlder, VERSIONS)?.value, LATEST);
+  assert.equal(armyVersion(reduce(onOlder, /** @type {import('../types.js').Action} */ (armySetting(onOlder, VERSIONS)?.back?.action)), VERSIONS).version, latest);
+  // No link's version on screen: nothing to go back to; the note as before.
+  for (const state of [choosing(undefined), choosing(copy.id), choosing(GONE), opening(copy.id, `${SETUP}&army=${copy.id}`)]) {
+    assert.equal(armySetting(state, VERSIONS)?.back, null);
+  }
+  assert.equal(armySetting(onOlder, VERSIONS)?.note, 'This visit runs on 2 Dec 2026 · 7.26336.300, from a link. Choosing another version here replaces it.');
+  assert.equal(armySetting(onOlder, VERSIONS, tEs)?.note, 'En esta visita, Enfrentada usa 2 dic 2026 · 7.26336.300, de un enlace. Elegir otra versión aquí la sustituye.');
+});
+
+// No test renders a component (there is no DOM here): the Settings row is
+// read as text, so that leaving the button out fails.
+test('Settings\' version row renders that way back, its label and its action', () => {
+  const source = readFileSync(new URL('../ui/SettingsPage.jsx', import.meta.url), 'utf8');
+  const row = source.slice(source.indexOf('export function ArmyVersionSetting'), source.indexOf('\n}\n', source.indexOf('export function ArmyVersionSetting')));
+  assert.match(row, /const \{back\} = setting;/);
+  assert.match(row, /<button type="button" className="link-btn" onClick=\{\(\) => \{ dispatch\(back\.action\);/, 'the button dispatches the way back');
+  assert.match(row, />\{back\.label\}<\/button>/, 'the button says where it goes');
+});
+
+// A first visit by a link on an older version never fetched the Latest's
+// names and trooper list: "Use latest" offline would fail with no way back
+// (ui/useWarmLatest.js loads them behind it).
+test('the Latest\'s files load behind a link\'s older version when the way back is the Latest; not when it is on screen or the way back is another', () => {
+  assert.equal(warmsLatest(opening(undefined, `${SETUP}&army=${older.id}`), VERSIONS), true);
+  assert.equal(warmsLatest(opening(undefined, `${SETUP}&army=${copy.id}`), VERSIONS), true);
+  assert.equal(warmsLatest(opening(GONE, `${SETUP}&army=${older.id}`), VERSIONS), true, 'a choice no longer listed: the way back is the Latest');
+  assert.equal(warmsLatest(opening(copy.id, `${SETUP}&army=${older.id}`), VERSIONS), false, 'the way back is the test copy');
+  for (const state of [opening(undefined, SETUP), opening(copy.id, SETUP), opening(undefined, `${SETUP}&army=${GONE}`), choosing(older.id), choosing(undefined)]) {
+    assert.equal(warmsLatest(state, VERSIONS), false);
+  }
+});
+
+test('a link\'s id the build doesn\'t list opens the Latest, with the line; its address then carries none', () => {
+  const read = opening(undefined, `${SETUP}&army=${GONE}`);
+  assert.deepEqual(armyVersion(read, VERSIONS), {version: latest, gone: true, link: true});
+  assert.deepEqual(armyNotice(read, VERSIONS), {
+    text: 'The link\'s army data is no longer offered: this is the latest.',
+    what: 'the army data',
+    back: {label: 'Use latest', action: USE_CHOSEN},
+    leave: false,
+  });
+  assert.equal(armyNotice(read, VERSIONS, tEs).text, 'La versión de los datos de Army del enlace ya no está disponible: esta es la última.');
+  assert.equal(urlFromState(read, VERSIONS), SETUP);
+  // With one version, as production has today, the same.
+  assert.equal(armyNotice(read, ONE).text, 'The link\'s army data is no longer offered: this is the latest.');
+  // For a player who chose an older version: the Latest too, and the way back to theirs.
+  const pinned = opening(older.id, `${SETUP}&army=${GONE}`);
+  assert.equal(armyVersion(pinned, VERSIONS).version, latest);
+  assert.deepEqual(armyNotice(pinned, VERSIONS).back, {label: 'Use 2 Dec 2026 · 7.26336.300', action: USE_CHOSEN});
+  assert.equal(armyNotice(pinned, VERSIONS).leave, true);
+  // An army= too long to be an id reads as none, as a pref does: the Latest, no line.
+  const junk = opening(undefined, `${SETUP}&army=${'x'.repeat(33)}`);
+  assert.equal(junk.linkArmy, null);
+  assert.equal(armyNotice(junk, VERSIONS).text, null);
+  // A link on the version chosen in Settings, or on the Latest for a player on it, changes nothing.
+  assert.deepEqual(armyVersion(opening(older.id, `${SETUP}&army=${older.id}`), VERSIONS), {version: older, gone: false, link: false});
+  assert.deepEqual(armyVersion(opening(undefined, SETUP), VERSIONS), {version: latest, gone: false, link: false});
+});
+
+test('Classic ignores a link\'s version: its links carry none, and one in a Classic address loads nothing', () => {
+  assert.equal(stateFromUrl(`?mode=basic&burstA=4&army=${older.id}`).linkArmy, undefined);
+  assert.equal(stateFromUrl(`?burstA=4&army=${older.id}`).linkArmy, undefined);
+  assert.equal(opening(copy.id, `?mode=basic&burstA=4&army=${older.id}`).linkArmy, undefined);
+  for (const state of [{...initialState(), mode: MODES.basic, prefs: {army: older.id}}, {...initialState(), mode: MODES.basic, linkArmy: older.id}]) {
+    assert.equal(armyOf(urlFromState(state, VERSIONS)), null);
+  }
 });
 
 // ---- A setup on another version: the test copy of the fixture

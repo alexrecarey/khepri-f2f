@@ -160,7 +160,8 @@
  * A version of the army data the build ships (vite.config.js
  * `virtual:army-versions`), which the app loads by (data/army.js).
  * @typedef {object} ArmyVersion
- * @property {string} id its snapshot's id (its folder under raw/), 'fixture', or 'test-copy'
+ * @property {string} id its snapshot's id (its folder under raw/), 'fixture', or 'test-copy';
+ *   what a share link names it by (state/url.js ARMY_PARAM)
  * @property {string} date its date, YYYY-MM-DD, when it was fetched
  * @property {string} time the time it was fetched, HH:MM in UTC: it tells
  *   apart two versions with the same date and `version`
@@ -843,10 +844,14 @@
  * @property {Prefs} prefs persisted on this device
  * @property {{A?: number | null, B?: number | null}} scopes the vanilla faction each side's picker is scoped to (null: All)
  * @property {{recents: Recent[], recentFactions: number[], saved: SavedRoll[]}} lists persisted on this device
+ * @property {string | null | undefined} linkArmy the army data version a link opened, for this
+ *   visit only (state/armyVersion.js): its id, null for the Latest; undefined when no link did
  */
 
 /**
  * Every change to the state document (state/reduce.js reduce), by type.
+ * setPref never sets the army data version: chooseArmy does, and drops a
+ * link's version too (state/armyVersion.js).
  * @typedef {{type: 'replace', state: ReplaceState}
  *   | {type: 'setMode', mode: string}
  *   | {type: 'setSide', side: Side, sel: Partial<Selection>}
@@ -868,7 +873,9 @@
  *   | {type: 'deleteRoll' | 'loadRoll', id: string}
  *   | {type: 'setSavedTab', tab: UiState['savedTab']}
  *   | {type: 'setSwiped', id: string | null}
- *   | {type: 'setPref', key: keyof Prefs, value: Prefs[keyof Prefs]}
+ *   | {type: 'setPref', key: Exclude<keyof Prefs, 'army'>, value: Prefs[Exclude<keyof Prefs, 'army'>]}
+ *   | {type: 'chooseArmy', id: string | null}
+ *   | {type: 'useChosenArmy'}
  *   | {type: 'toast', text?: string | null}
  *   | {type: 'openPicker' | 'pickerSide', side: Side, scope: number | null}
  *   | {type: 'pickerQuery', query: string}

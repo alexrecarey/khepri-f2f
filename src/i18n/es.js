@@ -250,7 +250,10 @@ export default {
   'army.chosen': 'Datos de Army: {name}, elegidos en Ajustes.',
   'army.loading': 'Cargando los datos de Army ({name})…',
   'army.gone': 'La versión de los datos de Army elegida en Ajustes ya no está disponible: esta es la última.',
+  'army.fromLink': 'Datos de Army: {name}, del enlace.',
+  'army.linkGone': 'La versión de los datos de Army del enlace ya no está disponible: esta es la última.',
   'army.useLatest': 'Usar la última',
+  'army.useChosen': 'Usar {name}',
   'share.copied': 'Enlace copiado',
   'share.failed': 'No se ha podido copiar el enlace',
 
@@ -267,6 +270,7 @@ export default {
   'settings.armyVersion': 'Versión',
   'settings.armyVersionHint': 'Enfrentada usa esta versión. La última sigue cada publicación de Corvus Belli; una anterior se queda como estaba, para un evento que aún la use.',
   'settings.armyGone': 'La versión que elegiste ya no está disponible: Enfrentada usa la última.',
+  'settings.armyLink': 'En esta visita, Enfrentada usa {name}, de un enlace. Elegir otra versión aquí la sustituye.',
   'settings.language': 'Idioma',
   'settings.appLanguage': 'Idioma de la app',
   'settings.automatic': 'Automático ({language})',

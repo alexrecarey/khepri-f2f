@@ -1,20 +1,22 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names, the army data version's choice and names, the army
-// invariants, the army data pipeline (and on a snapshot) and the search
-// indexes run on deep-frozen inputs, where a write throws.
+// weapon names, the army data version's choice and names (a link's and the
+// address's too), the army invariants, the army data pipeline (and on a
+// snapshot) and the search indexes run on deep-frozen inputs, where a write
+// throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {deepFreeze} from '../lib/deepFreeze.js';
 import {openPicker, pickTrooper, pickerSide, setUpgrade} from './actions.js';
 import {matchupView} from './matchupView.js';
-import {armyAbout, armyNotice, armySetting, armyVersion, versionName} from './armyVersion.js';
+import {armyAbout, armyNotice, armySetting, armyVersion, versionName, warmsLatest} from './armyVersion.js';
 import {failed, loaded as loadedKey, needsLoad, retried, versionShown, wanting} from '../data/lazyState.js';
 import {pinnedFiles} from '../data/keepPinned.js';
 import {versionLoaders} from '../data/versionLoaders.js';
 import {reduce} from './reduce.js';
+import {urlFromState} from './url.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {MODES} from './modes.js';
 import {DEFAULT_PARAMS} from '../engine/params.js';
@@ -33,7 +35,7 @@ const zhanshi = {...EMPTY_SIDE, unitId: 20, factionId: 201, groupId: 1, optionId
 const roll = /** @type {import('../types.js').SavedRoll} */ ({id: 'r1', mode: MODES.matchup, savedAt: 1, setup: {A: fennec, B: zhanshi, rangeCm: 40}, summary: /** @type {import('../types.js').RollSummary} */ ({a: 'A', r: 'B'})});
 
 // A state with every slice filled: picker open two screens deep, a split
-// range, saved rolls, recents and scopes.
+// range, saved rolls, recents and scopes, a link's army data version.
 const busy = () => deepFreeze(/** @type {import('../types.js').AppState} */ ({
   ...initialState(),
   matchup: {...initialState().matchup, A: fennec, B: zhanshi, rangeCmB: 80},
@@ -41,6 +43,7 @@ const busy = () => deepFreeze(/** @type {import('../types.js').AppState} */ ({
   scopes: {A: 101},
   prefs: {headline: 'win'},
   lists: {recents: [{unitId: 10, groupId: 1, optionId: 2, armyFactionId: 101, side: 'A'}], recentFactions: [101], saved: [roll]},
+  linkArmy: '20261202T090000Z',
 }));
 
 // One action of every type reduce() knows.
@@ -74,6 +77,8 @@ const ACTIONS = [
   {type: 'clearRecents'},
   {type: 'clearSaved'},
   {type: 'setPref', key: 'headline', value: 'wpo'},
+  {type: 'chooseArmy', id: '20261202T090000Z'},
+  {type: 'useChosenArmy'},
   {type: 'toast', text: 'Saved'},
   {type: 'openPicker', side: 'B', scope: null},
   {type: 'pickerQuery', query: 'zh'},
@@ -179,7 +184,7 @@ test('searchIndex never writes to the army or the names', () => {
 
 // The build's list of army data versions (virtual:army-versions) and the
 // choice in Settings: read, never written to.
-test('the army data version\'s choice, names, Settings, Matchup line, About and the files kept offline never write to the state or the list', () => {
+test('the army data version\'s choice, names, Settings, Matchup line, About, address and the files kept offline never write to the state or the list', () => {
   const files = {core: '/army/x/core.json', names: {en: '/army/x/names.en.json'}, search: {en: '/army/x/search.en.json'}};
   /** @type {[import('../types.js').ArmyVersion, ...import('../types.js').ArmyVersion[]]} */
   const list = [
@@ -189,14 +194,19 @@ test('the army data version\'s choice, names, Settings, Matchup line, About and 
     {id: 'test-copy', date: '2026-12-17', time: '15:56', version: '7.26351.308', testCopy: true, files},
   ];
   const versions = deepFreeze(structuredClone(list));
-  for (const army of [undefined, null, '20261217T155616Z', '20261202T090000Z', 'test-copy', '20261101T090000Z']) {
-    const state = deepFreeze({...busy(), prefs: {...busy().prefs, army}});
-    const fresh = {prefs: {...busy().prefs, army}};
-    assert.deepEqual(armyVersion(state, versions), armyVersion(fresh, list), String(army));
-    assert.deepEqual(armySetting(state, versions), armySetting(fresh, list));
-    assert.deepEqual(armyNotice(state, versions, tEn, true), armyNotice(fresh, list, tEn, true));
-    assert.deepEqual(armyAbout(state, versions), armyAbout(fresh, list));
-    assert.deepEqual(pinnedFiles(state, versions, 'es'), pinnedFiles(fresh, list, 'es'));
+  const ids = [undefined, null, '20261217T155616Z', '20261202T090000Z', 'test-copy', '20261101T090000Z'];
+  // Each choice in Settings, with no link's version and with each one.
+  for (const army of ids) for (const linkArmy of ids) {
+    const state = deepFreeze({...busy(), prefs: {...busy().prefs, army}, linkArmy});
+    const fresh = {...busy(), prefs: {...busy().prefs, army}, linkArmy};
+    const what = `${army} ${linkArmy}`;
+    assert.deepEqual(armyVersion(state, versions), armyVersion(fresh, list), what);
+    assert.deepEqual(armySetting(state, versions), armySetting(fresh, list), what);
+    assert.deepEqual(armyNotice(state, versions, tEn, true), armyNotice(fresh, list, tEn, true), what);
+    assert.deepEqual(armyAbout(state, versions), armyAbout(fresh, list), what);
+    assert.deepEqual(pinnedFiles(state, versions, 'es'), pinnedFiles(fresh, list, 'es'), what);
+    assert.equal(urlFromState(state, versions), urlFromState(fresh, list), what);
+    assert.equal(warmsLatest(state, versions), warmsLatest(fresh, list), what);
   }
   for (const [i, version] of versions.entries()) assert.equal(versionName(version, versions), versionName(list[i], list));
 });

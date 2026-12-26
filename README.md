@@ -57,8 +57,9 @@ src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
 src/data/      loads the army data chunk (useVersion: once per version and
-               language, retried after a failure; the version chosen in
-               Settings, an older one fetched as files; what shows while it
+               language, retried after a failure; a link's version for the
+               visit, else the one chosen in Settings, an older one fetched
+               as files; what shows while it
                loads, pure in lazyState.js), and armyInvariants (invariants.js): every
                check a new Army release must pass, run by every build (the
                checks live in army/, rules/ and data/, by what they read);
@@ -225,12 +226,20 @@ version and the time it was fetched, `releaseOf`), and says how many it
 left out (About); the build stops if one it lists isn't in its output.
 The app fetches an older version's files when it is chosen
 (`src/data/army.js`), and a load that fails, offline say, offers Try
-again and the Latest. A build also writes its list as
+again and the way back: the Latest, or from a link's version the one
+chosen. A build also writes its list as
 `/army-versions.json`: when the next build's service worker takes over a
 page still running this one, the page reads it and fetches the chosen
 version's files under their new names, so that the version still works
-offline on the next visit (`src/data/keepPinned.js`). The
-Worker answers for `/army/*`, so that a path that isn't a file is a 404
+offline on the next visit (`src/data/keepPinned.js`). A Matchup
+address names the version on screen when it isn't the Latest
+(`army=<id>`, `src/state/url.js`), so a share link opens on it for
+whoever opens it, for that visit only, over their own choice, which
+stays; a link with troopers and no `army=` opens on the Latest. A
+snapshot's id is thus public, in links people keep: a folder under `raw/`
+is never renamed. The link-preview card has the Latest's army alone, so
+a link on another version unfurls as the site does
+(`worker/setupCard.js`). The Worker answers for `/army/*`, so that a path that isn't a file is a 404
 rather than index.html, and the service worker keeps only a JSON answer
 (`worker/armyFiles.js`). The live one's files are the build's chunks, as
 before. An older snapshot that doesn't build (a file missing, or not the

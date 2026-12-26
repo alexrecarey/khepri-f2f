@@ -1,6 +1,6 @@
 // The Settings page behind the ⋯ menu (phone; one overlay, so Back closes
 // it), and the settings the desktop dialog (DeskMenu.jsx) shares with it.
-import {useId, useMemo} from 'react';
+import {useId, useMemo, useRef} from 'react';
 import {VERSIONS} from '../data/army.js';
 import {armySetting, chooseArmy} from '../state/armyVersion.js';
 import {AUTO, LANGUAGES, browserLanguages, languageChoice, resolveLanguage} from '../state/language.js';
@@ -66,24 +66,34 @@ export function LanguageSetting() {
 export function useArmySetting() {
   const t = useT();
   const prefs = useAppState((s) => s.prefs);
-  return useMemo(() => armySetting({prefs}, VERSIONS, t), [prefs, t]);
+  const linkArmy = useAppState((s) => s.linkArmy);
+  return useMemo(() => armySetting({prefs, linkArmy}, VERSIONS, t), [prefs, linkArmy, t]);
 }
 
-// The note under it describes the select (what Latest means, or that the
-// one chosen is gone), so a screen reader reads it with the choice.
+// The note under it describes the select (what Latest means, that the one
+// chosen is gone, or that a link's is on screen), so a screen reader reads
+// it with the choice. With a link's version on screen, it ends with the
+// Matchup line's way back (ArmyNotice.jsx): the select can't pick the
+// option it already shows. The button then goes, and the focus moves to
+// the select.
 /** @param {{setting: NonNullable<ReturnType<typeof useArmySetting>>}} props */
 export function ArmyVersionSetting({setting}) {
   const t = useT();
   const noteId = useId();
+  const select = useRef(/** @type {HTMLSelectElement | null} */ (null));
+  const {back} = setting;
   return (
     <>
       <label className="setting stacked">
         <span>{t('settings.armyVersion')}</span>
-        <select value={setting.value} aria-describedby={noteId} onChange={(e) => dispatch(chooseArmy(e.target.value))}>
+        <select ref={select} value={setting.value} aria-describedby={noteId} onChange={(e) => dispatch(chooseArmy(e.target.value))}>
           {setting.choices.map((c) => <option key={c.value} value={c.value}>{c.name}</option>)}
         </select>
       </label>
-      <span className="note" id={noteId}>{t(setting.gone ? 'settings.armyGone' : 'settings.armyVersionHint')}</span>
+      <span className="note" id={noteId}>
+        {setting.note}
+        {back && <>{' '}<button type="button" className="link-btn" onClick={() => { dispatch(back.action); select.current?.focus(); }}>{back.label}</button></>}
+      </span>
     </>
   );
 }

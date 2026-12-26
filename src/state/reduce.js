@@ -114,6 +114,10 @@ function patchPicker(state, patch) {
   if (!picker) return state;
   return {...state, ui: {...state.ui, picker: {...picker, ...(typeof patch === 'function' ? patch(picker) : patch)}}};
 }
+// The state with no link's army data version: the one chosen in Settings loads.
+/** @param {AppState} state @returns {AppState} */
+const withoutLinkArmy = (state) => ({...state, linkArmy: undefined});
+
 // Back at the top of the picker's list, with the arrow keys on it.
 const LIST_TOP = /** @type {const} */ ({pane: 'list', lcursor: 0});
 
@@ -280,6 +284,13 @@ export function reduce(state, action) {
       return {...state, lists: {...state.lists, saved: []}};
     case 'setPref':
       return {...state, prefs: {...state.prefs, [action.key]: action.value}};
+    // The army data version (state/armyVersion.js): a Settings pick, which
+    // also drops a link's version, or the way back from a link's version
+    // to the one chosen.
+    case 'chooseArmy':
+      return {...withoutLinkArmy(state), prefs: {...state.prefs, army: action.id}};
+    case 'useChosenArmy':
+      return withoutLinkArmy(state);
     case 'toast':
       return {...state, ui: {...ui, toast: action.text ? {text: action.text} : null}};
 

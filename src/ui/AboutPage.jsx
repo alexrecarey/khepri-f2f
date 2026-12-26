@@ -10,12 +10,14 @@ import {back} from './nav.js';
 
 export const VERSION = typeof __APP_VERSION__ === 'undefined' ? 'dev' : __APP_VERSION__;
 
-// The army data version the app loads, by name, and the Latest's when it
-// isn't that one (state/armyVersion.js armyAbout): About and the menu.
+// The army data version the app loads, a link's included, by name, and
+// the Latest's when it isn't that one (state/armyVersion.js armyAbout):
+// About and the menu.
 export function useArmyAbout() {
   const t = useT();
   const prefs = useAppState((s) => s.prefs);
-  return useMemo(() => armyAbout({prefs}, VERSIONS, t), [prefs, t]);
+  const linkArmy = useAppState((s) => s.linkArmy);
+  return useMemo(() => armyAbout({prefs, linkArmy}, VERSIONS, t), [prefs, linkArmy, t]);
 }
 
 // After the army data's name: that it isn't the Latest, and how many older
