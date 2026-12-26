@@ -7,6 +7,14 @@
 import {lazyOnce} from '../lib/lazyOnce.js';
 
 /**
+ * The language of a version's data that loads in `lang`: `lang`, or English
+ * when the version has none in it (data/keepPinned.js fetches the same).
+ * @param {Record<string, unknown>} byLang the version's loaders, or files, by language
+ * @param {string} lang
+ */
+export const langOf = (byLang, lang) => (Object.hasOwn(byLang, lang) ? lang : 'en');
+
+/**
  * One version's loaders: `key(lang)` the key of its data in `lang`,
  * `load(key)` that data, `owns(key)` whether a key is one of this
  * version's (useVersion shows no other version's data), and `peek(key)`
@@ -32,7 +40,7 @@ export function versionLoaders(version, byLang) {
     return value;
   }))]));
   return {
-    key: (lang) => keyOf(Object.hasOwn(byLang, lang) ? lang : 'en'),
+    key: (lang) => keyOf(langOf(byLang, lang)),
     load: (key) => /** @type {() => Promise<T>} */ (loaders.get(key))(),
     owns: (key) => key !== null && loaders.has(key),
     peek: (key) => done.get(key) ?? null,

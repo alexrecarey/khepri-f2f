@@ -12,6 +12,7 @@ import {openPicker, pickTrooper, pickerSide, setUpgrade} from './actions.js';
 import {matchupView} from './matchupView.js';
 import {armyAbout, armyNotice, armySetting, armyVersion, versionName} from './armyVersion.js';
 import {failed, loaded as loadedKey, needsLoad, retried, versionShown, wanting} from '../data/lazyState.js';
+import {pinnedFiles} from '../data/keepPinned.js';
 import {versionLoaders} from '../data/versionLoaders.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
@@ -178,7 +179,7 @@ test('searchIndex never writes to the army or the names', () => {
 
 // The build's list of army data versions (virtual:army-versions) and the
 // choice in Settings: read, never written to.
-test('the army data version\'s choice, names, Settings, Matchup line and About never write to the state or the list', () => {
+test('the army data version\'s choice, names, Settings, Matchup line, About and the files kept offline never write to the state or the list', () => {
   const files = {core: '/army/x/core.json', names: {en: '/army/x/names.en.json'}, search: {en: '/army/x/search.en.json'}};
   /** @type {[import('../types.js').ArmyVersion, ...import('../types.js').ArmyVersion[]]} */
   const list = [
@@ -195,6 +196,7 @@ test('the army data version\'s choice, names, Settings, Matchup line and About n
     assert.deepEqual(armySetting(state, versions), armySetting(fresh, list));
     assert.deepEqual(armyNotice(state, versions, tEn, true), armyNotice(fresh, list, tEn, true));
     assert.deepEqual(armyAbout(state, versions), armyAbout(fresh, list));
+    assert.deepEqual(pinnedFiles(state, versions, 'es'), pinnedFiles(fresh, list, 'es'));
   }
   for (const [i, version] of versions.entries()) assert.equal(versionName(version, versions), versionName(list[i], list));
 });

@@ -10,6 +10,7 @@ import {splitNames, withNames} from '../army/localize.js';
 import {army} from '../army/testArmy.mjs';
 import {searchIndex} from '../search/indexes.js';
 import {testCopyFiles} from '../../scripts/army/testCopy.mjs';
+import {VERSIONS_LIST} from '../army/versions.js';
 
 /** @type {import('../types.js').NamesFile} */
 const namesEs = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));
@@ -26,20 +27,28 @@ const plugins = config.plugins ?? [];
 const plugin = plugins.flat(Infinity).find((p) => p?.name === 'army-modules');
 await plugin.config({}, {command: 'build'});
 
+// The files the plugin writes as the build's (emitFile), by name.
+/** @type {Map<string, string>} */
+const written = new Map();
+const build = {emitFile: (/** @type {{fileName: string, source: string}} */ file) => written.set(file.fileName, file.source)};
+
 // A module as the app gets it: a .json id is JSON (Vite's JSON plugin compiles
 // it, as for any .json import), any other is its code's default export.
 /** @param {string} id */
 async function moduleValue(id) {
   const resolved = plugin.resolveId(id);
-  const code = await plugin.load(resolved);
+  const code = await plugin.load.call(build, resolved);
   return resolved.endsWith('.json') ? JSON.parse(code) : (await import(`data:text/javascript,${encodeURIComponent(code)}`)).default;
 }
 const core = await moduleValue('virtual:army-core');
 
 test('the build ships one version of the army data, the Latest: the fixture, dated and named by army.json, and leaves none out', async () => {
-  assert.deepEqual(await moduleValue('virtual:army-versions'), [{id: 'fixture', date: army.generatedAt.slice(0, 10), time: '15:56', version: '7.26351.308–309'}]);
-  const code = await plugin.load(plugin.resolveId('virtual:army-versions'));
+  const listed = [{id: 'fixture', date: army.generatedAt.slice(0, 10), time: '15:56', version: '7.26351.308–309'}];
+  assert.deepEqual(await moduleValue('virtual:army-versions'), listed);
+  const code = await plugin.load.call(build, plugin.resolveId('virtual:army-versions'));
   assert.equal((await import(`data:text/javascript,${encodeURIComponent(code)}`)).dropped, 0);
+  // Written as a file too, which nothing fetches while the Latest is chosen.
+  assert.deepEqual(JSON.parse(/** @type {string} */ (written.get(VERSIONS_LIST.slice(1)))), listed);
 });
 
 test('the core with the English names is army.json', async () => {
@@ -59,20 +68,21 @@ test('each language\'s search index is built from army.json and its names file',
 });
 
 // A build with an older version: the fixture again, under an older id. The
-// plugin writes each of its files as the build's (emitFile), and the build
-// stops on a file the list names that isn't in it.
-test('a build writes every file of an older version the list names, and stops on one it lists and doesn\'t write', async () => {
+// plugin writes each of its files as the build's (emitFile), and the list as
+// a file too, and the build stops on a file the list names that isn't in it.
+test('a build writes every file of an older version the list names, and the list, and stops on a file it lists and doesn\'t write', async () => {
   const fixture = await openArmySource({ARMY_DATA: 'fixture'});
   const older = {id: '20261214T090000Z', date: '2026-12-14', files: fixture.files};
   const built = armyModules({open: async () => ({...fixture, cap: 2, older: async function* () { yield older; }})});
   await built.config({}, {command: 'build'});
-  /** @type {{fileName: string}[]} */
+  /** @type {{fileName: string, source: string}[]} */
   const emitted = [];
-  const code = /** @type {string} */ (await built.load.call({emitFile: (/** @type {{fileName: string}} */ file) => emitted.push(file)}, /** @type {string} */ (built.resolveId('virtual:army-versions'))));
+  const code = /** @type {string} */ (await built.load.call({emitFile: (/** @type {{fileName: string, source: string}} */ file) => emitted.push(file)}, /** @type {string} */ (built.resolveId('virtual:army-versions'))));
   /** @type {import('../types.js').ArmyVersion[]} */
   const versions = (await import(`data:text/javascript,${encodeURIComponent(code)}`)).default;
   assert.deepEqual(versions.map(({id}) => id), ['fixture', older.id]);
   const bundle = Object.fromEntries(emitted.map((file) => [file.fileName, file]));
+  assert.deepEqual(JSON.parse(bundle[VERSIONS_LIST.slice(1)].source), versions);
   const check = (/** @type {Record<string, unknown>} */ files) => built.generateBundle.call({error: (/** @type {string} */ message) => { throw new Error(message); }}, {}, files);
   await check(bundle);
   const core = /** @type {import('../types.js').ArmyVersionFiles} */ (versions[1].files).core;
