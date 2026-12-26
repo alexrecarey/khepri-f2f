@@ -36,8 +36,10 @@ async function moduleValue(id) {
 }
 const core = await moduleValue('virtual:army-core');
 
-test('the build ships one version of the army data, the Latest: the fixture, dated by army.json', async () => {
-  assert.deepEqual(await moduleValue('virtual:army-versions'), [{id: 'fixture', date: army.generatedAt.slice(0, 10)}]);
+test('the build ships one version of the army data, the Latest: the fixture, dated and named by army.json, and leaves none out', async () => {
+  assert.deepEqual(await moduleValue('virtual:army-versions'), [{id: 'fixture', date: army.generatedAt.slice(0, 10), time: '15:56', version: '7.26351.308–309'}]);
+  const code = await plugin.load(plugin.resolveId('virtual:army-versions'));
+  assert.equal((await import(`data:text/javascript,${encodeURIComponent(code)}`)).dropped, 0);
 });
 
 test('the core with the English names is army.json', async () => {
@@ -153,7 +155,9 @@ async function devServer({languages = ['en', 'es']} = {}) {
 test('the dev server lists the test copy without building it, then serves each of its files as JSON, built on the first request; any other path under /army/ is a 404, never index.html, and builds nothing', async () => {
   const {versions, files, built, get, answer, listed} = await devServer();
   assert.deepEqual(versions.map(({id, testCopy}) => [id, testCopy]), [['fixture', undefined], ['test-copy', true]]);
-  assert.deepEqual(built, {live: 0, copy: 0}, 'the list builds nothing');
+  // The list names both from the live army, as the app's modules build it.
+  assert.deepEqual(versions.map(({time, version}) => [time, version]), [['15:56', '7.26351.308–309'], ['15:56', '7.26351.308–309']]);
+  assert.deepEqual(built, {live: 1, copy: 0}, 'the list builds the live one, not the copy');
   // Another tag (a file of the server's last start), another name, the folder.
   for (const path of [files.core.replace(/\.[^.]+\.json$/, '.AAAAAAAA.json'), '/army/test-copy/x.json', '/army/fixture/core.json', '/army/']) {
     const {status, headers} = await answer(path);
@@ -164,17 +168,17 @@ test('the dev server lists the test copy without building it, then serves each o
     const {status, headers} = await answer(path, 'POST');
     assert.deepEqual([status, headers.allow, headers['cache-control']], [405, 'GET, HEAD', 'no-store'], path);
   }
-  assert.deepEqual(built, {live: 0, copy: 0}, 'a path the list doesn\'t name builds nothing');
+  assert.deepEqual(built, {live: 1, copy: 0}, 'a path the list doesn\'t name builds nothing');
   for (const path of listed) {
     const {status, headers, body} = await answer(path);
     assert.deepEqual([status, headers['content-type']], [200, 'application/json'], path);
     JSON.parse(body);
   }
   assert.equal((await answer(files.core, 'HEAD')).status, 200);
-  // The copy built once for all its files; the live data is still built
-  // only by the modules that need it (the copy reads its files as
-  // source.mjs built them, once for both: source.test.mjs).
-  assert.deepEqual(built, {live: 0, copy: 1});
+  // The copy built once for all its files; the live data once, for the
+  // list and the modules (the copy reads its files as source.mjs built
+  // them, once for both: source.test.mjs).
+  assert.deepEqual(built, {live: 1, copy: 1});
   assert.deepEqual(await armyOf(async (path) => (await answer(path)).body, files), copyArmy);
   // A file with a query is the file; any other path is Vite's.
   assert.equal((await answer(`${files.core}?t=1`)).status, 200);

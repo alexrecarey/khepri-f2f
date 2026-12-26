@@ -241,6 +241,20 @@ export default {
   'load.retry': 'Try again',
   'load.armyData': 'the army data',
   'load.trooperList': 'the trooper list',
+  'load.armyVersion': 'the army data ({name})',
+
+  // The army data versions (state/armyVersion.js): a version's name, and
+  // the Matchup screen's line when it isn't the latest.
+  'army.name': '{date} · {version}',
+  'army.nameAt': '{date}, {time} UTC · {version}',
+  'army.date': '{day} {month} {year}',
+  'army.months': 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec',
+  'army.latest': 'Latest ({name})',
+  'army.testCopy': 'Test copy (preview only)',
+  'army.chosen': 'Army data: {name}, chosen in Settings.',
+  'army.loading': 'Loading the army data ({name})…',
+  'army.gone': 'The army data chosen in Settings is no longer offered: this is the latest.',
+  'army.useLatest': 'Use latest',
   'share.copied': 'Link copied',
   'share.failed': 'Could not copy the link',
 
@@ -253,6 +267,10 @@ export default {
   'settings.activeSide': 'Active side',
   'settings.reactiveSide': 'Reactive side',
   'settings.lastUsed': 'Last used',
+  'settings.armyData': 'Army data',
+  'settings.armyVersion': 'Version',
+  'settings.armyVersionHint': 'Matchup runs on this version. Latest follows each Corvus Belli release; an older one stays as it was, for an event that still uses it.',
+  'settings.armyGone': 'The version you chose is no longer offered: Matchup runs on the latest.',
   'settings.language': 'Language',
   'settings.appLanguage': 'App language',
   'settings.automatic': 'Automatic ({language})',
@@ -280,6 +298,9 @@ export default {
   'about.trademark': 'Infinity the Calculator is a fan made project with no affiliation to Corvus Belli. Thank you CB for being super supportive of fan projects like this one!',
   'about.armyData': 'Army data',
   'about.armyDataSnapshot': 'Army data: Corvus Belli\'s Infinity Army{date} (unofficial snapshot)',
+  'about.notLatest': 'Chosen in Settings; the latest is {latest}.',
+  'about.dropped_one': '{count} older version is left out: this version of the app can\'t read it.',
+  'about.dropped_other': '{count} older versions are left out: this version of the app can\'t read them.',
   'about.rules': 'Rules',
   'about.app': 'App',
 

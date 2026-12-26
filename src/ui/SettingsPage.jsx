@@ -1,5 +1,8 @@
 // The Settings page behind the ⋯ menu (phone; one overlay, so Back closes
 // it), and the settings the desktop dialog (DeskMenu.jsx) shares with it.
+import {useId, useMemo} from 'react';
+import {VERSIONS} from '../data/army.js';
+import {armySetting, chooseArmy} from '../state/armyVersion.js';
 import {AUTO, LANGUAGES, browserLanguages, languageChoice, resolveLanguage} from '../state/language.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {HEADLINES} from '../results/headline.js';
@@ -58,6 +61,33 @@ export function LanguageSetting() {
   );
 }
 
+// The army data version the Matchup side runs on (state/armyVersion.js
+// armySetting): null with one version, and the setting is left out.
+export function useArmySetting() {
+  const t = useT();
+  const prefs = useAppState((s) => s.prefs);
+  return useMemo(() => armySetting({prefs}, VERSIONS, t), [prefs, t]);
+}
+
+// The note under it describes the select (what Latest means, or that the
+// one chosen is gone), so a screen reader reads it with the choice.
+/** @param {{setting: NonNullable<ReturnType<typeof useArmySetting>>}} props */
+export function ArmyVersionSetting({setting}) {
+  const t = useT();
+  const noteId = useId();
+  return (
+    <>
+      <label className="setting stacked">
+        <span>{t('settings.armyVersion')}</span>
+        <select value={setting.value} aria-describedby={noteId} onChange={(e) => dispatch(chooseArmy(e.target.value))}>
+          {setting.choices.map((c) => <option key={c.value} value={c.value}>{c.name}</option>)}
+        </select>
+      </label>
+      <span className="note" id={noteId}>{t(setting.gone ? 'settings.armyGone' : 'settings.armyVersionHint')}</span>
+    </>
+  );
+}
+
 // Classic: weapon PS and the target's ARM / BTS as one Opponent Save number.
 /** @param {{className: string}} props */
 export function UnifiedSaveSetting({className}) {
@@ -87,6 +117,7 @@ export function UnifiedSaveLink() {
 export function SettingsPage({factions}) {
   const t = useT();
   const prefs = useAppState((s) => s.prefs);
+  const army = useArmySetting();
   return (
     <Page title={t('settings.title')} className="from-menu" onBack={back}>
       <div className="list-head" id="headline-head">{t('settings.resultsCard')}</div>
@@ -105,6 +136,12 @@ export function SettingsPage({factions}) {
       <div className="list-head">{t('settings.startingFactions')}</div>
       <StartFaction side="A" label={t('settings.activeSide')} factions={factions} />
       <StartFaction side="B" label={t('settings.reactiveSide')} factions={factions} />
+      {army && (
+        <>
+          <div className="list-head">{t('settings.armyData')}</div>
+          <div className="lang-page"><ArmyVersionSetting setting={army} /></div>
+        </>
+      )}
       <div className="list-head">{t('settings.language')}</div>
       <div className="lang-page"><LanguageSetting /></div>
       <div className="list-head">{t('settings.yourData')}</div>

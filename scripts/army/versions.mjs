@@ -3,9 +3,9 @@
 // modules as before (its chunks, precached), then each older one the
 // source lists (scripts/army/source.mjs OpenSource.older), built by this
 // build, one at a time, and written as JSON files under dist/army/<id>/.
-// None is offered to players yet: the app fetches an older version's files
-// once Settings can choose one. A preview and the dev server list the test
-// copy after them (testCopy.mjs), built the same way.
+// The app fetches an older version's files when Settings chooses it
+// (src/data/army.js). A preview and the dev server list the test copy after
+// them (testCopy.mjs), built the same way.
 //
 // A file's name holds its content's hash: the same snapshot builds other
 // files after a code change, so a cached copy (the PWA's CacheFirst) is
@@ -15,6 +15,7 @@
 // the server's start instead, as a restart may build other files.
 import {createHash} from 'node:crypto';
 import {VERSIONS_DIR} from '../../src/army/versions.js';
+import {versionBounds} from '../../src/pipeline/changelog.js';
 import {isR2Failure} from './r2.mjs';
 import {VERSION_CAP, VERSION_TRIES} from './source.mjs';
 
@@ -56,6 +57,33 @@ export const VERSIONS_CACHE = {
  * @property {typeof import('../../src/search/indexes.js').searchIndex} searchIndex
  */
 
+/**
+ * Corvus Belli's version of the data as a version's name writes it: the
+ * one its armies agree on, or the lowest and highest with the start they
+ * share written once ("7.26351.308–309"), short enough for a phone's
+ * select.
+ * @param {[string, string]} bounds pipeline/changelog.js versionBounds
+ */
+export function shortRange([low, high]) {
+  if (low === high) return low;
+  const lows = low.split('.');
+  const highs = high.split('.');
+  let shared = 0;
+  while (shared < highs.length - 1 && lows[shared] === highs[shared]) shared += 1;
+  return `${low}–${highs.slice(shared).join('.')}`;
+}
+
+/**
+ * What names a version besides its date (the army-versions plan's V2 a,
+ * Alex, 2026-12-25: "17 Dec 2026 · 7.26351.308"), from its built army:
+ * Corvus Belli's version of the data (shortRange), and the time it was
+ * fetched (HH:MM, UTC), which tells apart two that share a date and that
+ * version. The app shows them as the list gives them (state/armyVersion.js).
+ * @param {import('../../src/types.js').Army} army
+ * @returns {Pick<import('../../src/types.js').ArmyVersion, 'time' | 'version'>}
+ */
+export const releaseOf = (army) => ({time: new Date(army.generatedAt).toISOString().slice(11, 16), version: shortRange(versionBounds(army))});
+
 /** @param {string} text */
 const contentHash = (text) => createHash('sha256').update(text).digest('base64url').slice(0, HASH_CHARS);
 
@@ -81,7 +109,7 @@ const fileName = (/** @type {string} */ id, /** @type {string} */ name, /** @typ
  * @param {string} id the version's
  * @param {ArmyData} data
  * @param {(text: string) => string} [tag] what names a file, from its text
- * @returns {{files: import('../../src/types.js').ArmyVersionFiles, assets: Asset[]}}
+ * @returns {{files: import('../../src/types.js').ArmyVersionFiles, assets: Asset[], release: ReturnType<typeof releaseOf>}}
  */
 export function versionFiles(id, {army, names, split, searchIndex}, tag = contentHash) {
   /** @type {Asset[]} */
@@ -99,7 +127,7 @@ export function versionFiles(id, {army, names, split, searchIndex}, tag = conten
     assets.push({fileName: file, text});
     return `/${file}`;
   });
-  return {files, assets};
+  return {files, assets, release: releaseOf(army)};
 }
 
 // The tag of the files the dev server lists (devVersions): new at each
@@ -118,13 +146,17 @@ export const serveTag = (now = Date.now) => contentHash(String(now()));
  * the dev server starts as fast as before: its files are named by the
  * server's `tag`, in the live one's languages, and the server builds them
  * (versionFiles with that tag) on the first request for one
- * (vite.config.js).
+ * (vite.config.js). Both are named from the live army (releaseOf), which
+ * the app's modules build anyway: the copy is the live data with two
+ * changes, and the app names it by its flag.
  * @param {DevSource} source
  * @param {string} tag serveTag's
+ * @param {import('../../src/types.js').Army} army the live one's, built
  * @returns {import('../../src/types.js').ArmyVersion[]}
  */
-export function devVersions({id, date, languages, testCopy}, tag) {
-  return [{id, date}, {id: testCopy.id, date: testCopy.date, testCopy: true, files: filesIn(languages, (name) => `/${fileName(testCopy.id, name, tag)}`)}];
+export function devVersions({id, date, languages, testCopy}, tag, army) {
+  const release = releaseOf(army);
+  return [{id, date, ...release}, {id: testCopy.id, date: testCopy.date, ...release, testCopy: true, files: filesIn(languages, (name) => `/${fileName(testCopy.id, name, tag)}`)}];
 }
 
 /**
@@ -140,16 +172,17 @@ export function devVersions({id, date, languages, testCopy}, tag) {
  * the build goes on. R2 failing (r2.mjs isR2Failure), while listing or
  * copying any of them, stops it: that is no fault of the snapshot. With a
  * cap of 1 (the fixture, the dev server), nothing older is listed or built:
- * the list is the live one's id and date. Then the source's test copy, if
+ * the list is the live one alone. Each is named from its built army
+ * (releaseOf), the live one too. Then the source's test copy, if
  * it has one (a preview's), past the cap, so that a preview's real
  * versions are those it would ship without it: built as an older one is,
  * and left out the same way, flagged as the copy in `dropped` too.
  * @param {import('./source.mjs').OpenSource} source
  * @param {object} how
- * @param {() => Promise<unknown>} how.live builds the live version, once however often it is
- *   called (vite.config.js armyData)
+ * @param {() => Promise<{army: import('../../src/types.js').Army}>} how.live builds the live
+ *   version, once however often it is called (vite.config.js armyData)
  * @param {(version: import('./source.mjs').OpenVersion) => Promise<ReturnType<typeof versionFiles>>} how.build
- *   builds an older one: its files; rejects when it doesn't build
+ *   builds an older one: its files and what names it; rejects when it doesn't build
  * @param {(line: string) => void} [how.log] what the build's log says of each
  * @param {(line: string) => void} [how.warn]
  * @param {() => number} [how.now] the clock, in ms, for the time each took
@@ -157,7 +190,7 @@ export function devVersions({id, date, languages, testCopy}, tag) {
  */
 export async function buildVersions(source, {live, build, log = () => {}, warn = () => {}, now = Date.now}) {
   /** @type {import('../../src/types.js').ArmyVersion[]} */
-  const versions = [{id: source.id, date: source.date}];
+  const versions = [{id: source.id, date: source.date, ...releaseOf((await live()).army)}];
   /** @type {Asset[]} */
   const assets = [];
   /** @type {import('./source.mjs').BuiltFrom['dropped']} */
@@ -175,7 +208,6 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
    * @param {Flag} [flag]
    */
   const take = async (version, what, flag = {}) => {
-    await live();
     const started = now();
     const built = await build(version).catch((e) => {
       if (isR2Failure(e)) throw e;
@@ -183,7 +215,7 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
       return null;
     });
     if (built) {
-      versions.push({id: version.id, date: version.date, ...flag, files: built.files});
+      versions.push({id: version.id, date: version.date, ...built.release, ...flag, files: built.files});
       assets.push(...built.assets);
       log(`Army data: ${what} (${version.date}) built in ${((now() - started) / 1000).toFixed(1)} s`);
     }
@@ -204,6 +236,16 @@ export async function buildVersions(source, {live, build, log = () => {}, warn =
   if (source.testCopy) await take(source.testCopy, 'the test copy', {testCopy: true});
   return {versions, assets, builtFrom: {...source.builtFrom, older, dropped, testCopy: versions.some((v) => v.testCopy)}};
 }
+
+/**
+ * `virtual:army-versions` as the app imports it (src/env.d.ts): the
+ * versions, and how many older snapshots the build left out, which About
+ * says (the test copy isn't one).
+ * @param {import('../../src/types.js').ArmyVersion[]} versions
+ * @param {import('./source.mjs').BuiltFrom['dropped']} [dropped]
+ */
+export const versionsModule = (versions, dropped = []) => (
+  `export default ${JSON.stringify(versions)};\nexport const dropped = ${dropped.filter((d) => !d.testCopy).length};\n`);
 
 /**
  * The paths of the files `versions` name, as the app fetches them: each

@@ -15,7 +15,7 @@ import {Page} from '../Sheet.jsx';
 import {TYPE_ORDER, quickSearches, typeName} from './constants.js';
 import {factionsScreen, typeScreen, unitScreen} from './PickerScreens.jsx';
 import {ProfileRow, UnitRow} from './Rows.jsx';
-import {factionNameOf, useRecentIds} from './useRecentIds.js';
+import {factionNameOf, shownScope, useRecentIds} from './useRecentIds.js';
 import {useT} from '../i18n.jsx';
 import {back} from '../nav.js';
 
@@ -43,7 +43,8 @@ export default function TrooperPicker({side, searcher, army, onPick, loadError})
   const t = useT();
   const color = ROLE[side];
   // Shown while the picker is open (ui.picker set).
-  const {query, scope, stack} = useAppState((s) => /** @type {import('../../types.js').PickerState} */ (s.ui.picker));
+  const {query, scope: asked, stack} = useAppState((s) => /** @type {import('../../types.js').PickerState} */ (s.ui.picker));
+  const scope = shownScope(searcher, asked);
   const recentFactions = useAppState((s) => s.lists.recentFactions);
   // Drill-in stack: {view: 'factions'} | {view: 'type', type} | {view: 'unit', key, unitId, name}
   const top = stack.at(-1) ?? null;
