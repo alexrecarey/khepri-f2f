@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import './index.css'
+import {keepPinnedOnUpdate} from './data/keepPinned.js';
 import {bootStore, dispatch, store} from './state/store.js';
 import {browserStorage} from './state/storage.js';
 import {startSync} from './state/sync.js';
@@ -19,6 +20,11 @@ if (fixture) loadFixture(fixture).then((state) => state && dispatch({type: 'repl
 
 // URL, history and localStorage follow the state document from here on.
 startSync(store, dispatch, {storage: fixture ? null : browserStorage()});
+
+// When the next build's service worker takes over this page, the version
+// chosen in Settings is fetched under that build's names, so that it works
+// offline on the next visit (data/keepPinned.js).
+keepPinnedOnUpdate(() => store.get());
 
 // The store on window, to inspect or replace the whole document.
 if (DEV_TOOLS) window.__app = {store, dispatch};

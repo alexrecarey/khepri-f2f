@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
-import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles, versionsModule } from './scripts/army/versions.mjs'
+import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles, versionsListFile, versionsModule } from './scripts/army/versions.mjs'
 import { commitSha } from './scripts/commit.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 import { VERSIONS_PATH } from './worker/armyFiles.js'
@@ -63,9 +63,11 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // lists the versions the build ships, newest first, each named from its
 // built army. The first is the Latest, this data, whose files are the
 // modules above. Each older one's files are JSON under dist/army/<id>/
-// (scripts/army/versions.mjs), fetched when Settings chooses it. The dev
-// server lists the Latest and the test copy, whose files it builds on the
-// first request for one (configureServer).
+// (scripts/army/versions.mjs), fetched when Settings chooses it. A build
+// writes the list as a file too, for a page the next build's service
+// worker takes over (src/data/keepPinned.js). The dev server lists the
+// Latest and the test copy, whose files it builds on the first request for
+// one (configureServer), and writes no such file.
 const ARMY_CORE = 'virtual:army-core'
 const NAMES = /^virtual:army-names-([a-z]+)$/
 const SEARCH_INDEX = /^virtual:search-index-([a-z]+)$/
@@ -155,12 +157,13 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
       if (!id.startsWith('\0')) return null
       const name = id.slice(1)
       // The list holds each older version's file names, which hold their
-      // content's hash: every version is built before it can be written.
-      // The dev server's names the test copy's by its tag instead.
+      // content's hash: every version is built before it can be written,
+      // and so is the list's own file. The dev server's names the test
+      // copy's by its tag instead.
       if (name === ARMY_VERSIONS) {
         if (serve) return versionsModule(await listed())
         const built = await versions()
-        for (const {fileName, text} of built.assets) this.emitFile({type: 'asset', fileName, source: text})
+        for (const {fileName, text} of [...built.assets, versionsListFile(built.versions)]) this.emitFile({type: 'asset', fileName, source: text})
         return versionsModule(built.versions, built.builtFrom.dropped)
       }
       const index = SEARCH_INDEX.exec(name)?.[1]

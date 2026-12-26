@@ -215,7 +215,11 @@ version and the time it was fetched, `releaseOf`), and says how many it
 left out (About); the build stops if one it lists isn't in its output.
 The app fetches an older version's files when it is chosen
 (`src/data/army.js`), and a load that fails, offline say, offers Try
-again and the Latest. The
+again and the Latest. A build also writes its list as
+`/army-versions.json`: when the next build's service worker takes over a
+page still running this one, the page reads it and fetches the chosen
+version's files under their new names, so that the version still works
+offline on the next visit (`src/data/keepPinned.js`). The
 Worker answers for `/army/*`, so that a path that isn't a file is a 404
 rather than index.html, and the service worker keeps only a JSON answer
 (`worker/armyFiles.js`). The live one's files are the build's chunks, as
