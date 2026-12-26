@@ -6,9 +6,10 @@
 // that passes every check is made live in R2 and main's deploy hook asked
 // for a production build (release.js, deploy.js); "Rebuild now" asks for
 // one by hand. Workers Builds' events say how that build ended, and one
-// that failed or was canceled is mailed (events.js). This file only wires
-// the bindings to check.js, make.js, deploy.js, events.js, status.js and
-// access.js, which the tests run without them.
+// that failed or was canceled is mailed (events.js). A release whose checks
+// failed is checked again once the updater's code changed (recheck.js).
+// This file only wires the bindings to check.js, make.js, deploy.js,
+// events.js, status.js and access.js, which the tests run without them.
 //
 // "Check now" (POST /check) and "Make live" (POST /live: make.js) put a
 // message on the queue CHECKS, and the check or the make runs as its
@@ -41,6 +42,10 @@ const io = (env) => ({
   fetch: fetchFn,
   now: () => new Date(),
   hook: env.DEPLOY_HOOK,
+  // A new one with each deploy (or secret put): a snapshot whose checks
+  // failed is checked again with it (recheck.js). A Worker deployed
+  // without the binding checks as before, and checks nothing again.
+  code: env.CF_VERSION_METADATA?.id,
   send: async ({subject, text}) => {
     const raw = mimeMessage({from: env.REPORT_FROM, to: env.REPORT_TO, subject, text, date: new Date(), messageId: crypto.randomUUID()});
     await env.REPORT_EMAIL.send(new EmailMessage(env.REPORT_FROM, env.REPORT_TO, raw));

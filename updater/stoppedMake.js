@@ -9,8 +9,8 @@
 import {snapshotId} from '../src/pipeline/snapshot.js';
 import {lastDeploy} from './deploy.js';
 import {reportKey} from './r2.js';
-import {SWITCH, rollsBack, switchOf} from './release.js';
-import {handRecipe, utcTime} from './report.js';
+import {SWITCH, buildSince, flipSince, rollsBack, switchOf} from './release.js';
+import {flippedWhy, handRecipe, liveAllTheSame, stoppedWhy, utcTime} from './report.js';
 
 /**
  * The report on the stopped make `making`, or null when the make wrote its
@@ -32,28 +32,22 @@ import {handRecipe, utcTime} from './report.js';
 export async function stoppedMake(bucket, {snapshot, at: began}, log, at) {
   const id = snapshotId(began);
   if (await bucket.get(reportKey(id)) !== null) return {id, report: null};
-  const entry = log.filter((e) => e.by === 'owner' && e.to === snapshot && e.at >= began).at(-1);
+  const entry = flipSince(log, 'owner', snapshot, began);
   const deploy = entry ? await lastDeploy(bucket) : null;
   const switched = switchOf(await bucket.get(SWITCH));
   const paused = switched !== null && !switched.on && switched.at >= began ? switched : null;
-  const stopped = `"Make live" of ${snapshot}, begun at ${utcTime(began)}, was stopped before it finished: a Worker the runtime stops (out of memory at ` +
-    `128 MB, or out of CPU or wall time) stops where it is, with no chance to report, and R2 failing stops it too. The check of ${utcTime(at)} wrote this report.`;
+  const stopped = `"Make live" of ${snapshot}, begun at ${utcTime(began)}, was stopped before it finished: ${stoppedWhy(at)}`;
   /** @type {import('./check.js').Report} */
   const report = {id, checkedAt: began, outcome: 'make', snapshot, baseline: null, changedFiles: [], live: entry?.from ?? null, version: null, check: null,
     changes: null, summary: null, error: null};
   if (entry) {
     // The make writes pending only once the checks pass (release.js makeLive).
-    return {id, report: {...report, error: `${stopped} It had got as far as live.json, after its checks passed: that check logged the flip as yours, and ` +
-      'asked for its build unless one was.',
-    release: {made: true, from: entry.from, deploy: deploy && deploy.snapshot === snapshot && deploy.at >= entry.at ? deploy : null,
+    return {id, report: {...report, error: `${stopped} ${flippedWhy('yours')}`,
+    release: {made: true, from: entry.from, deploy: buildSince(deploy, snapshot, entry.at),
       ...(paused && rollsBack(snapshot, entry.from) ? {paused: true} : {})}}};
   }
-  const now = log.at(-1);
-  const live = now?.to === snapshot
-    ? `It had not got as far as live.json, but live.json names ${snapshot} now all the same: ${now.by === 'hand' ? 'published by hand' : 'made live'}, ` +
-      `as the log says (${utcTime(now.at)}).`
-    : `It had not got as far as live.json, so ${snapshot} is not live. It builds as much as a release's check: if it stops again, make it live by hand: ` +
-      `${handRecipe(snapshot)}.`;
+  const live = liveAllTheSame(snapshot, log) ?? `It had not got as far as live.json, so ${snapshot} is not live. It builds as much as a release's ` +
+    `check: if it stops again, make it live by hand: ${handRecipe(snapshot)}.`;
   const switchedOff = paused ? ` Auto-live was turned off at ${utcTime(paused.at)} (${paused.why}), and stays off: "Resume" on the status page turns it on again.` : '';
   return {id, report: {...report, error: `${stopped} ${live}${switchedOff}`}};
 }

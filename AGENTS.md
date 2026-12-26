@@ -61,7 +61,9 @@ GAME_RULES.md.
   release is not a merge: the army updater (`updater/`) looks for one
   daily, mails Alex a report and, while auto-live is on (Resume on its
   status page), makes one that passes every check live in R2 and asks
-  main's deploy hook for the production build that ships it. "Make live"
+  main's deploy hook for the production build that ships it; one whose
+  checks failed is checked again once the updater's code changed (a
+  redeploy), on a day with nothing new. "Make live"
   on its status page makes any snapshot R2 keeps live again, checked
   with today's code first, which is how a release goes out while
   auto-live is paused, and how to roll one back (an older one pauses

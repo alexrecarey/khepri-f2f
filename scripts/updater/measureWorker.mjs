@@ -2,14 +2,15 @@
 // updater's check (updater/check.js) from the Cron Trigger, and POST
 // /make/<snapshot> to run a "Make live" of it (updater/make.js) as the
 // queue does, with the Army API's address swapped for the fake one, a stub
-// deploy hook (FAKE_HOOK, on the fake API's server) and the email only
+// deploy hook (FAKE_HOOK, on the fake API's server), the Worker's version
+// as the updater's (updater/recheck.js) and the email only
 // logged, plus PUT /seed/<key> to fill the local R2 first and GET
 // /seed/<key> to read it after. Never deployed.
 import {ARMY_API} from '../../src/pipeline/armyApi.js';
 import {armyBucket, check} from '../../updater/check.js';
 import {make} from '../../updater/make.js';
 
-/** @typedef {{ARMY: ArmyR2Bucket, FAKE_API: string, FAKE_HOOK: string}} MeasureEnv */
+/** @typedef {{ARMY: ArmyR2Bucket, FAKE_API: string, FAKE_HOOK: string, CF_VERSION_METADATA: {id: string}}} MeasureEnv */
 
 /**
  * What a check or a make runs with, its subrequests counted: the API's,
@@ -30,6 +31,8 @@ function counted(env) {
     fetch: (input, init) => (String(input) === env.FAKE_HOOK ? count.hook++ : count.api++, fetch(String(input).replace(ARMY_API, env.FAKE_API), init)),
     now: () => new Date(),
     hook: env.FAKE_HOOK,
+    // A new one with each wrangler dev, as with each deploy.
+    code: env.CF_VERSION_METADATA.id,
     send: async ({subject}) => console.log(`MEASURE mail: ${subject}`),
   };
   return {count, io};
