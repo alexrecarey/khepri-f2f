@@ -3,29 +3,37 @@
 // is needed: the Matchup screen asks for it on mount, so it is ready by the
 // time the picker opens. Recent picks are in the state document
 // (lists.recents).
-import {LATEST} from '../../data/army.js';
+import {VERSIONS} from '../../data/army.js';
+import {fetchEach} from '../../data/fetchJson.js';
 import {createSearch} from '../../search/search.js';
-import {useLazy} from '../../data/useLazy.js';
-import {versionLoaders} from '../../data/versionLoaders.js';
+import {useVersion} from '../../data/useLazy.js';
+import {loadersByVersion} from '../../data/versionLoaders.js';
 
 // One index per version and language, as the army data loads
 // (data/army.js): unit, weapon and skill names are searched in the app's
-// language (src/state/language.js).
-/** @type {Record<string, () => Promise<{default: import('../../types.js').SearchIndex}>>} */
-const INDEXES = {
-  en: () => import('virtual:search-index-en'),
-  es: () => import('virtual:search-index-es'),
+// language (src/state/language.js). The Latest's are the build's modules;
+// an older version's, files it fetches.
+/** @type {Record<string, () => Promise<import('../../types.js').SearchIndex>>} */
+const LATEST_INDEXES = {
+  en: () => import('virtual:search-index-en').then((m) => m.default),
+  es: () => import('virtual:search-index-es').then((m) => m.default),
 };
-const searchers = versionLoaders(LATEST, Object.fromEntries(Object.entries(INDEXES).map(([lang, load]) =>
-  [lang, () => load().then((m) => createSearch(m.default))])));
+/** @param {import('../../types.js').ArmyVersion} version */
+function searchLoaders({files}) {
+  const indexes = files ? fetchEach(files.search) : LATEST_INDEXES;
+  return Object.fromEntries(Object.entries(indexes).map(([lang, load]) => [lang, () => load().then(createSearch)]));
+}
+const searchers = loadersByVersion(VERSIONS, searchLoaders);
 
-// {searcher, error, retry}: searcher is null until loaded; after a failure,
+// {searcher, error, retry}: searcher is null until `version`'s is loaded
+// (never another version's: data/lazyState.js versionShown); after a failure,
 // error is set and retry() loads it again.
 /**
  * @param {boolean} enabled
+ * @param {import('../../types.js').ArmyVersion} version one of VERSIONS
  * @param {string} lang
  */
-export function useSearcher(enabled, lang) {
-  const {value: searcher, error, retry} = useLazy(searchers.load, searchers.key(lang), enabled);
+export function useSearcher(enabled, version, lang) {
+  const {value: searcher, error, retry} = useVersion(/** @type {import('../../data/versionLoaders.js').VersionLoaders<import('../../types.js').Searcher>} */ (searchers.get(version.id)), lang, enabled);
   return {searcher, error, retry};
 }

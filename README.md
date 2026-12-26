@@ -40,7 +40,8 @@ engine-rs/     the engine's Rust source (on icepool-rs) and its tests (`cargo
                (engine-rs/README.md)
 src/state/     the state document: schema, pure reducer, store, URL / history /
                storage sync, and the views: matchupView (what the Matchup
-               screen shows), pickerView (what the picker shows of a unit)
+               screen shows), pickerView (what the picker shows of a unit),
+               armyVersion (which army data version loads, and its name)
 src/results/   the engine's result as the card shows it: summary.js (wounds per
                order, the bars, the wound shades), headline.js (the big number);
                pure, read by the UI and by the Worker's share card
@@ -55,9 +56,10 @@ src/search/    trooper search: the index, built from the army data at build time
 src/i18n/      the app's copy per language (en.js, es.js) and t(); the rules
                word their notes and ledger lines as message descriptors
                (message.js) that the view renders with it (docs/i18n.md)
-src/data/      loads the army data chunk (useLazy: once per version and
-               language, retried after a failure; for now only the Latest,
-               though a build ships older versions too), and armyInvariants (invariants.js): every
+src/data/      loads the army data chunk (useVersion: once per version and
+               language, retried after a failure; the version chosen in
+               Settings, an older one fetched as files; what shows while it
+               loads, pure in lazyState.js), and armyInvariants (invariants.js): every
                check a new Army release must pass, run by every build (the
                checks live in army/, rules/ and data/, by what they read);
                src/lib/ small shared helpers (clamp,
@@ -192,9 +194,10 @@ asks for R2 and fails without it. The data's date (About) is
 the snapshot's fetch time, which is also army.json's `generatedAt`: the
 same snapshot always builds the same app.
 
-A build also ships older versions of the army data, though the app
-doesn't offer them yet (Settings will): the whole snapshots before the
-live one, in the same place (R2, or the `ARMY_DATA` folder), newest first,
+A build also ships older versions of the army data, which a player can
+choose in Settings for the Matchup side (the Latest by default; with one
+version the choice is hidden, `src/state/armyVersion.js`): the whole
+snapshots before the live one, in the same place (R2, or the `ARMY_DATA` folder), newest first,
 one for each set of files. Production ships the last 12 that build, the
 live one included; a preview (`PREVIEW=1`) the live one and the one before
 it; `yarn dev` and the fixture no older one (`VERSION_CAP`,
@@ -207,7 +210,12 @@ Each is copied (from R2, into `.cache/army-r2` too) and built by
 the build, with its code and its checks, as the live one is, and written
 as minified JSON under `dist/army/<id>/`, each file named by its content
 (`scripts/army/versions.mjs`); `virtual:army-versions` lists them, with
-their files, and the build stops if one it lists isn't in its output. The
+their files and what names each, from its built army (Corvus Belli's
+version and the time it was fetched, `releaseOf`), and says how many it
+left out (About); the build stops if one it lists isn't in its output.
+The app fetches an older version's files when it is chosen
+(`src/data/army.js`), and a load that fails, offline say, offers Try
+again and the Latest. The
 Worker answers for `/army/*`, so that a path that isn't a file is a 404
 rather than index.html, and the service worker keeps only a JSON answer
 (`worker/armyFiles.js`). The live one's files are the build's chunks, as

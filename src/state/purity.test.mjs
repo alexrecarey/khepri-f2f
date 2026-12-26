@@ -1,15 +1,18 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names, the army invariants, the army data pipeline (and on a
-// snapshot) and the search indexes run on deep-frozen inputs, where a write
-// throws.
+// weapon names, the army data version's choice and names, the army
+// invariants, the army data pipeline (and on a snapshot) and the search
+// indexes run on deep-frozen inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {deepFreeze} from '../lib/deepFreeze.js';
 import {openPicker, pickTrooper, pickerSide, setUpgrade} from './actions.js';
 import {matchupView} from './matchupView.js';
+import {armyAbout, armyNotice, armySetting, armyVersion, versionName} from './armyVersion.js';
+import {failed, loaded as loadedKey, needsLoad, retried, versionShown, wanting} from '../data/lazyState.js';
+import {versionLoaders} from '../data/versionLoaders.js';
 import {reduce} from './reduce.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {MODES} from './modes.js';
@@ -171,4 +174,39 @@ test('searchIndex never writes to the army or the names', () => {
   const names = JSON.parse(readFileSync(new URL('../army/names.es.json', import.meta.url), 'utf8'));
   assert.deepEqual(searchIndex(army, 'en'), searchIndex(loaded, 'en'));
   assert.deepEqual(searchIndex(army, 'es', deepFreeze(structuredClone(names))), searchIndex(loaded, 'es', names));
+});
+
+// The build's list of army data versions (virtual:army-versions) and the
+// choice in Settings: read, never written to.
+test('the army data version\'s choice, names, Settings, Matchup line and About never write to the state or the list', () => {
+  const files = {core: '/army/x/core.json', names: {en: '/army/x/names.en.json'}, search: {en: '/army/x/search.en.json'}};
+  /** @type {[import('../types.js').ArmyVersion, ...import('../types.js').ArmyVersion[]]} */
+  const list = [
+    {id: '20261217T155616Z', date: '2026-12-17', time: '15:56', version: '7.26351.308'},
+    {id: '20261202T090000Z', date: '2026-12-02', time: '09:00', version: '7.26336.300', files},
+    {id: '20261202T180000Z', date: '2026-12-02', time: '18:00', version: '7.26336.300', files},
+    {id: 'test-copy', date: '2026-12-17', time: '15:56', version: '7.26351.308', testCopy: true, files},
+  ];
+  const versions = deepFreeze(structuredClone(list));
+  for (const army of [undefined, null, '20261217T155616Z', '20261202T090000Z', 'test-copy', '20261101T090000Z']) {
+    const state = deepFreeze({...busy(), prefs: {...busy().prefs, army}});
+    const fresh = {prefs: {...busy().prefs, army}};
+    assert.deepEqual(armyVersion(state, versions), armyVersion(fresh, list), String(army));
+    assert.deepEqual(armySetting(state, versions), armySetting(fresh, list));
+    assert.deepEqual(armyNotice(state, versions, tEn, true), armyNotice(fresh, list, tEn, true));
+    assert.deepEqual(armyAbout(state, versions), armyAbout(fresh, list));
+  }
+  for (const [i, version] of versions.entries()) assert.equal(versionName(version, versions), versionName(list[i], list));
+});
+
+test('the army data\'s load steps (data/lazyState.js) never write to the state they step from', () => {
+  const loaders = versionLoaders({id: 'x', date: '2026-12-17', time: '15:56', version: '7.26351.308'}, {en: async () => 'army'});
+  const key = loaders.key('en');
+  const make = () => failed(loadedKey('y/en', 'other army'), key, new Error('offline'));
+  const state = deepFreeze(make());
+  assert.deepEqual(wanting(state, 'y/en'), wanting(make(), 'y/en'));
+  assert.deepEqual(retried(state), retried(make()));
+  assert.deepEqual(failed(state, 'y/en', 'again'), failed(make(), 'y/en', 'again'));
+  assert.deepEqual(versionShown(state, key, loaders, true), versionShown(make(), key, loaders, true));
+  assert.equal(needsLoad(state, key, true), needsLoad(make(), key, true));
 });

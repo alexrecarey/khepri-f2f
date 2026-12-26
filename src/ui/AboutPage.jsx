@@ -1,13 +1,35 @@
 // The About page behind the ⋯ menu (phone; the desktop dialog in DeskMenu.jsx
-// reuses the parts), and the build's version and army date it shows.
-import {LATEST} from '../data/army.js';
+// reuses the parts), and the build's version and the army data it shows.
+import {useMemo} from 'react';
+import {DROPPED, VERSIONS} from '../data/army.js';
+import {armyAbout} from '../state/armyVersion.js';
+import {useAppState} from '../state/store.js';
 import {Page} from './Sheet.jsx';
 import {Rich, useT} from './i18n.jsx';
 import {back} from './nav.js';
 
 export const VERSION = typeof __APP_VERSION__ === 'undefined' ? 'dev' : __APP_VERSION__;
-// The date of the army data the app loads (data/army.js).
-export const ARMY_DATE = LATEST.date;
+
+// The army data version the app loads, by name, and the Latest's when it
+// isn't that one (state/armyVersion.js armyAbout): About and the menu.
+export function useArmyAbout() {
+  const t = useT();
+  const prefs = useAppState((s) => s.prefs);
+  return useMemo(() => armyAbout({prefs}, VERSIONS, t), [prefs, t]);
+}
+
+// After the army data's name: that it isn't the Latest, and how many older
+// versions the build left out (data/army.js DROPPED), each on its own line.
+/** @param {{about: ReturnType<typeof useArmyAbout>}} props */
+export function ArmyDataNotes({about}) {
+  const t = useT();
+  return (
+    <>
+      {about.latest && <><br />{t('about.notLatest', {latest: about.latest})}</>}
+      {DROPPED > 0 && <><br />{t('about.dropped', {count: DROPPED})}</>}
+    </>
+  );
+}
 
 // About text shared by the phone page and the desktop dialog.
 /** @param {string} href */
@@ -47,6 +69,7 @@ export function AboutContact() {
 // One overlay, so Back closes it.
 export function AboutPage() {
   const t = useT();
+  const army = useArmyAbout();
   return (
     <Page title={t('about.title')} className="from-menu" onBack={back}>
       <div className="about">
@@ -56,7 +79,7 @@ export function AboutPage() {
         <AboutLinks />
         <p>{t('about.trademark')}</p>
         <p className="small-print">
-          {t('about.armyDataSnapshot', {date: ` · ${ARMY_DATE}`})}<br />
+          {t('about.armyDataSnapshot', {date: ` · ${army.name}`})}<ArmyDataNotes about={army} /><br />
           {t('about.rules')}: N5<br />
           {t('about.app')}: v{VERSION}
         </p>

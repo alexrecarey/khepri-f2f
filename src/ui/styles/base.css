@@ -3,3 +3,6 @@ html, body { background: var(--bg); color: var(--text); margin: 0; }
 body { font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 * { box-sizing: border-box; }
+/* A screen the focus is moved to when what had it goes (the army data
+   notice's Use latest): not a control, so no ring. */
+main[tabindex="-1"]:focus { outline: none; }

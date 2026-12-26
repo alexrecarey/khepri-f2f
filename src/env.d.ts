@@ -16,10 +16,12 @@ interface Window {
 
 // vite.config.js armyModules(): the versions of the army data the build ships,
 // newest first, then a preview's test copy; the first is the Latest
-// (src/data/army.js).
+// (src/data/army.js). `dropped`: how many older snapshots the build left
+// out, as this app can't build them (About says so).
 declare module 'virtual:army-versions' {
   const versions: [import('./types.js').ArmyVersion, ...import('./types.js').ArmyVersion[]];
   export default versions;
+  export const dropped: number;
 }
 
 // vite.config.js armyModules(): army.json split into the language-neutral core

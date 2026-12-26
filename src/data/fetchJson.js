@@ -1,0 +1,29 @@
+// An older army version's file (/army/<id>/<file>.<hash>.json:
+// scripts/army/versions.mjs), as the app fetches it: its JSON, or a
+// rejection when the answer isn't the file (army/versions.js
+// isVersionFile). Offline and not kept by the service worker, or after a
+// deploy removed the build's files under a tab left open, the load fails,
+// its loader forgets it (lib/lazyOnce.js), and the screen offers to try
+// again or to use the Latest (ui/ArmyNotice.jsx).
+import {isVersionFile} from '../army/versions.js';
+
+/**
+ * @param {string} path
+ * @param {typeof fetch} [fetchFn]
+ * @returns {Promise<any>}
+ */
+export async function fetchJson(path, fetchFn = fetch) {
+  const response = await fetchFn(path);
+  if (!isVersionFile(response)) {
+    throw new Error(`${path}: ${response.status} ${response.headers.get('content-type') ?? 'with no content type'}, not an army data file`);
+  }
+  return response.json();
+}
+
+/**
+ * A loader for each of `paths` (a version's files by language), each
+ * fetching its file.
+ * @param {Record<string, string>} paths
+ * @returns {Record<string, () => Promise<any>>}
+ */
+export const fetchEach = (paths) => Object.fromEntries(Object.entries(paths).map(([lang, path]) => [lang, () => fetchJson(path)]));

@@ -5,8 +5,8 @@
 // SettingsPage.jsx, AboutPage.jsx).
 import {useMemo} from 'react';
 import {dispatch, useAppState} from '../state/store.js';
-import {ARMY_DATE, AboutContact, AboutIntro, AboutLinks, VERSION} from './AboutPage.jsx';
-import {LanguageSetting, StartFaction, UnifiedSaveSetting, clearRecents, clearSaved} from './SettingsPage.jsx';
+import {AboutContact, AboutIntro, AboutLinks, ArmyDataNotes, VERSION, useArmyAbout} from './AboutPage.jsx';
+import {ArmyVersionSetting, LanguageSetting, StartFaction, UnifiedSaveSetting, clearRecents, clearSaved, useArmySetting} from './SettingsPage.jsx';
 import DeskDialog from './DeskDialog.jsx';
 import {HEADLINES, headline} from '../results/headline.js';
 import {headlineChoice, setHeadline} from '../state/headlines.js';
@@ -56,6 +56,7 @@ export function HeaderButtons() {
 export function SettingsDialog({factions, results}) {
   const t = useT();
   const choice = useAppState((s) => headlineChoice(s.prefs));
+  const army = useArmySetting();
   const s = useMemo(() => summarize(results.result, results.targets, results.params), [results.result, results.targets, results.params]);
   return (
     <DeskDialog title={t('settings.title')} size="settings">
@@ -79,6 +80,12 @@ export function SettingsDialog({factions, results}) {
             <StartFaction side="A" label={t('settings.activeSide')} factions={factions} className="c-active" />
             <StartFaction side="B" label={t('settings.reactiveSide')} factions={factions} className="c-reactive" />
           </div>
+          {army && (
+            <div className="ds-group">
+              <span className="label">{t('settings.armyData')}</span>
+              <ArmyVersionSetting setting={army} />
+            </div>
+          )}
           <div className="ds-group">
             <span className="label">{t('settings.classic')}</span>
             <div className="ds-choices"><UnifiedSaveSetting className="ds-choice" /></div>
@@ -103,6 +110,7 @@ export function SettingsDialog({factions, results}) {
 
 export function AboutDialog() {
   const t = useT();
+  const army = useArmyAbout();
   return (
     <DeskDialog title={t('about.title')} size="about">
       <div className="da-body">
@@ -112,7 +120,7 @@ export function AboutDialog() {
         <AboutLinks />
         <p>{t('about.trademark')}</p>
         <dl className="da-facts">
-          <dt>{t('about.armyData')}</dt><dd>Corvus Belli Infinity Army · {ARMY_DATE}</dd>
+          <dt>{t('about.armyData')}</dt><dd>Corvus Belli Infinity Army · {army.name}<ArmyDataNotes about={army} /></dd>
           <dt>{t('about.rules')}</dt><dd>N5</dd>
           <dt>{t('about.app')}</dt><dd>v{VERSION}</dd>
         </dl>
