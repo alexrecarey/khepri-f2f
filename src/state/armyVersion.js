@@ -22,6 +22,10 @@ import {tEn} from '../i18n/index.js';
 // pref is then null.
 export const LATEST = '';
 
+// The id chosen in Settings, or null for the Latest.
+/** @param {ChoiceState} state */
+export const chosenId = (state) => state.prefs.army ?? null;
+
 /**
  * The version that loads, and `gone` when the one chosen isn't listed.
  * @param {ChoiceState} state
@@ -29,7 +33,7 @@ export const LATEST = '';
  * @returns {{version: ArmyVersion, gone: boolean}}
  */
 export function armyVersion(state, versions) {
-  const id = state.prefs.army ?? null;
+  const id = chosenId(state);
   const chosen = id === null ? undefined : versions.find((v) => v.id === id);
   return {version: chosen ?? versions[0], gone: id !== null && !chosen};
 }
@@ -79,7 +83,7 @@ export function versionName(version, versions, t = tEn) {
 export function armySetting(state, versions, t = tEn) {
   if (versions.length < 2) return null;
   const {version, gone} = armyVersion(state, versions);
-  const chosen = gone ? null : state.prefs.army ?? null;
+  const chosen = gone ? null : chosenId(state);
   return {
     choices: [
       {value: LATEST, name: t('army.latest', {name: versionName(versions[0], versions, t)})},

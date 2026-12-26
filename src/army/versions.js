@@ -13,3 +13,14 @@ export const VERSIONS_DIR = 'army';
 // writes the same check, as it can't import it.
 /** @param {Response} response */
 export const isVersionFile = (response) => response.ok && /^application\/json\b/.test(response.headers.get('content-type') ?? '');
+
+// The build's list of the versions it ships, as `virtual:army-versions`
+// has it, also written as a file (vite.config.js): what a page still running
+// the last build reads when this one's service worker takes over
+// (data/keepPinned.js). It changes with each build under the same name, so
+// it isn't under VERSIONS_DIR: out of reach of the Worker's immutable header
+// (worker/armyFiles.js), and of the service worker's rule for the files
+// (scripts/army/versions.mjs VERSIONS_CACHE), which would keep the first
+// copy for good. No other rule matches it, and it isn't precached (no .json
+// is): the page gets the build now served.
+export const VERSIONS_LIST = '/army-versions.json';
