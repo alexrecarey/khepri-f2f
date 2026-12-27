@@ -65,7 +65,9 @@ const WORKER_ARMY = new URL('./dist-worker/army.json', import.meta.url)
 // modules above. Each older one's files are JSON under dist/army/<id>/
 // (scripts/army/versions.mjs), fetched when Settings chooses it. A build
 // writes the list as a file too, for a page the next build's service
-// worker takes over (src/data/keepPinned.js). The dev server lists the
+// worker takes over (src/data/keepPinned.js) and for the site's Worker,
+// which reads an older version's files for a link's card
+// (worker/linkCards.js). The dev server lists the
 // Latest and the test copy, whose files it builds on the first request for
 // one (configureServer), and writes no such file.
 const ARMY_CORE = 'virtual:army-core'

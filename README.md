@@ -49,7 +49,8 @@ src/results/   the engine's result as the card shows it: summary.js (wounds per
 src/matchup/   share-link params for a matchup (matchupParams.js)
 src/share/     the share card a matchup link unfurls into (card.js): worked out by
                the Worker from the app's address (worker/setupCard.js, the same
-               view, engine and headline as the app) and drawn by worker/card.js;
+               view, engine and headline as the app, on the link's army data
+               version: worker/linkCards.js) and drawn by worker/card.js;
                a zone rule (scripts/cloudflare/) sends only link-preview bots there
 src/search/    trooper search: the index, built from the army data at build time
                (indexes.js, not committed), and the typo-tolerant matcher;
@@ -239,9 +240,11 @@ address names the version on screen when it isn't the Latest
 whoever opens it, for that visit only, over their own choice, which
 stays; a link with troopers and no `army=` opens on the Latest. A
 snapshot's id is thus public, in links people keep: a folder under `raw/`
-is never renamed. The link-preview card has the Latest's army alone, so
-a link on another version unfurls as the site does
-(`worker/setupCard.js`). The Worker answers for `/army/*`, so that a path that isn't a file is a 404
+is never renamed. A link's preview card is worked out on its version
+too: the Latest's army is the Worker's own copy, an older one's is read
+from these files (core and English names), one older version at a time
+per isolate; a version the build doesn't list unfurls as the site does
+(`worker/linkCards.js`). The Worker answers for `/army/*`, so that a path that isn't a file is a 404
 rather than index.html, and the service worker keeps only a JSON answer
 (`worker/armyFiles.js`). The live one's files are the build's chunks, as
 before. An older snapshot that doesn't build (a file missing, or not the
