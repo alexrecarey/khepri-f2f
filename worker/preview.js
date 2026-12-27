@@ -9,13 +9,14 @@
 // /s is the app's own page with the site's tags swapped for the card's (its
 // words, canvas ShareText T1, and its image), so anyone landing there is in
 // the app, which moves its address to /?<setup> itself. Images live under
-// /og/, drawn from the card in their URL.
+// /og/, drawn from the card in their URL. A /?<setup> card is worked out on
+// the army data version the link was made on (linkCards.js).
 import {CARD_PARAM, decodeCard, encodeCard, leadingSide, previewDescription, previewTitle} from '../src/share/card.js';
 import {initSync, calculate as wasmCalculate} from '../src/engine/wasm/khepri_engine.js';
 import engineWasm from '../src/engine/wasm/khepri_engine_bg.wasm';
 import {IMMUTABLE} from './cacheControl.js';
 import {CARD_H, CARD_W, renderCard, renderDefault} from './card.js';
-import {cardFromSetup} from './setupCard.js';
+import {linkCards} from './linkCards.js';
 import {SIDE_COLOR} from '../src/results/ramp.js';
 
 // wasm-pack types calculate as any -> any; typed as the RunEngine setupCard.js takes.
@@ -63,9 +64,10 @@ function cardTags(card, url, link) {
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${esc(value)}">`).join('\n');
 }
 
-// The army data: the army.json `yarn build` wrote for the Worker
+// The Latest's army data: the army.json `yarn build` wrote for the Worker
 // (vite.config.js), served as a Text module (wrangler.jsonc) and parsed once
-// per isolate, on the first preview, not for every crest.
+// per isolate, on the first preview, not for every crest. An older
+// version's is read from the site's files (linkCards.js).
 /** @type {import('../src/types.js').Army | null} */
 let army = null;
 async function armyData() {
@@ -75,16 +77,22 @@ async function armyData() {
   return /** @type {import('../src/types.js').Army} */ (army);
 }
 
+const cards = linkCards(armyData, runEngine);
+
 // The card for a /?<setup> address, or null for anything that isn't one;
-// the engine refusing a setup included: the site's own preview then.
+// the engine refusing a setup, an older version's files that can't be read
+// and a turn waited for too long (linkCards.js) included: the site's own
+// preview then.
 /**
  * @param {string} search
+ * @param {Env} env
+ * @param {URL} url
  * @returns {Promise<Card | null>}
  */
-async function setupCard(search) {
+async function setupCard(search, env, url) {
   try {
     initSync({module: engineWasm});
-    return cardFromSetup(search, await armyData(), runEngine);
+    return await cards(search, env.ASSETS, url);
   } catch (e) {
     console.error('setup card failed', search, e);
     return null;
@@ -101,7 +109,7 @@ async function setupCard(search) {
 export async function sharePage(request, env, url) {
   const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
   const sent = url.searchParams.get(CARD_PARAM);
-  const card = sent ? decodeCard(sent) : await setupCard(url.search);
+  const card = sent ? decodeCard(sent) : await setupCard(url.search, env, url);
   if (!card) return page;
   const link = sent ? url.href : `${url.origin}/${url.search}`;
   /** @param {HTMLRewriterElement} el */

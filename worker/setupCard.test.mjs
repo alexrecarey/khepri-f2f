@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {initSync, calculate as runEngine} from '../src/engine/wasm/khepri_engine.js';
-import {cardFromSetup} from './setupCard.js';
+import {cardFromSetup, cardSetup} from './setupCard.js';
 import {army} from '../src/army/testArmy.mjs';
 
 initSync({module: readFileSync(new URL('../src/engine/wasm/khepri_engine_bg.wasm', import.meta.url))});
@@ -40,14 +40,22 @@ test('a split range shows both bands', () => {
   assert.equal(cardFromSetup(`${FINAL}&rangeB=100`, army, runEngine)?.x, '24-32" / 32-40"');
 });
 
-// The Worker has the Latest's army alone (worker/preview.js): a link on
-// another version (army=, state/url.js) unfurls as the site does, never
-// with the Latest's numbers. One on the Latest has no army= and its card.
-test('a link made on another army data version has no card; the same setup on the Latest has its own', () => {
-  for (const id of ['20261202T090000Z', 'test-copy', 'fixture', '']) {
-    assert.equal(cardFromSetup(`${FINAL}&headline=wpo&army=${id}`, army, runEngine), null, id);
+// A link's card is on the version the app opens it on (linkCards.js reads
+// that version's army): its army=, or the Latest without one. A link that
+// can have no card reads none.
+test('a link\'s version is the one its army= names, or the Latest (null) without one; a link with an empty side has no setup', () => {
+  for (const id of ['20261202T090000Z', 'test-copy', 'fixture', '']) assert.equal(cardSetup(`${FINAL}&army=${id}`)?.version, id);
+  assert.equal(cardSetup(FINAL)?.version, null);
+  // Too long to be an id: none, as the app reads it (state/url.js).
+  assert.equal(cardSetup(`${FINAL}&army=${'x'.repeat(200)}`)?.version, null);
+  for (const q of ['?mode=matchup&army=test-copy', '?mode=matchup&unitA=1651&factionA=101&groupA=1&optionA=2&army=test-copy',
+    '?mode=matchup&unitB=1803&factionB=101&groupB=1&optionB=3', '?mode=basic&burstA=4&army=test-copy', '']) {
+    assert.equal(cardSetup(q), null, q);
   }
-  assert.ok(cardFromSetup(`${FINAL}&headline=wpo`, army, runEngine));
+});
+
+test('the card is worked out on the army it is given, whatever version the link names', () => {
+  assert.deepEqual(cardFromSetup(`${FINAL}&headline=wpo&army=test-copy`, army, runEngine), cardFromSetup(`${FINAL}&headline=wpo`, army, runEngine));
 });
 
 test('anything that is not a complete matchup has no card', () => {

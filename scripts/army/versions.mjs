@@ -260,7 +260,8 @@ export const versionsModule = (versions, dropped = []) => (
 /**
  * The same list as a file (src/army/versions.js VERSIONS_LIST), which a
  * page still running the last build reads when this build's service worker
- * takes over (src/data/keepPinned.js).
+ * takes over (src/data/keepPinned.js), and the site's Worker reads for a
+ * link's card on an older version (worker/linkCards.js).
  * @param {import('../../src/types.js').ArmyVersion[]} versions
  * @returns {Asset}
  */
