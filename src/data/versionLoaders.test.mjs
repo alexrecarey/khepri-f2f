@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchJson} from './fetchJson.js';
-import {versionLoaders} from './versionLoaders.js';
+import {loadersOnCore, versionLoaders} from './versionLoaders.js';
 
 const LATEST = {id: 'fixture', date: '2026-12-17', time: '15:56', version: '7.26351.308'};
 const OLDER = {id: '20261101T000000Z', date: '2026-11-01', time: '09:00', version: '7.26305.300'};
@@ -44,6 +44,26 @@ test('a language with no loader loads English, under English\'s key', async () =
   assert.equal(armies.key('fr'), armies.key('en'));
   assert.equal(await armies.load(armies.key('fr')), 'army in en');
   assert.deepEqual(calls, {en: 1, es: 0});
+});
+
+// The army: a core shared by every language, and each language's names
+// (data/army.js). Offline, the core fails and English's names arrive;
+// online, Try again fetches the core alone.
+test('a version built on a shared core: after the core failed, a retry loads the core again and not the names it had', async () => {
+  let cores = 0;
+  const loadCore = async () => {
+    cores++;
+    if (cores === 1) throw new Error('offline (core)');
+    return 'core';
+  };
+  const {calls, byLang} = counting();
+  const armies = versionLoaders(OLDER, loadersOnCore(loadCore, byLang, (core, names, lang) => `${core} + ${names} (${lang})`));
+  await assert.rejects(armies.load(armies.key('en')), /offline \(core\)/);
+  assert.equal(await armies.load(armies.key('en')), 'core + army in en (en)');
+  assert.deepEqual([cores, calls.en], [2, 1]);
+  // Another language: the core it has, and that language's names.
+  assert.equal(await armies.load(armies.key('es')), 'core + army in es (es)');
+  assert.deepEqual([cores, calls.es], [2, 1]);
 });
 
 // useVersion loads again when its key changes: a version or a language.

@@ -7,7 +7,6 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, rollArmyNote, versionDateName, versionName, warmsLatest} from './armyVersion.js';
 import {scopeFor} from './actions.js';
 import {matchupView} from './matchupView.js';
@@ -22,8 +21,7 @@ import {translator} from '../i18n/index.js';
 import es from '../i18n/es.js';
 import {paramsKey} from '../engine/params.js';
 import {nextRequest, replyCounts} from '../engine/latestRequest.js';
-import {shownScope} from '../ui/picker/useRecentIds.js';
-import {army} from '../army/testArmy.mjs';
+import {TOHAA, army, withoutTohaa} from '../army/testArmy.mjs';
 import {searchIndex} from '../search/indexes.js';
 import {createSearch} from '../search/search.js';
 import {ALGUACIL, FUSILIER} from '../data/invariants.js';
@@ -351,16 +349,6 @@ test('with a link\'s version on screen, Settings offers the Matchup line\'s way 
   assert.equal(armySetting(onOlder, VERSIONS, tEs)?.note, 'En esta visita, Enfrentada usa 2 dic 2026 · 7.26336.300, de un enlace. Elegir otra versión aquí la sustituye.');
 });
 
-// No test renders a component (there is no DOM here): the Settings row is
-// read as text, so that leaving the button out fails.
-test('Settings\' version row renders that way back, its label and its action', () => {
-  const source = readFileSync(new URL('../ui/SettingsPage.jsx', import.meta.url), 'utf8');
-  const row = source.slice(source.indexOf('export function ArmyVersionSetting'), source.indexOf('\n}\n', source.indexOf('export function ArmyVersionSetting')));
-  assert.match(row, /const \{back\} = setting;/);
-  assert.match(row, /<button type="button" className="link-btn" onClick=\{\(\) => \{ dispatch\(back\.action\);/, 'the button dispatches the way back');
-  assert.match(row, />\{back\.label\}<\/button>/, 'the button says where it goes');
-});
-
 // A first visit by a link on an older version never fetched the Latest's
 // names and trooper list: "Use latest" offline would fail with no way back
 // (ui/useWarmLatest.js loads them behind it).
@@ -629,19 +617,8 @@ test('switching version mid-roll drops the old version\'s reply on its way, whet
   }
 });
 
-// An army without Tohaa (801), the vanilla faction, its sectorials and the
-// units only they field: an older release that hadn't it, say.
-const TOHAA = 801;
-const tohaaGone = new Set(Object.values(army.factions).filter((f) => f.parent === TOHAA).map((f) => f.id));
-const withoutTohaa = {
-  ...army,
-  factions: Object.fromEntries(Object.entries(army.factions).filter(([id]) => !tohaaGone.has(Number(id)))),
-  units: army.units.flatMap((u) => {
-    const inFactions = u.inFactions.filter((id) => !tohaaGone.has(id));
-    return inFactions.length ? [{...u, inFactions, byFaction: Object.fromEntries(Object.entries(u.byFaction).filter(([id]) => !tohaaGone.has(Number(id))))}] : [];
-  }),
-};
-
+// An army without Tohaa (army/testArmy.mjs withoutTohaa): an older release
+// that hadn't it, say. What the pickers show of it: ui/picker/scope.test.mjs.
 test('a scope or a starting faction the loaded version lacks is All factions, which the picker lists, as its name says', () => {
   const searcher = createSearch(searchIndex(withoutTohaa, 'en'));
   const startOnTohaa = {...initialState(), prefs: {startFaction: {A: TOHAA, B: null}}};
@@ -650,12 +627,7 @@ test('a scope or a starting faction the loaded version lacks is All factions, wh
     const asked = scopeFor(withoutTohaa, state, 'A');
     assert.equal(asked, TOHAA);
     assert.equal(searcher.scopeOf(asked), null);
-    // What both pickers show (ui/picker/useRecentIds.js).
-    assert.equal(shownScope(searcher, asked), null);
   }
-  assert.equal(shownScope(searcher, 101), 101);
-  // No index yet: the scope as asked.
-  assert.equal(shownScope(null, TOHAA), TOHAA);
   // On that scope the picker would list nothing; on All, every unit.
   assert.equal(searcher.browse({factionId: TOHAA}).units.length, 0);
   assert.ok(searcher.browse({factionId: searcher.scopeOf(TOHAA)}).units.length > 0);

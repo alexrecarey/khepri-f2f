@@ -13,13 +13,12 @@
 // language's file, the English one split out of army.json (vite.config.js
 // armyModules).
 import versions, {dropped} from 'virtual:army-versions';
-import {lazyOnce} from '../lib/lazyOnce.js';
 import {withNames} from '../army/localize.js';
 import {armyVersion} from '../state/armyVersion.js';
 import {useAppState} from '../state/store.js';
 import {fetchEach, fetchJson} from './fetchJson.js';
 import {useVersion} from './useLazy.js';
-import {langOf, loadersByVersion} from './versionLoaders.js';
+import {langOf, loadersByVersion, loadersOnCore} from './versionLoaders.js';
 
 // The versions the build ships; the first is the Latest. DROPPED: how many
 // older snapshots it left out, as this app can't build them (About).
@@ -36,17 +35,15 @@ const LATEST_NAMES = {
   es: () => import('virtual:army-names-es').then((m) => m.default),
 };
 
-/**
- * A version's army in each language it has: its core, loaded once for all
- * of them, with that language's names.
- * @param {ArmyVersion} version
- */
-function armyLoaders({files}) {
-  const loadCore = lazyOnce(files ? () => fetchJson(files.core) : latestCore);
-  const names = files ? fetchEach(files.names) : LATEST_NAMES;
-  return Object.fromEntries(Object.entries(names).map(([lang, load]) =>
-    [lang, () => Promise.all([loadCore(), load()]).then(([core, langNames]) => withNames(core, langNames, lang))]));
-}
+// A version's army in each language it has: its core, loaded once for all
+// of them, with that language's names, each loaded once too, so a retry
+// after the core failed doesn't fetch the names again.
+/** @param {ArmyVersion} version */
+const armyLoaders = ({files}) => loadersOnCore(
+  files ? () => fetchJson(files.core) : latestCore,
+  files ? fetchEach(files.names) : LATEST_NAMES,
+  withNames,
+);
 const armies = loadersByVersion(versions, armyLoaders);
 
 // The Latest's names in `lang` (or English), loaded behind a link's older

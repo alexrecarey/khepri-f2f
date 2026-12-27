@@ -72,16 +72,16 @@ export function useArmySetting() {
 
 // The note under it describes the select (what Latest means, that the one
 // chosen is gone, or that a link's is on screen), so a screen reader reads
-// it with the choice. With a link's version on screen, it ends with the
-// Matchup line's way back (ArmyNotice.jsx): the select can't pick the
-// option it already shows. The button then goes, and the focus moves to
-// the select.
+// it with the choice. With a link's version on screen, the Matchup line's
+// way back (ArmyNotice.jsx) follows it, outside the description: the select
+// can't pick the option it already shows. The button then goes, and the
+// focus moves to the select.
 /** @param {{setting: NonNullable<ReturnType<typeof useArmySetting>>}} props */
 export function ArmyVersionSetting({setting}) {
   const t = useT();
   const noteId = useId();
   const select = useRef(/** @type {HTMLSelectElement | null} */ (null));
-  const {back} = setting;
+  const wayBack = setting.back;
   return (
     <>
       <label className="setting stacked">
@@ -90,9 +90,9 @@ export function ArmyVersionSetting({setting}) {
           {setting.choices.map((c) => <option key={c.value} value={c.value}>{c.name}</option>)}
         </select>
       </label>
-      <span className="note" id={noteId}>
-        {setting.note}
-        {back && <>{' '}<button type="button" className="link-btn" onClick={() => { dispatch(back.action); select.current?.focus(); }}>{back.label}</button></>}
+      <span className="note">
+        <span id={noteId}>{setting.note}</span>
+        {wayBack && <>{' '}<button type="button" className="link-btn" onClick={() => { dispatch(wayBack.action); select.current?.focus(); }}>{wayBack.label}</button></>}
       </span>
     </>
   );

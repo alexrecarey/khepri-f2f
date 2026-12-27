@@ -48,6 +48,25 @@ export function versionLoaders(version, byLang) {
 }
 
 /**
+ * A version's data in each language, built from a core that all of them
+ * share and that language's own file (the army: its core and names). Each
+ * file loads once, and a failure is forgotten (lib/lazyOnce.js), so after
+ * one of them failed, the next try loads only that one.
+ * @template C, L, T
+ * @param {() => Promise<C>} loadCore
+ * @param {Record<string, () => Promise<L>>} byLang each language's own file
+ * @param {(core: C, own: L, lang: string) => T} build
+ * @returns {Record<string, () => Promise<T>>}
+ */
+export function loadersOnCore(loadCore, byLang, build) {
+  const core = lazyOnce(loadCore);
+  return Object.fromEntries(Object.entries(byLang).map(([lang, load]) => {
+    const own = lazyOnce(load);
+    return [lang, () => Promise.all([core(), own()]).then(([c, l]) => build(c, l, lang))];
+  }));
+}
+
+/**
  * Each version's loaders, by its id.
  * @template T
  * @param {readonly import('../types.js').ArmyVersion[]} versions

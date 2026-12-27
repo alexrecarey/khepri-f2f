@@ -1,5 +1,4 @@
 /* ---------- desktop picker (picker/DeskPicker.jsx) ---------- */
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 kbd { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line-strong); font-family: var(--font-mono); font-size: var(--fs-small); color: var(--text-2); }
 .desk-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 29; animation: fade .15s ease; }
 .desk-picker { position: fixed; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1080px, calc(100vw - 48px)); height: min(720px, calc(100dvh - 48px));

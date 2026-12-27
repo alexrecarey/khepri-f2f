@@ -41,6 +41,14 @@ test('a range of Corvus Belli\'s versions writes the start its ends share once',
   assert.equal(shortRange(['7.26351.308', '7.26351.308']), '7.26351.308');
 });
 
+// What follows the dash stands for as many parts at the end: with ends of
+// different depth, a shortened name would read as another version.
+test('a range whose ends have a different number of parts writes both in full', () => {
+  assert.equal(shortRange(['7.26351', '7.26351.1']), '7.26351–7.26351.1'); // not 7.26351–1, which reads as 7.1
+  assert.equal(shortRange(['7.26351.308', '7.26352']), '7.26351.308–7.26352'); // not 7.26351.308–26352
+  assert.equal(shortRange(['7.26351.308', '7.26351.308.1']), '7.26351.308–7.26351.308.1');
+});
+
 test('the app\'s module: the list, and how many older snapshots the build left out, not counting the test copy', async () => {
   const listed = [{id: 'fixture', date: '2026-12-17', ...RELEASE}];
   const code = versionsModule(listed, [{id: 'a', error: 'x'}, {id: 'b', error: 'y'}, {id: TEST_COPY_ID, error: 'z', testCopy: true}]);
