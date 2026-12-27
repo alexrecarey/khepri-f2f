@@ -127,7 +127,8 @@ function recheckLine(state, now) {
   if (!recheck || (recheck.at === state.checkedAt && checkRuns(state, now))) return null;
   const how = recheck.passed === null ? 'it was stopped before it finished: the check after it reports how far it got, and only a newer version checks it again'
     : recheck.passed ? 'its checks pass, so it was made live, or held as a release is (its report says which)'
-      : 'its checks still fail, so no email was sent; a newer version checks it again';
+      : 'its checks still fail, mailed only if its errors changed (its report says which are new and which are no longer reported); a newer ' +
+        'version checks it again';
   return `Snapshot ${recheck.snapshot}, whose checks had failed, was checked again with the updater's version ${recheck.code} by the check of ` +
     `${utcTime(recheck.at)}: ${how}.`;
 }

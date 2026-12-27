@@ -395,7 +395,7 @@ tried it last, so it checks it once more too. Each report a build makes
 says the version that built it (`code`), and the state says the last
 snapshot checked again and with which version (`recheck`). So a new
 version that runs the same code checks it once more, to the same
-verdict, and mails nothing (Alex, 2026-12-27). A Worker deployed without
+verdict and errors, and mails nothing (Alex, 2026-12-27). A Worker deployed without
 the binding checks nothing again. It is checked again only when:
 
 - it is the newest whole snapshot (the check found nothing new: Corvus
@@ -421,8 +421,32 @@ Its report (`outcome: recheck`) has the check's id: the snapshot's own
 report still says how it was found, and its row on the status page says
 both; "Last check" says the last re-check. It is mailed when the verdict
 changed (D8 b): checks that pass now, made live or held. Checks that
-still fail are reported with no email, as the verdict is the one the
-release's email gave (Alex, 2026-12-27). A
+still fail are mailed only when their errors are not the ones the reader
+last heard of, some new or some no longer reported, so that a fix that
+only half works is news; the email says it is checked again with new
+code and still fails, lists the errors new and those no longer reported
+(25 of each at most), then all of them, and what to do. With the same
+errors it is reported with no email, as the release's email (or the last
+re-check's) gave them (Alex, 2026-12-27, amending D8 b). The errors last
+heard of are those of the snapshot's last re-check that set its own
+against them (its report's `errorsSince`), else (the first re-check,
+after one that was stopped, or one from before `errorsSince`) of its own
+report: the newest only, so errors that come back after a fix are mailed
+again (Alex, 2026-12-27). They are compared
+by their problems, as the report keeps them (`problemLines`: one line
+each, not the headings that count them), as a set: their order, and a
+problem twice, don't count. The checks' problems hold no time, run id or
+timing; an error the build stopped with is the error's own text, and one
+from R2 may name its request, so such a break is new, and mailed, each
+time. When the snapshot was checked again before, that is one R2 read
+more, before the build (the last re-check's report: up to 1.4 MB, for a
+release with every file changed; only its errors are kept); R2 failing
+there fails the check, untried, mailed as a failed check, as when it
+refuses the state. A build
+that throws, or a check that does, is a verdict all the same: checks that
+fail with an error that says so ("The build stopped: ...", "check ...
+could not run"), mailed by the same rule once that error is new, and not
+again when a newer version stops the same way (Alex, 2026-12-27). A
 re-check stopped anywhere (by the runtime, or R2 failing) is never built
 again to finish it, as a release's is: the next check finishes its flip
 if it got as far as `live.json` (logged as auto-live's, its build asked
@@ -609,7 +633,14 @@ with nothing new reads one key more (the newest snapshot's report: 94 +
 the 2026-12-17 snapshot, an hour newer, whose report says an earlier
 updater failed its checks; made live) takes 6.2 to 6.6 s of CPU, 94 +
 259 subrequests and one to the hook, and passes with the heap held to
-128 MB (peaks of 82 to 98 MB; 122 to 142 MB uncapped).
+128 MB (peaks of 82 to 98 MB; 122 to 142 MB uncapped). On 2026-12-27,
+with its errors set against those last heard of: the same (peaks of 82
+to 105 MB capped, 124 to 138 MB uncapped, 5.6 to 6 s of CPU), and a
+second re-check of that snapshot, after one by an older version, whose
+report and the snapshot's are each a release's with every file changed
+(1.4 MB), reads that report too (94 + 260 subrequests) and passes with
+the heap held to 128 MB (peaks of 82 MB; 137 to 138 MB uncapped; 5.6 to
+6.5 s).
 A Worker's limits are 128 MB of memory and the CPU time in its config
 (`cpu_ms`: 60 s).
 

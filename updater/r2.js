@@ -13,11 +13,15 @@ export const TimeSchema = v.pipe(v.string(), v.isoTimestamp());
 /** @param {string} id a report's: the check that found it (snapshotId of when it ran) */
 export const reportKey = (id) => `reports/${id}.json`;
 // What the report of a snapshot's id says of it: the check that downloaded
-// it, its checks passed or failed, or none when an error stopped it before
-// them (check.js Report), and the updater's version that built it (none in
-// a report from before it). No other report has a snapshot's id: a make's,
-// or a re-check's (recheck.js), is when it began, under the check's lock.
-export const VerdictSchema = v.looseObject({version: v.nullable(v.string()), check: v.nullable(v.looseObject({passed: v.boolean()})), code: v.optional(v.string())});
+// it, its checks passed or failed, with their errors (every report's since
+// the first), or none when an error stopped it before them (check.js
+// Report), and the updater's version that built it (none in a report from
+// before it). No other report has a snapshot's id: a make's, or a
+// re-check's (recheck.js), is when it began, under the check's lock. Only
+// these are kept (an object schema drops the rest), so the report's
+// changes aren't held while a re-check builds (check.js).
+export const VerdictSchema = v.object({version: v.nullable(v.string()), check: v.nullable(v.object({passed: v.boolean(), errors: v.array(v.string())})),
+  code: v.optional(v.string())});
 /** @typedef {v.InferOutput<typeof VerdictSchema>} Verdict */
 
 export const message = (/** @type {unknown} */ e) => (e instanceof Error ? e.message : String(e));

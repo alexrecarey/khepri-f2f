@@ -81,9 +81,12 @@ export function changeSummary(changes) {
   ].reduce((groups, [title, ls]) => pushGroup(groups, /** @type {string} */ (title), /** @type {string[]} */ (ls)), units);
 }
 
-// Each group's lines the email lists; the report has them all.
-const MAX_LINES = 25;
+// The lines the email lists of each group, and of a re-check's errors new
+// and no longer reported; the report has them all.
+export const MAX_LINES = 25;
 const indent = (/** @type {string[]} */ lines) => lines.map((l) => `  ${l}`);
+/** A group's lines, indented, MAX_LINES at most, then how many more. @param {string[]} lines */
+const firstLines = (lines) => [...indent(lines.slice(0, MAX_LINES)), ...(lines.length > MAX_LINES ? [`  ... and ${lines.length - MAX_LINES} more (in the report)`] : [])];
 /** An ISO time to the minute, as the mail and the reports word it. @param {string} iso */
 export const utcTime = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 
@@ -198,11 +201,7 @@ function releaseLines({release, snapshot, check, outcome, summary, error}) {
 }
 
 /** @param {SummaryGroup[]} summary */
-const summaryText = (summary) => summary.flatMap((g) => [
-  `${g.title}: ${g.count}`,
-  ...indent(g.lines.slice(0, MAX_LINES)),
-  ...(g.lines.length > MAX_LINES ? [`  ... and ${g.lines.length - MAX_LINES} more (in the report)`] : []),
-]);
+const summaryText = (summary) => summary.flatMap((g) => [`${g.title}: ${g.count}`, ...firstLines(g.lines)]);
 
 /**
  * The report as an email: its subject (also the status page's line for
@@ -291,17 +290,27 @@ function makeMail(report, where) {
 }
 
 /**
+ * Whether a re-check whose checks still fail has other errors than those
+ * last heard of (recheck.js errorChanges): some new, or some no longer
+ * reported.
+ * @param {Report['errorsSince']} errorsSince
+ */
+export const hasNewOrGone = (errorsSince) => errorsSince !== undefined && errorsSince.added.length + errorsSince.gone.length > 0;
+
+/**
  * A snapshot checked again once the updater's code changed (recheck.js), as
  * an email: built and checked again, made live or held; or stopped before
  * it reported (its error says how far it got). One whose checks still fail
- * is written, never sent (check.js).
+ * with the errors last heard of is written, never sent (recheck.js
+ * recheckMailed).
  * @param {Report} report
  * @param {string} where
  * @returns {{subject: string, text: string}}
  */
 function recheckMail(report, where) {
-  const {snapshot, check, code} = report;
-  const checks = !check ? 'stopped before it finished' : check.passed ? 'checks pass' : 'checks still FAIL';
+  const {snapshot, check, code, errorsSince} = report;
+  const checks = !check ? 'stopped before it finished' : check.passed ? 'checks pass'
+    : `checks still FAIL${hasNewOrGone(errorsSince) ? ', errors changed' : ''}`;
   return {
     subject: `Army data: snapshot ${snapshot} checked again with new code, ${checks}${report.release?.made ? ', live in R2' : ''}`,
     text: [
@@ -310,11 +319,34 @@ function recheckMail(report, where) {
         `a release is, by a check that found nothing new. How it was found: reports/${snapshot}.json.`,
       ...(report.version ? [`Corvus Belli's version: ${report.version}.`] : []),
       ...releaseLines(report),
+      ...(errorsSince ? ['', ...errorsSinceLines(errorsSince)] : []),
       ...(check ? ['', `Checks: ${check.passed ? 'pass' : 'FAIL'}`, ...checkLines(report), '', ...changeLines(report)] : ['', `${report.error}`]),
       '',
       where,
     ].join('\n'),
   };
+}
+
+/** @param {string[]} lines */
+const orNone = (lines) => (lines.length ? firstLines(lines) : ['  none']);
+/**
+ * A re-check's errors, its checks still failing, against those last heard
+ * of, and what to do about them. "No longer reported", not fixed: after a
+ * build that stopped, none of the checks ran.
+ * @param {NonNullable<Report['errorsSince']>} errorsSince
+ */
+function errorsSinceLines(errorsSince) {
+  const since = `reports/${errorsSince.report}.json`;
+  if (!hasNewOrGone(errorsSince)) return [`Its checks still fail with the same errors as in ${since}.`];
+  return [
+    `Its checks still fail, with other errors than in ${since}. New:`,
+    ...orNone(errorsSince.added),
+    'No longer reported:',
+    ...orNone(errorsSince.gone),
+    'To release it, teach the updater\'s code about the errors left (each says what it needs), then deploy the updater again: the first check ' +
+      'after that which finds nothing new checks it again, and mails if its checks pass or its errors change. yarn fetch-army downloads the ' +
+      'same files and checks them locally.',
+  ];
 }
 
 // Base64 of `text`'s UTF-8 bytes, a slice at a time (btoa takes one byte
