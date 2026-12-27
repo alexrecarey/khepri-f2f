@@ -822,8 +822,14 @@
 /**
  * A saved roll (state/schema.js lists.saved, SavedRollSchema): the setup to
  * load back (an object its mode's schema reads when loaded, state/rolls.js
- * normalizeSetup) and its summary.
+ * normalizeSetup), its summary and, for a Matchup roll, its army data version.
  * @typedef {import('valibot').InferOutput<typeof import('./state/schema.js').SavedRollSchema>} SavedRoll
+ */
+/**
+ * The army data version a Matchup roll was saved on (state/armyVersion.js
+ * rollArmy): an ArmyVersion's id, date and time. As state/schema.js
+ * RollArmySchema reads it.
+ * @typedef {import('valibot').InferOutput<typeof import('./state/schema.js').RollArmySchema>} RollArmy
  */
 
 /**

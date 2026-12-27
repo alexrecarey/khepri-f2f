@@ -1,6 +1,6 @@
 // Saved rolls (lists.saved): the setup to load back, plus a summary for the
 // Saved rolls list, so the list shows without running the engine again.
-//   {id, mode, savedAt, setup, summary: {a, r, ad, rd, setup, ap, rp, ...}}
+//   {id, mode, savedAt, setup, summary: {a, r, ad, rd, setup, ap, rp, ...}, army?}
 //   a / r     who rolls: "Squalos · HMG" (Matchup) or "Active" (Classic)
 //   ad / rd   dice lines: "B4 SV15 PS7"
 //   setup     the situation: '24-32" · Cover · Fireteam 5'
@@ -10,6 +10,11 @@
 //   au / aw, ru / rw   unit and weapon, apart: "Squalos Mk-II", "HMG"
 //   ca / cr            unit crest slugs (src/army/crests.js)
 //   fa / fr            vanilla faction ids, whose crest stands in
+// army: the army data version a Matchup roll was saved on, {id, date, time}
+// (armyVersion.js rollArmy; rolls saved before have none). Loading the
+// roll keeps the version on screen (the army-versions plan's V5 a), so its
+// numbers can differ from those it was saved with; its row then names the
+// version it was saved on.
 import {ccAllies, usesBerserk} from '../rules/closeCombat.js';
 import {supportwareInUse} from '../rules/supportware.js';
 import {usesSuppressiveFire} from '../rules/suppressiveFireMode.js';
@@ -20,6 +25,7 @@ import {DEFAULT_PARAMS, ParamsSchema} from '../engine/params.js';
 import {parseOr} from '../lib/parse.js';
 import {other} from '../lib/side.js';
 import {MODES} from './modes.js';
+import {rollArmy} from './armyVersion.js';
 import {winShown} from '../results/headline.js';
 import {CLASSIC_AMMO_LABEL, classicSide, toClassic} from './classicView.js';
 import {ZONES, zoneName} from '../rules/visibility.js';
@@ -60,6 +66,9 @@ const canonical = (x) => (Array.isArray(x) ? x.map(canonical)
   : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canonical(/** @type {Record<string, unknown>} */ (x)[k])])) : x);
 
 // The roll's identity: two rolls with the same setup are the same roll.
+// So is a setup saved on another army data version: Save shows a roll
+// loaded on another version as saved, a tap removes it, and the next saves
+// it with the version on screen (rollToSave; Alex, 2026-12-27).
 // Whose smoke weapon split the range (matchup.splitBy) is no part of the roll. A
 // Classic roll is keyed as Classic shows it (classicView.js toClassic): one
 // saved with Smoke is the same roll as its Dodge once loaded, while the
@@ -320,10 +329,24 @@ export function rollRow(summary) {
   return {...summary, au, aw, ru, rw, ca: null, cr: null, fa: null, fr: null};
 }
 
+// army: the version a Matchup roll runs on (armyVersion.js rollArmy); a
+// Classic roll has none, and no key for it.
 /**
- * @param {{mode: string, setup: import('../types.js').SavedRoll['setup'], summary: import('../types.js').RollSummary, now?: number}} roll
+ * @param {{mode: string, setup: import('../types.js').SavedRoll['setup'], summary: import('../types.js').RollSummary, army?: import('../types.js').RollArmy, now?: number}} roll
  * @returns {import('../types.js').SavedRoll}
  */
-export function makeRoll({mode, setup, summary, now = Date.now()}) {
-  return {id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, mode, savedAt: now, setup, summary};
+export function makeRoll({mode, setup, summary, army, now = Date.now()}) {
+  return {id: `${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, mode, savedAt: now, setup, summary, ...(army && {army})};
 }
+
+// The roll the results' Save button saves (ui/useSaveRoll.js): the setup
+// on screen with its summary and, for Matchup, the army data version on
+// screen (armyVersion.js rollArmy, which takes the build's list).
+/**
+ * @param {import('../types.js').AppState} state
+ * @param {import('../types.js').RollSummary} summary
+ * @param {import('./armyVersion.js').Versions} versions
+ * @param {number} [now]
+ */
+export const rollToSave = (state, summary, versions, now) =>
+  makeRoll({mode: state.mode, setup: currentSetup(state), summary, army: rollArmy(state, versions), now});

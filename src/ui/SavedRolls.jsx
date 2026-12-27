@@ -1,8 +1,13 @@
 // Saved rolls: Matchup rolls as crest pairs (design canvas: Crests E), with
-// unit + weapon for each side and the situation; Classic rolls by their dice.
+// unit + weapon for each side and the situation, and the army data version
+// a roll was saved on when it isn't the one on screen (state/armyVersion.js
+// rollArmyNote); Classic rolls by their dice.
 // Phone and tablet: a page whose cards swipe left to Delete. Wider: a dialog
 // over the workbench; Delete shows on the row under the mouse or the focus,
 // arrows move, Enter loads, Delete removes, Esc closes.
+import {useMemo} from 'react';
+import {VERSIONS, useArmyVersion} from '../data/army.js';
+import {rollArmyNote} from '../state/armyVersion.js';
 import {dispatch, useAppState} from '../state/store.js';
 import {MODES} from '../state/modes.js';
 import {rollRow} from '../state/rolls.js';
@@ -17,6 +22,8 @@ import {back} from './nav.js';
 
 /** @typedef {import('../types.js').SavedRoll} SavedRoll */
 /** @typedef {import('../types.js').Translator} Translator */
+/** A roll as the list shows it: `army`, its line on the army data, or null.
+ * @typedef {{roll: SavedRoll, army: string | null}} Row */
 
 /** @param {string} id */
 const loadRoll = (id) => dispatch({type: 'loadRoll', id});
@@ -30,8 +37,8 @@ const deleteRoll = (id, t) => {
 };
 
 // What a roll says: Matchup, the crest row; Classic, both dice lines.
-/** @param {{roll: SavedRoll, size?: number}} props */
-function RollBody({roll, size}) {
+/** @param {Row & {size?: number}} props */
+function RollBody({roll, army, size}) {
   const t = useT();
   const s = roll.summary;
   if (roll.mode !== MODES.matchup) {
@@ -53,20 +60,21 @@ function RollBody({roll, size}) {
           <span className="c-reactive">{r.ru}</span> <span className="roll-weapon">{r.rw}</span>
         </span>
         {r.setup && <span className="roll-setup">{r.setup}</span>}
+        {army && <span className="roll-army">{army}</span>}
       </span>
     </span>
   );
 }
 
 /**
- * @param {import('../types.js').RollSummary} s
+ * @param {Row} row
  * @param {Translator} t
  */
-const rollLabel = (s, t) => t('saved.rollLabel', {a: s.a, r: s.r, setup: s.setup ? `, ${s.setup}` : ''});
+const rollLabel = ({roll: {summary: s}, army}, t) => t('saved.rollLabel', {a: s.a, r: s.r, setup: [s.setup, army].map((x) => (x ? `, ${x}` : '')).join('')});
 
 // One saved roll on the phone page; swipe it left to show Delete.
-/** @param {{roll: SavedRoll, swiped: boolean}} props */
-function RollCard({roll, swiped}) {
+/** @param {Row & {swiped: boolean}} props */
+function RollCard({roll, army, swiped}) {
   const t = useT();
   const {cardRef, handlers} = useSwipeToDelete(roll.id, swiped, () => loadRoll(roll.id));
   return (
@@ -74,19 +82,24 @@ function RollCard({roll, swiped}) {
       <button type="button" className="roll-delete" tabIndex={swiped ? 0 : -1} onClick={() => deleteRoll(roll.id, t)}>{t('saved.delete')}</button>
       <button type="button" ref={cardRef} className="roll" {...handlers}
         onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') deleteRoll(roll.id, t); }}
-        aria-label={rollLabel(roll.summary, t)}>
-        <RollBody roll={roll} size={36} />
+        aria-label={rollLabel({roll, army}, t)}>
+        <RollBody roll={roll} army={army} size={36} />
       </button>
     </div>
   );
 }
 
-// The list for the open tab, and the Matchup | Classic switch.
+// The list for the open tab, each roll with its line on the army data,
+// and the Matchup | Classic switch.
 function useSavedList() {
   const t = useT();
   const saved = useAppState((s) => s.lists.saved);
   const mode = useAppState((s) => s.mode);
   const tab = useAppState((s) => s.ui.savedTab) ?? mode;
+  const shown = useArmyVersion();
+  /** @type {Row[]} */
+  const list = useMemo(() => saved.filter((r) => r.mode === tab).map((roll) => ({roll, army: rollArmyNote(roll.army, shown, VERSIONS, t)})),
+    [saved, tab, shown, t]);
   /** @param {string} m */
   const count = (m) => saved.filter((r) => r.mode === m).length;
   const tabs = (
@@ -97,7 +110,7 @@ function useSavedList() {
       ))}
     </div>
   );
-  return {saved, list: saved.filter((r) => r.mode === tab), tabs};
+  return {saved, list, tabs};
 }
 
 function SavedPhone() {
@@ -108,7 +121,7 @@ function SavedPhone() {
     <Page title={t('menu.savedRolls')} className="from-menu" onBack={back} action={<span className="note roll-count">{saved.length}</span>}>
       {tabs}
       <div className="roll-list">
-        {list.map((r) => <RollCard key={r.id} roll={r} swiped={swiped === r.id} />)}
+        {list.map((row) => <RollCard key={row.roll.id} {...row} swiped={swiped === row.roll.id} />)}
         {list.length > 0
           ? <span className="note roll-hint">{t('saved.hintPhone')}</span>
           : <span className="empty">{t('saved.empty')}</span>}
@@ -133,11 +146,11 @@ function SavedDialog() {
   return (
     <DeskDialog title={t('menu.savedRolls')} size="saved" head={tabs}>
       <div className="sd-list" onKeyDown={moveFocus}>
-        {list.map((r) => (
+        {list.map(({roll: r, army}) => (
           <div key={r.id} className={`drow ${r.mode}`}>
-            <button type="button" className="drow-load" aria-label={rollLabel(r.summary, t)} onClick={() => loadRoll(r.id)}
+            <button type="button" className="drow-load" aria-label={rollLabel({roll: r, army}, t)} onClick={() => loadRoll(r.id)}
               onKeyDown={(e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteRoll(r.id, t); } }}>
-              <RollBody roll={r} size={40} />
+              <RollBody roll={r} army={army} size={40} />
               <kbd className="drow-enter" aria-hidden="true">↵ {t('saved.load')}</kbd>
             </button>
             <button type="button" className="icon-btn drow-delete" aria-label={t('saved.deleteThis')} onClick={() => deleteRoll(r.id, t)}><TrashIcon /></button>

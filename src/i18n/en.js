@@ -248,6 +248,7 @@ export default {
   // chosen (a link's).
   'army.name': '{date} · {version}',
   'army.nameAt': '{date}, {time} UTC · {version}',
+  'army.dateAt': '{date}, {time} UTC',
   'army.date': '{day} {month} {year}',
   'army.months': 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec',
   'army.latest': 'Latest ({name})',
@@ -493,6 +494,7 @@ export default {
   'saved.deleteThis': 'Delete this roll',
   'saved.load': 'load',
   'saved.rollLabel': '{a} against {r}{setup}. Load this roll',
+  'saved.army': 'Army data: {name}',
   'saved.whichCalculator': 'Which calculator',
   'saved.empty': 'Nothing saved yet. Open the results and tap Save to keep a roll here.',
   'saved.hintPhone': 'Tap to load the whole setup · swipe left to delete',

@@ -17,12 +17,17 @@
 // as a line on the Matchup screen, with a button back to the player's own
 // choice: "Use latest", or the version they chose (V7 a); a link's version
 // gets that button in Settings too.
+// A saved Matchup roll records the version on screen (V5 a), and its row
+// names that version when it isn't the one on screen; loading the roll
+// keeps the one on screen, never switches to the roll's.
 import {tEn} from '../i18n/index.js';
+import {MODES} from './modes.js';
 
 /** @typedef {import('../types.js').ArmyVersion} ArmyVersion */
 /** @typedef {readonly [ArmyVersion, ...ArmyVersion[]]} Versions the build's, newest first */
 /** @typedef {Pick<import('../types.js').AppState, 'prefs'>} ChoiceState */
 /** @typedef {Pick<import('../types.js').AppState, 'prefs' | 'linkArmy'>} VisitState */
+/** @typedef {import('../types.js').RollArmy} RollArmy */
 /** @typedef {{label: string, action: import('../types.js').Action}} WayBack a button back to the player's own choice */
 /** @typedef {import('../types.js').Translator} Translator */
 
@@ -222,4 +227,46 @@ export function armyAbout(state, versions, t = tEn) {
   const {version} = armyVersion(state, versions);
   if (versions.length < 2) return {name: version.date, latest: null};
   return {name: versionName(version, versions, t), latest: version === versions[0] ? null : versionName(versions[0], versions, t)};
+}
+
+/**
+ * The version a roll saved now records (V5 a): the one on screen, a link's
+ * included, by its id, date and time. The Latest's id too, not "the
+ * Latest": once a release makes it an older version, its row says so. None
+ * for a Classic roll, which runs on no army data.
+ * @param {VisitState & Pick<import('../types.js').AppState, 'mode'>} state
+ * @param {Versions} versions
+ * @returns {RollArmy | undefined}
+ */
+export function rollArmy(state, versions) {
+  if (state.mode !== MODES.matchup) return undefined;
+  const {id, date, time} = armyVersion(state, versions).version;
+  return {id, date, time};
+}
+
+/**
+ * What a saved roll's row says of its army data (V5 a, Alex, 2026-12-25):
+ * the date of the version it was saved on, when that isn't `shown`, the
+ * version on screen (armyVersion), which loading the roll keeps, so its
+ * numbers can differ from those it was saved with. From what the roll
+ * recorded, so a version this build no longer lists is named too. With the
+ * time (UTC) when another version the build lists has the same date, on
+ * screen or not: versionName's twins, by date alone, as the row names no
+ * Corvus Belli version. The test copy, whose date is the live data's, by
+ * its name, and never as a twin (Alex, 2026-12-27). Null for a roll on
+ * `shown`, a Classic roll and one saved before rolls recorded their
+ * version.
+ * @param {RollArmy | undefined} army the roll's (SavedRoll army)
+ * @param {ArmyVersion} shown
+ * @param {Versions} versions
+ * @param {Translator} [t]
+ * @returns {string | null}
+ */
+export function rollArmyNote(army, shown, versions, t = tEn) {
+  if (!army || army.id === shown.id) return null;
+  const date = dayText(army.date, t);
+  const twin = versions.some((v) => v.id !== army.id && !v.testCopy && v.date === army.date);
+  const name = versions.some((v) => v.id === army.id && v.testCopy) ? t('army.testCopy')
+    : twin ? t('army.dateAt', {date, time: army.time}) : date;
+  return t('saved.army', {name});
 }

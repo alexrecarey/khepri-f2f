@@ -1,7 +1,9 @@
-// The results sheet's Save button: saves the current setup with a summary,
-// or removes it when it is already saved.
+// The results sheet's Save button: saves the current setup with a summary
+// and, for Matchup, the army data version on screen (state/rolls.js
+// rollToSave), or removes it when it is already saved.
 import {useMemo} from 'react';
-import {currentSetup, makeRoll, setupKey} from '../state/rolls.js';
+import {VERSIONS} from '../data/army.js';
+import {currentSetup, rollToSave, setupKey} from '../state/rolls.js';
 import {dispatch, getState, useAppState} from '../state/store.js';
 import {useT} from './i18n.jsx';
 
@@ -32,7 +34,7 @@ export default function useSaveRoll(summary, pending = false) {
           dispatch({type: 'deleteRoll', id: existing.id});
           dispatch({type: 'toast', text: t('saved.removed')});
         } else {
-          dispatch({type: 'saveRoll', roll: makeRoll({mode, setup: currentSetup(getState()), summary})});
+          dispatch({type: 'saveRoll', roll: rollToSave(getState(), summary, VERSIONS)});
           dispatch({type: 'toast', text: t('saved.saved')});
         }
       },
