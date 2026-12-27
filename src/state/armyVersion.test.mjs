@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, rollArmyNote, versionName, warmsLatest} from './armyVersion.js';
+import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, rollArmyNote, versionDateName, versionName, warmsLatest} from './armyVersion.js';
 import {scopeFor} from './actions.js';
 import {matchupView} from './matchupView.js';
 import {MODES} from './modes.js';
@@ -520,6 +520,18 @@ test('a version that shares its date with another the build lists adds its time 
   assert.equal(rollArmyNote(recordOf(copy), latest, VERSIONS), 'Army data: Test copy (preview only)');
   assert.equal(rollArmyNote(recordOf(copy), older, VERSIONS, tEs), 'Datos de Army: Copia de prueba (solo en vista previa)');
   assert.equal(rollArmyNote(recordOf(latest), copy, VERSIONS), 'Army data: 17 Dec 2026');
+});
+
+// A link's card on an older version (worker/linkCards.js) names it so too,
+// from the build's list.
+test('a listed version by its date alone, as a roll\'s row and a link\'s card name it: the time when another has its date; the test copy by its name', () => {
+  assert.equal(versionDateName(older, VERSIONS), '2 Dec 2026');
+  assert.equal(versionDateName(latest, VERSIONS), '17 Dec 2026');
+  assert.equal(versionDateName(older, VERSIONS, tEs), '2 dic 2026');
+  assert.equal(versionDateName(copy, VERSIONS), 'Test copy (preview only)');
+  const evening = {...older, id: '20261202T180000Z', time: '18:00'};
+  const twins = [latest, evening, older];
+  assert.deepEqual([versionDateName(older, twins), versionDateName(evening, twins)], ['2 Dec 2026, 09:00 UTC', '2 Dec 2026, 18:00 UTC']);
 });
 
 test('loading a roll keeps the version on screen, never the roll\'s: the choice and a link\'s version stay', () => {
