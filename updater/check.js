@@ -64,7 +64,7 @@ import {armyChangelog, versionRange} from '../src/pipeline/changelog.js';
 import {builtReport} from '../src/pipeline/report.js';
 import {LIVE, SnapshotIdSchema, buildSnapshot, liveSnapshot, openSnapshot, sameFile, snapshotId, snapshotKey, snapshotLanguage, snapshotTime, wholeSnapshots} from '../src/pipeline/snapshot.js';
 import {TimeSchema, VerdictSchema, message, reader, reportKey, stored} from './r2.js';
-import {rechecks, stoppedRecheck} from './recheck.js';
+import {lastHeard, recheckMailed, rechecks, stoppedRecheck, withErrorsSince} from './recheck.js';
 import {makeLive, openRelease, settle} from './release.js';
 import {changeSummary, reportMail, utcTime} from './report.js';
 import {stoppedMake} from './stoppedMake.js';
@@ -263,6 +263,9 @@ export const armyBucket = (r2) => ({
  *   re-check stopped: recheck.js); none when no build ran, in a report from before it, or with no version known
  * @property {import('./release.js').Release} [release] made live or held (release.js); none for a failed
  *   check, nor in a report from before auto-live
+ * @property {{report: string, added: string[], gone: string[]}} [errorsSince] a re-check whose checks still fail
+ *   (recheck.js): the lines of its problems new, and no longer reported, since those of reports/<report>.json, the
+ *   last heard of (lastHeard, errorChanges); none in a report from before it
  */
 /** @typedef {{subject: string, text: string}} Mail */
 
@@ -643,18 +646,22 @@ export async function check(io, {manual = false} = {}) {
       if (snapshot) {
         owed = id;
         report = await buildReport({id, checkedAt, baseline, changedFiles: changed}, snapshot);
-      } else if (base && io.code && io.now().getTime() - now.getTime() < RECHECK_BY_MS &&
-        rechecks(base.id, stored(VerdictSchema, await bucket.get(reportKey(base.id))), recheck, io.code, opened.log)) {
-        // Nothing new, and the newest snapshot failed with older code: built
-        // and checked again (recheck.js). Said before the build, so this
-        // version tries it once: stopped from here on, it is reported by the
-        // next check, never built again by this version. A state R2 doesn't
-        // take fails the check, untried.
-        /** @type {Recheck} */
-        const trying = {snapshot: base.id, code: io.code, at: checkedAt, passed: null};
-        await bucket.put(STATE, stateText({outcome: 'checking', snapshot: id}, trying));
-        recheck = trying;
-        report = {...await snapshotReport(io, {id, checkedAt, baseline, changedFiles: []}, base, null), outcome: 'recheck'};
+      } else if (base && io.code && io.now().getTime() - now.getTime() < RECHECK_BY_MS) {
+        const own = stored(VerdictSchema, await bucket.get(reportKey(base.id)));
+        if (rechecks(base.id, own, recheck, io.code, opened.log)) {
+          // Nothing new, and the newest snapshot failed with older code:
+          // built and checked again (recheck.js), its errors set against
+          // those last heard of. Said before the build, so this version
+          // tries it once: stopped from here on, it is reported by the next
+          // check, never built again by this version. R2 failing to read
+          // the errors, or to take the state, fails the check, untried.
+          const heard = await lastHeard(bucket, base.id, own, recheck);
+          /** @type {Recheck} */
+          const trying = {snapshot: base.id, code: io.code, at: checkedAt, passed: null};
+          await bucket.put(STATE, stateText({outcome: 'checking', snapshot: id}, trying));
+          recheck = trying;
+          report = withErrorsSince({...await snapshotReport(io, {id, checkedAt, baseline, changedFiles: []}, base, null), outcome: 'recheck'}, heard);
+        }
       }
     }
   } catch (e) {
@@ -673,10 +680,10 @@ export async function check(io, {manual = false} = {}) {
     ? await makeLive(io, opened, {...report, snapshot: report.snapshot}) : null;
   if (flip) report = {...report, release: flip.release};
   const mail = await putReport(bucket, report);
-  // A snapshot checked again whose checks still fail: the verdict is the
-  // one its email gave, so none is sent; the status page links the report
-  // (recheck.js).
-  const mailed = report.outcome !== 'recheck' || report.check?.passed === true;
+  // A snapshot checked again whose checks still fail with the errors last
+  // heard of: none is sent; the status page links the report (recheck.js
+  // recheckMailed).
+  const mailed = report.outcome !== 'recheck' || recheckMailed(report);
   const mailError = mailed ? await io.send(mail).then(() => null, message) : null;
   const rechecked = report.outcome === 'recheck' && recheck ? {...recheck, passed: report.check?.passed ?? null} : recheck;
   if (flip) await settle(io, flip);

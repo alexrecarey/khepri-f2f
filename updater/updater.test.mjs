@@ -19,7 +19,7 @@ import {BUILDS_QUEUE, EVENT_RETRIES, EVENT_RETRY_DELAY_MS, buildEvents} from './
 import {CHECKS_QUEUE, MAKE_DELAY_S, MAKE_TRIES, checksBatch, make} from './make.js';
 import {reportKey} from './r2.js';
 import {LIVE_LOG, SWITCH, readLive} from './release.js';
-import {changeSummary, mimeMessage} from './report.js';
+import {MAX_LINES, changeSummary, mimeMessage} from './report.js';
 import {SNAPSHOTS_PAGE, handle} from './status.js';
 
 const OLD_AT = '2026-12-17T15:56:16.834Z';
@@ -119,17 +119,21 @@ function dearer(by = 2) {
   return new Map([...SERVED, [factionPath('en', 101), JSON.stringify(file)]]);
 }
 
+/**
+ * buildSnapshot with what the checks say as `edit` leaves it.
+ * @param {(checked: {problems: string[], failed: string[]}) => {problems: string[], failed: string[]}} edit
+ * @returns {typeof import('../src/pipeline/snapshot.js').buildSnapshot}
+ */
+const checkedBuild = (edit) => async (get, snapshot) => {
+  const en = await snapshotLanguage(get, snapshot, 'en');
+  const compacted = compactArmy(en, {generatedAt: snapshot.manifest.fetchedAt});
+  return finishArmy(compacted, edit(armyInvariants(compacted.army)), en, (lang) => snapshotLanguage(get, snapshot, lang));
+};
 // A cut of the Army always fails the checks that need all of it
 // (src/pipeline/buildArmy.test.mjs): buildSnapshot past those, as a
 // release that passes.
 const WHOLE_ARMY = /is on no trooper any more|is not in the data any more/;
-/** @type {typeof import('../src/pipeline/snapshot.js').buildSnapshot} */
-const passingBuild = async (get, snapshot) => {
-  const en = await snapshotLanguage(get, snapshot, 'en');
-  const compacted = compactArmy(en, {generatedAt: snapshot.manifest.fetchedAt});
-  const checked = armyInvariants(compacted.army);
-  return finishArmy(compacted, {...checked, problems: checked.problems.filter((p) => !WHOLE_ARMY.test(p))}, en, (lang) => snapshotLanguage(get, snapshot, lang));
-};
+const passingBuild = checkedBuild((checked) => ({...checked, problems: checked.problems.filter((p) => !WHOLE_ARMY.test(p))}));
 // A Worker over its limits is stopped where it is: a build that never returns.
 const stoppedBuild = () => new Promise(() => {});
 
@@ -2608,6 +2612,7 @@ test('the status page lists every whole snapshot, newest first, a page at a time
 const V1 = 'aaaa1111-0000-4000-8000-000000000001';
 const V2 = 'bbbb2222-0000-4000-8000-000000000002';
 const V3 = 'cccc3333-0000-4000-8000-000000000003';
+const V4 = 'dddd4444-0000-4000-8000-000000000004';
 /** `n` days after AT, when that day's check runs. @param {number} n */
 const day = (n) => after(n * 24 * 3600_000);
 /** That check's id: a re-check's report has it. @param {number} n */
@@ -2717,19 +2722,22 @@ test('auto-live off: a release checked again that passes is reported and held, m
   assert.deepEqual([later.built, run2.mails, r2.keys.get(LIVE)], [[], [], OLD_LIVE]);
 });
 
-test('checks that still fail with the new version: reported with no email, as the verdict is the same; not checked again with that version, and a newer one tries again', async () => {
+test('checks that still fail with the new version, with the errors the release\'s email gave: reported with no email; not checked again with that version, and a newer one tries again', async () => {
   const r2 = await failedRelease();
-  // buildSnapshot itself: the checks still fail.
+  // buildSnapshot itself: the checks still fail, the same way.
   const run = quiet(r2, 1, V2);
   const state = await checked(run.io);
   assert.deepEqual(run.mails, []);
   const report = json(r2, reportKey(dayId(1)));
   assert.deepEqual([report.outcome, report.snapshot, report.code, report.check.passed, report.release], ['recheck', ID, V2, false, {made: false, held: 'checks', live: OLD}]);
+  assert.deepEqual([report.check.errors, report.errorsSince], [json(r2, reportKey(ID)).check.errors, {report: ID, added: [], gone: []}]);
   assert.equal(report.mail.subject, `${RECHECK_SUBJECT}, checks still FAIL`);
-  assert.match(report.mail.text, new RegExp(`\\nNot live: its checks do not pass\\. Production still builds ${OLD}\\.\\n\\nChecks: FAIL\\n {2}\\S`));
+  assert.match(report.mail.text, new RegExp(`\\nNot live: its checks do not pass\\. Production still builds ${OLD}\\.\\n\\n` +
+    `Its checks still fail with the same errors as in reports/${ID}\\.json\\.\\n\\nChecks: FAIL\\n {2}\\S`));
   assert.deepEqual(state, {checkedAt: day(1).toISOString(), outcome: 'unchanged', baseline: ID, snapshot: null, report: dayId(1), subject: report.mail.subject,
     mailError: null, unsent: [], recheck: {snapshot: ID, code: V2, at: day(1).toISOString(), passed: false}});
-  assert.match(await statusText(pages(r2, {at: day(1)}).pages), /by the check of 2026-12-23 05:23 UTC: its checks still fail, so no email was sent; a newer version checks it again\./);
+  assert.match(await statusText(pages(r2, {at: day(1)}).pages), new RegExp('by the check of 2026-12-23 05:23 UTC: its checks still fail, mailed only if its errors changed ' +
+    '\\(its report says which are new and which are no longer reported\\); a newer version checks it again\\.'));
   // V2 again: nothing built, nothing written but the state, nothing sent.
   const puts = r2.puts.length;
   const same = counting();
@@ -2740,6 +2748,149 @@ test('checks that still fail with the new version: reported with no email, as th
   const fixed = quiet(r2, 3, V3, {build: passingBuild});
   await check(fixed.io);
   assert.deepEqual([fixed.mails.map((m) => m.subject), r2.keys.get(LIVE)], [[`${RECHECK_SUBJECT}, checks pass, live in R2`], liveText(ID)]);
+});
+
+// The release's errors (buildSnapshot on a cut of the Army: WHOLE_ARMY's
+// problems, under one heading with their count, then what to do): a fix
+// that only half works teaches the rules the weapons, not the skills and
+// equipment.
+const WEAPONS_GONE = /is not in the data any more/;
+const heading = (/** @type {number} */ n) => `${n} problem(s) the calculator can't take yet:`;
+/** @param {string[]} problems */
+const halfFix = (problems) => problems.filter((p) => !WEAPONS_GONE.test(p));
+const halfFixed = checkedBuild((checked) => ({...checked, problems: halfFix(checked.problems)}));
+const CHANGED_SUBJECT = `${RECHECK_SUBJECT}, checks still FAIL, errors changed`;
+/** The release's errors, its problems and those about the weapons. @param {ReturnType<typeof fakeR2>} r2 */
+function releaseErrors(r2) {
+  /** @type {string[]} */
+  const found = json(r2, reportKey(ID)).check.errors;
+  const problems = found.slice(1, -1);
+  return {found, problems, weapons: problems.filter((line) => WEAPONS_GONE.test(line))};
+}
+const indented = (/** @type {string[]} */ lines) => lines.map((line) => `  ${line}`).join('\n');
+
+test('checks that still fail with other errors: mailed once, with the errors new and no longer reported, not live; the same errors with a newer version, in another order or counted again, are not mailed again; errors that come back are', async () => {
+  const r2 = await failedRelease();
+  const {found, problems, weapons} = releaseErrors(r2);
+  const n = problems.length;
+  // Its heading counts them: it changes with them, and is no error of its own.
+  assert.deepEqual([found[0], weapons.length > 0, n - weapons.length > 0, weapons.length <= MAX_LINES], [heading(n), true, true, true]);
+  const run = quiet(r2, 1, V2, {build: halfFixed});
+  const state = await checked(run.io);
+  const report = json(r2, reportKey(dayId(1)));
+  assert.deepEqual(report.errorsSince, {report: ID, added: [], gone: weapons});
+  assert.deepEqual(run.mails.map((m) => m.subject), [CHANGED_SUBJECT]);
+  assert.deepEqual(report.mail, run.mails[0]);
+  const {text} = run.mails[0];
+  assert.match(text, new RegExp(`^Snapshot ${ID} \\(raw/${ID}/ in R2 khepri-army\\) failed its checks with the army updater's code of then, and Corvus Belli still ` +
+    `serves it\\. The updater's code has changed since \\(version ${V2}\\), so it was built and checked again at 2026-12-23 05:23 UTC`));
+  assert.ok(text.includes(`\nNot live: its checks do not pass. Production still builds ${OLD}.\n\n` +
+    `Its checks still fail, with other errors than in reports/${ID}.json. New:\n  none\nNo longer reported:\n${indented(weapons)}\n` +
+    'To release it, teach the updater\'s code about the errors left'), text);
+  assert.ok(text.includes(`\n\nChecks: FAIL\n  ${heading(n - weapons.length)}\n`));
+  assert.doesNotMatch(text, /Live in R2|live\.json names/);
+  assert.deepEqual([r2.keys.get(LIVE), run.posted, state.report, state.subject, state.unsent, state.recheck],
+    [OLD_LIVE, [], dayId(1), CHANGED_SUBJECT, [], {snapshot: ID, code: V2, at: day(1).toISOString(), passed: false}]);
+  // V3: the same errors, in another order and one of them twice (its heading counts one more), against V2's: not mailed again.
+  const twice = checkedBuild((checked) => {
+    const left = halfFix(checked.problems).reverse();
+    return {...checked, problems: [...left, left[0]]};
+  });
+  const again = quiet(r2, 2, V3, {build: twice});
+  await check(again.io);
+  const reordered = json(r2, reportKey(dayId(2)));
+  assert.deepEqual([again.mails, reordered.errorsSince, reordered.check.errors[0]], [[], {report: dayId(1), added: [], gone: []}, heading(n - weapons.length + 1)]);
+  // V4 builds as V1 did: the weapons' errors come back, against the last heard of (V3's): mailed, nothing no longer reported.
+  const back = quiet(r2, 3, V4);
+  await check(back.io);
+  assert.deepEqual([back.mails.map((m) => m.subject), json(r2, reportKey(dayId(3))).errorsSince],
+    [[CHANGED_SUBJECT], {report: dayId(2), added: weapons, gone: []}]);
+  assert.ok(back.mails[0].text.includes(`than in reports/${dayId(2)}.json. New:\n${indented(weapons)}\nNo longer reported:\n  none\nTo release it`));
+});
+
+test('a re-check\'s report with no errorsSince (from before re-checks were mailed for their errors, which it never was) is not the errors last heard of: the snapshot\'s own are', async () => {
+  const r2 = await failedRelease();
+  const {weapons} = releaseErrors(r2);
+  await check(quiet(r2, 1, V2, {build: halfFixed}).io);
+  const {errorsSince: _, ...before} = json(r2, reportKey(dayId(1)));
+  r2.keys.set(reportKey(dayId(1)), JSON.stringify(before));
+  const run = quiet(r2, 2, V3, {build: halfFixed});
+  await check(run.io);
+  assert.deepEqual([run.mails.map((m) => m.subject), json(r2, reportKey(dayId(2))).errorsSince], [[CHANGED_SUBJECT], {report: ID, added: [], gone: weapons}]);
+});
+
+test('a re-check whose build throws, or one of its checks does: a failed check whose error is new, mailed once, not live; the same again with a newer version is not', async () => {
+  const thrown = 'Cannot read properties of undefined (reading \'units\')';
+  /** @type {[typeof passingBuild, string, boolean][]} */
+  const breaks = [
+    // Nothing checked: each problem is no longer reported, MAX_LINES of them listed.
+    [async () => { throw new TypeError(thrown); }, `The build stopped: ${thrown}`, true],
+    // Under a heading of its own: the line is new, not the heading.
+    [checkedBuild((checked) => ({...checked, failed: ['check findRowProblems could not run: rows is not iterable']})), '  - check findRowProblems could not run: rows is not iterable', false],
+  ];
+  for (const [build, line, stopped] of breaks) {
+    const r2 = await failedRelease();
+    const {problems} = releaseErrors(r2);
+    assert.ok(problems.length > MAX_LINES);
+    const run = quiet(r2, 1, V2, {build});
+    const state = await checked(run.io);
+    const report = json(r2, reportKey(dayId(1)));
+    assert.deepEqual([report.outcome, report.check.passed, report.release, report.errorsSince],
+      ['recheck', false, {made: false, held: 'checks', live: OLD}, {report: ID, added: [line], gone: stopped ? problems : []}], line);
+    // One email, the re-check's: no failed check's beside it.
+    assert.deepEqual(run.mails.map((m) => m.subject), [CHANGED_SUBJECT], line);
+    const gone = stopped ? `${indented(problems.slice(0, MAX_LINES))}\n  ... and ${problems.length - MAX_LINES} more (in the report)` : '  none';
+    assert.ok(run.mails[0].text.includes(`New:\n  ${line}\nNo longer reported:\n${gone}\nTo release it`), line);
+    assert.deepEqual([state.outcome, state.report, state.unsent, state.recheck?.passed, r2.keys.get(LIVE)], ['unchanged', dayId(1), [], false, OLD_LIVE], line);
+    // V3, the same code: the same error, not mailed again.
+    const again = quiet(r2, 2, V3, {build});
+    await check(again.io);
+    assert.deepEqual([again.mails, json(r2, reportKey(dayId(2))).errorsSince], [[], {report: dayId(1), added: [], gone: []}], line);
+  }
+});
+
+test('a re-check with other errors whose email fails: kept to send, and the next check sends it, once', async () => {
+  const r2 = await failedRelease();
+  const run = quiet(r2, 1, V2, {build: halfFixed, mailFails: new Error('Email Routing is down')});
+  const state = await checked(run.io);
+  assert.deepEqual([run.mails, state.report, state.unsent, state.mailError, state.recheck?.passed], [[], dayId(1), [dayId(1)], 'Email Routing is down', false]);
+  // The same version the next day: not checked again; the email sent.
+  const next = quiet(r2, 2, V2);
+  const sent = await checked(next.io);
+  assert.deepEqual([next.mails, sent.unsent, sent.mailError], [[json(r2, reportKey(dayId(1))).mail], [], null]);
+  assert.equal(next.mails[0].subject, CHANGED_SUBJECT);
+  const last = quiet(r2, 3, V2);
+  await check(last.io);
+  assert.deepEqual(last.mails, []);
+});
+
+test('after a re-check that was stopped, the errors last heard of are the snapshot\'s own; R2 failing to read the last re-check\'s fails the check before it tries the snapshot', async () => {
+  const r2 = await failedRelease();
+  void check(quiet(r2, 1, V2, {build: stoppedBuild}).io);
+  await until(() => json(r2, STATE).recheck?.code === V2);
+  const reported = quiet(r2, 2, V2);
+  await check(reported.io);
+  assert.deepEqual(reported.mails.map((m) => m.subject), [`${RECHECK_SUBJECT}, stopped before it finished`]);
+  // V3 fails as V1 did: the errors of ID's own report, not mailed.
+  const run = quiet(r2, 3, V3);
+  await check(run.io);
+  assert.deepEqual([run.mails, json(r2, reportKey(dayId(3))).errorsSince], [[], {report: ID, added: [], gone: []}]);
+  // V4 half fixes it, mailed; then V5 can't read V4's report: the check fails, untried, mailed as such; the next tries it, against V4's.
+  const fix = quiet(r2, 4, V4, {build: halfFixed});
+  await check(fix.io);
+  assert.deepEqual(fix.mails.map((m) => m.subject), [CHANGED_SUBJECT]);
+  const {get} = r2;
+  r2.get = async (key) => (key === reportKey(dayId(4)) ? Promise.reject(new Error('R2 is down')) : get(key));
+  const V5 = 'eeee5555-0000-4000-8000-000000000005';
+  const counter = counting();
+  const failing = quiet(r2, 5, V5, {build: counter.build});
+  const failed = await checked(failing.io);
+  assert.deepEqual([counter.built, failed.outcome, failed.recheck, failing.mails.map((m) => m.subject)],
+    [[], 'failed', {snapshot: ID, code: V4, at: day(4).toISOString(), passed: false}, ['Army data: the check of 2026-12-27 05:23 UTC failed']]);
+  r2.get = get;
+  const retried = quiet(r2, 6, V5, {build: halfFixed});
+  await check(retried.io);
+  assert.deepEqual([retried.mails, json(r2, reportKey(dayId(6))).errorsSince], [[], {report: dayId(4), added: [], gone: []}]);
 });
 
 test('a release whose report names no version (checked before versions were kept) is checked again once, by the first version that finds nothing new', async () => {
