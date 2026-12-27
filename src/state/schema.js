@@ -232,6 +232,16 @@ export const RollSummarySchema = v.object({
   fr: v.optional(v.nullable(v.number())),
 });
 
+// The army data version a Matchup roll was saved on (types.js RollArmy,
+// state/armyVersion.js rollArmy): its id, and its date and time (UTC) as
+// the build gave them, so that its row can name it once a later build no
+// longer lists it.
+export const RollArmySchema = v.object({
+  id: ArmyIdSchema,
+  date: v.pipe(v.string(), v.isoDate()),     // "2026-12-17"
+  time: v.pipe(v.string(), v.isoTime()),     // "15:56"
+});
+
 // A saved roll (types.js SavedRoll): the setup to load back and its summary.
 // The setup is any object here; its mode's schema reads it when it is
 // loaded or compared (rolls.js normalizeSetup).
@@ -241,6 +251,9 @@ export const SavedRollSchema = v.object({
   savedAt: v.fallback(v.number(), 0),
   setup: v.record(v.string(), v.unknown()),
   summary: RollSummarySchema,
+  // its army data version (Matchup); none on a Classic roll or one saved
+  // before rolls recorded it, and a bad one reads as none
+  army: v.optional(v.fallback(v.optional(RollArmySchema), undefined)),
 });
 
 const integer = v.pipe(v.number(), v.integer());

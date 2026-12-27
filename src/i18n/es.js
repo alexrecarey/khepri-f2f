@@ -243,6 +243,7 @@ export default {
 
   'army.name': '{date} · {version}',
   'army.nameAt': '{date}, {time} UTC · {version}',
+  'army.dateAt': '{date}, {time} UTC',
   'army.date': '{day} {month} {year}',
   'army.months': 'ene feb mar abr may jun jul ago sep oct nov dic',
   'army.latest': 'Última ({name})',
@@ -488,6 +489,7 @@ export default {
   'saved.deleteThis': 'Borrar esta tirada',
   'saved.load': 'cargar',
   'saved.rollLabel': '{a} contra {r}{setup}. Cargar esta tirada',
+  'saved.army': 'Datos de Army: {name}',
   'saved.whichCalculator': 'Qué calculadora',
   'saved.empty': 'Aún no hay nada guardado. Abre los resultados y pulsa Guardar para tener aquí una tirada.',
   'saved.hintPhone': 'Toca para cargar la tirada entera · desliza a la izquierda para borrar',

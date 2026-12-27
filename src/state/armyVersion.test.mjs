@@ -1,17 +1,19 @@
 // The army data version the Matchup side runs on (state/armyVersion.js):
 // which one loads, how it is named, the Settings choice, the Matchup
 // screen's line and About's; a share link's version, in its address and
-// for the visit it opens; and a setup on another version, which may lack
-// a unit, a weapon or a faction the setup names.
+// for the visit it opens; a saved roll's version, and its row's line; and
+// a setup on another version, which may lack a unit, a weapon or a faction
+// the setup names.
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, versionName, warmsLatest} from './armyVersion.js';
+import {LATEST, USE_CHOSEN, armyAbout, armyNotice, armySetting, armyVersion, chooseArmy, rollArmyNote, versionName, warmsLatest} from './armyVersion.js';
 import {scopeFor} from './actions.js';
 import {matchupView} from './matchupView.js';
 import {MODES} from './modes.js';
 import {reduce} from './reduce.js';
+import {currentSetup, rollToSave, setupKey} from './rolls.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {STORAGE_KEY, loadPersisted, savePersisted} from './storage.js';
 import {bootState} from './store.js';
@@ -406,6 +408,145 @@ test('Classic ignores a link\'s version: its links carry none, and one in a Clas
   for (const state of [{...initialState(), mode: MODES.basic, prefs: {army: older.id}}, {...initialState(), mode: MODES.basic, linkArmy: older.id}]) {
     assert.equal(armyOf(urlFromState(state, VERSIONS)), null);
   }
+});
+
+// ---- A saved roll's version (V5 a): recorded when it is saved, named on
+// its row when it isn't the one on screen, never loaded with the roll.
+
+/** A summary as the row shows it (rolls.js matchupRollSummary). */
+const SUMMARY = {a: 'Fennec · HMG', r: 'Zhanshi · Combi', ad: 'B4', rd: 'B1', setup: '8-16"', ap: '60%', rp: '30%'};
+/** The roll the Save button makes of `state` (ui/useSaveRoll.js). @param {import('../types.js').AppState} state @param {readonly [ArmyVersion, ...ArmyVersion[]]} [versions] */
+const saving = (state, versions = VERSIONS) => rollToSave(state, SUMMARY, versions, 1);
+/** The record of `v`. @param {ArmyVersion} v */
+const recordOf = ({id, date, time}) => ({id, date, time});
+/** A device's storage, empty. */
+const emptyDevice = () => {
+  const store = new Map();
+  return {store, storage: {getItem: (/** @type {string} */ k) => store.get(k) ?? null, setItem: (/** @type {string} */ k, /** @type {string} */ v) => { store.set(k, v); }}};
+};
+
+test('a Matchup roll records the version on screen by id, date and time: the Latest\'s id too, a chosen one, a link\'s; a Classic roll none', () => {
+  assert.deepEqual(saving(withSetup({})).army, {id: latest.id, date: '2026-12-17', time: '15:56'});
+  assert.deepEqual(saving(withSetup({army: older.id})).army, recordOf(older));
+  assert.deepEqual(saving(withSetup({army: copy.id})).army, recordOf(copy));
+  // A link's version, over the one chosen; a link without army= is the Latest's.
+  assert.deepEqual(saving(opening(copy.id, `${SETUP}&army=${older.id}`)).army, recordOf(older));
+  assert.deepEqual(saving(opening(older.id, SETUP)).army, recordOf(latest));
+  // A choice the build no longer lists: the Latest is on screen.
+  assert.deepEqual(saving(withSetup({army: GONE})).army, recordOf(latest));
+  // One version: its id, so a later build that adds one can tell.
+  assert.deepEqual(saving(withSetup({}), ONE).army, recordOf(latest));
+  const classic = saving({...withSetup({army: older.id}), mode: MODES.basic});
+  assert.equal(classic.army, undefined);
+  assert.equal('army' in classic, false, 'no key for a Classic roll');
+});
+
+test('a roll keeps its version through the device: saved, read back, saved again; one saved before rolls recorded it reads as before', () => {
+  const {store, storage} = emptyDevice();
+  const roll = saving(withSetup({army: older.id}));
+  const old = {id: 'old', mode: MODES.matchup, savedAt: 1, setup: {A: fennec, B: zhanshi, rangeCm: 40}, summary: SUMMARY};
+  const classic = saving({...withSetup({}), mode: MODES.basic});
+  savePersisted(storage, {...initialState(), lists: {...initialState().lists, saved: [roll, old, classic]}});
+  const back = loadPersisted(storage).lists.saved;
+  assert.deepEqual(back, [roll, old, classic]);
+  assert.equal('army' in back[1], false);
+  // Saved again as read: the same text.
+  const text = store.get(STORAGE_KEY);
+  savePersisted(storage, {...initialState(), lists: {...initialState().lists, saved: back}});
+  assert.equal(store.get(STORAGE_KEY), text);
+});
+
+test('a version that can\'t be read reads as none, and the roll and the others are kept', () => {
+  const {store, storage} = emptyDevice();
+  const roll = saving(withSetup({army: older.id}));
+  const {army: _, ...rest} = roll;
+  const bad = [null, 'x', 42, {}, {id: older.id}, {...recordOf(older), date: '2 Dec 2026'}, {...recordOf(older), time: '9am'}, {...recordOf(older), id: 'x'.repeat(33)}, {...recordOf(older), id: 7}];
+  store.set(STORAGE_KEY, JSON.stringify({v: 1, lists: {saved: [...bad.map((army, i) => ({...rest, id: `r${i}`, army})), roll]}}));
+  const back = loadPersisted(storage).lists.saved;
+  assert.deepEqual(back.map((r) => r.id), [...bad.map((_, i) => `r${i}`), roll.id]);
+  for (const [i, r] of back.slice(0, -1).entries()) {
+    assert.equal(r.army, undefined, JSON.stringify(bad[i]));
+    assert.deepEqual({...r, army: undefined}, {...rest, id: `r${i}`, army: undefined});
+    assert.equal(rollArmyNote(r.army, latest, VERSIONS), null);
+  }
+  assert.deepEqual(back.at(-1), roll);
+});
+
+test('the row names the roll\'s version by its date when it isn\'t the one on screen; nothing when it is, for a Classic roll or one saved before', () => {
+  assert.equal(rollArmyNote(recordOf(older), latest, VERSIONS), 'Army data: 2 Dec 2026');
+  assert.equal(rollArmyNote(recordOf(older), latest, VERSIONS, tEs), 'Datos de Army: 2 dic 2026');
+  assert.equal(rollArmyNote(recordOf(latest), older, VERSIONS), 'Army data: 17 Dec 2026');
+  for (const v of [latest, older, copy]) assert.equal(rollArmyNote(recordOf(v), v, VERSIONS), null, v.id);
+  assert.equal(rollArmyNote(undefined, older, VERSIONS), null);
+  assert.equal(rollArmyNote(saving({...withSetup({}), mode: MODES.basic}).army, older, VERSIONS), null);
+});
+
+test('a roll saved on the Latest shows its date once a release makes it an older version, and none while it is the Latest', () => {
+  const roll = saving(withSetup({}));
+  assert.equal(rollArmyNote(roll.army, armyVersion(withSetup({}), VERSIONS).version, VERSIONS), null);
+  // The next build: a newer Latest; the roll's is listed as older.
+  const newer = {id: '20270110T080000Z', date: '2027-01-10', time: '08:00', version: '7.27010.320'};
+  const later = /** @type {[ArmyVersion, ...ArmyVersion[]]} */ ([newer, {...latest, files: FILES}, older]);
+  assert.equal(rollArmyNote(roll.army, armyVersion(withSetup({}), later).version, later), 'Army data: 17 Dec 2026');
+  // The player who picks that version in Settings sees none again.
+  assert.equal(rollArmyNote(roll.army, armyVersion(withSetup({army: latest.id}), later).version, later), null);
+});
+
+test('a version this build no longer lists is named by the date the roll recorded, never by its id', () => {
+  const gone = {id: GONE, date: '2026-11-01', time: '09:00'};
+  assert.equal(rollArmyNote(gone, latest, VERSIONS), 'Army data: 1 Nov 2026');
+  assert.equal(rollArmyNote(gone, latest, VERSIONS, tEs), 'Datos de Army: 1 nov 2026');
+  assert.equal(rollArmyNote(gone, latest, ONE), 'Army data: 1 Nov 2026');
+  // A version that isn't a snapshot (a dev server's fixture), unlisted too.
+  assert.equal(rollArmyNote({id: 'fixture', date: '2026-12-10', time: '12:00'}, latest, VERSIONS), 'Army data: 10 Dec 2026');
+});
+
+test('a version that shares its date with another the build lists adds its time (UTC), on screen or not; the test copy goes by its name and makes no twin', () => {
+  // Saved on the morning of the Latest's day, on a version no longer listed.
+  const morning = {id: '20261217T090000Z', date: '2026-12-17', time: '09:00'};
+  assert.equal(rollArmyNote(morning, latest, VERSIONS), 'Army data: 17 Dec 2026, 09:00 UTC');
+  assert.equal(rollArmyNote(morning, latest, VERSIONS, tEs), 'Datos de Army: 17 dic 2026, 09:00 UTC');
+  assert.equal(rollArmyNote(morning, older, VERSIONS), 'Army data: 17 Dec 2026, 09:00 UTC');
+  // Two listed versions of one day, neither on screen, read apart.
+  const evening = {...older, id: '20261202T180000Z', time: '18:00'};
+  const twins = /** @type {[ArmyVersion, ...ArmyVersion[]]} */ ([latest, evening, older]);
+  assert.equal(rollArmyNote(recordOf(older), latest, twins), 'Army data: 2 Dec 2026, 09:00 UTC');
+  assert.equal(rollArmyNote(recordOf(evening), latest, twins), 'Army data: 2 Dec 2026, 18:00 UTC');
+  assert.equal(rollArmyNote(recordOf(evening), older, twins), 'Army data: 2 Dec 2026, 18:00 UTC');
+  // Alone on its day, the date alone.
+  assert.equal(rollArmyNote(recordOf(older), latest, VERSIONS), 'Army data: 2 Dec 2026');
+  assert.equal(rollArmyNote(morning, older, /** @type {[ArmyVersion]} */ ([older])), 'Army data: 17 Dec 2026');
+  // The test copy by its name; on screen, it makes no twin of the Latest's day.
+  assert.equal(rollArmyNote(recordOf(copy), latest, VERSIONS), 'Army data: Test copy (preview only)');
+  assert.equal(rollArmyNote(recordOf(copy), older, VERSIONS, tEs), 'Datos de Army: Copia de prueba (solo en vista previa)');
+  assert.equal(rollArmyNote(recordOf(latest), copy, VERSIONS), 'Army data: 17 Dec 2026');
+});
+
+test('loading a roll keeps the version on screen, never the roll\'s: the choice and a link\'s version stay', () => {
+  const roll = saving(withSetup({army: older.id}));
+  for (const state of [withSetup({}), withSetup({army: copy.id}), opening(copy.id, `${SETUP}&army=${older.id}`), opening(undefined, `${SETUP}&army=${copy.id}`)]) {
+    const before = {...state, lists: {...state.lists, saved: [roll]}};
+    const loaded = reduce({...before, matchup: initialState().matchup}, {type: 'loadRoll', id: roll.id});
+    assert.deepEqual(loaded.matchup, roll.setup);
+    assert.deepEqual(loaded.prefs, before.prefs);
+    assert.equal(loaded.linkArmy, before.linkArmy);
+    assert.equal(armyVersion(loaded, VERSIONS).version, armyVersion(before, VERSIONS).version);
+    assert.deepEqual(loaded.lists.saved, [roll], 'the roll keeps its version');
+  }
+});
+
+// The Save button (ui/useSaveRoll.js): on a setup already saved, a tap
+// removes that roll; on one that isn't, it saves rollToSave's.
+test('a roll loaded on another version shows as saved; a tap removes it, and the next saves it with the version on screen', () => {
+  const first = saving(withSetup({army: older.id}));
+  let state = reduce({...withSetup({}), matchup: initialState().matchup, lists: {...initialState().lists, saved: [first]}}, {type: 'loadRoll', id: first.id});
+  assert.equal(setupKey(state.mode, currentSetup(state)), setupKey(first.mode, first.setup), 'the same roll: shown as saved');
+  state = reduce(state, {type: 'deleteRoll', id: first.id});
+  assert.deepEqual(state.lists.saved, []);
+  state = reduce(state, {type: 'saveRoll', roll: rollToSave(state, SUMMARY, VERSIONS)});
+  assert.equal(state.lists.saved.length, 1);
+  assert.deepEqual(state.lists.saved[0].army, recordOf(latest));
+  assert.equal(rollArmyNote(state.lists.saved[0].army, armyVersion(state, VERSIONS).version, VERSIONS), null);
 });
 
 // ---- A setup on another version: the test copy of the fixture

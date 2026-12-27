@@ -41,7 +41,8 @@ engine-rs/     the engine's Rust source (on icepool-rs) and its tests (`cargo
 src/state/     the state document: schema, pure reducer, store, URL / history /
                storage sync, and the views: matchupView (what the Matchup
                screen shows), pickerView (what the picker shows of a unit),
-               armyVersion (which army data version loads, and its name)
+               armyVersion (which army data version loads, its name, and the
+               one a saved roll records)
 src/results/   the engine's result as the card shows it: summary.js (wounds per
                order, the bars, the wound shades), headline.js (the big number);
                pure, read by the UI and by the Worker's share card

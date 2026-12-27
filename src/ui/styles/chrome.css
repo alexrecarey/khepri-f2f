@@ -49,6 +49,8 @@
 .roll-weapon { font-weight: 400; color: var(--muted); }
 .roll-vs { color: var(--faint); font-weight: 400; }
 .roll-setup { font-size: 12px; color: var(--muted); }
+/* The army data a roll was saved on, when it isn't the one on screen. */
+.roll-army { font-size: 12px; color: var(--faint); }
 
 /* Desktop dialogs (DeskDialog.jsx): Saved rolls, Settings, About. */
 .desk-dialog { position: fixed; z-index: 30; left: 50%; top: max(24px, 10dvh); transform: translateX(-50%); max-height: min(720px, calc(100dvh - 48px));
@@ -67,7 +69,7 @@
 .drow-load:focus-visible { outline: 2px solid var(--text-2); outline-offset: -2px; }
 .drow-load .roll-crests, .drow-load .roll-classic { flex-grow: 1; }
 .drow-load .roll-who { font-size: 15px; }
-.drow-load .roll-setup { font-size: 13px; }
+.drow-load .roll-setup, .drow-load .roll-army { font-size: 13px; }
 .drow-enter { visibility: hidden; flex-shrink: 0; }
 .drow-load:focus-visible .drow-enter { visibility: visible; }
 .drow-delete { color: var(--danger); visibility: hidden; flex-shrink: 0; }

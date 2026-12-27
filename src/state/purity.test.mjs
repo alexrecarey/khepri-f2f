@@ -1,21 +1,22 @@
 // Run with: yarn test:js
 // The state document and the army data are never written to: every reducer
 // action, the army-reading action creators, the matchup derivation, the
-// weapon names, the army data version's choice and names (a link's and the
-// address's too), the army invariants, the army data pipeline (and on a
-// snapshot) and the search indexes run on deep-frozen inputs, where a write
-// throws.
+// weapon names, the army data version's choice and names (a link's, the
+// address's and a saved roll's too), the army invariants, the army data
+// pipeline (and on a snapshot) and the search indexes run on deep-frozen
+// inputs, where a write throws.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {deepFreeze} from '../lib/deepFreeze.js';
 import {openPicker, pickTrooper, pickerSide, setUpgrade} from './actions.js';
 import {matchupView} from './matchupView.js';
-import {armyAbout, armyNotice, armySetting, armyVersion, versionName, warmsLatest} from './armyVersion.js';
+import {armyAbout, armyNotice, armySetting, armyVersion, rollArmy, rollArmyNote, versionName, warmsLatest} from './armyVersion.js';
 import {failed, loaded as loadedKey, needsLoad, retried, versionShown, wanting} from '../data/lazyState.js';
 import {pinnedFiles} from '../data/keepPinned.js';
 import {versionLoaders} from '../data/versionLoaders.js';
 import {reduce} from './reduce.js';
+import {rollToSave} from './rolls.js';
 import {urlFromState} from './url.js';
 import {EMPTY_SIDE, initialState} from './schema.js';
 import {MODES} from './modes.js';
@@ -31,8 +32,10 @@ import {searchIndex} from '../search/indexes.js';
 const army = deepFreeze(loaded);
 const fennec = {...EMPTY_SIDE, unitId: 10, factionId: 101, groupId: 1, optionId: 2, weaponKey: 'w1', ftSize: 3};
 const zhanshi = {...EMPTY_SIDE, unitId: 20, factionId: 201, groupId: 1, optionId: 1, weaponKey: 'none', inCover: true};
-// A summary of the day it was saved: a deliberately partial fixture.
-const roll = /** @type {import('../types.js').SavedRoll} */ ({id: 'r1', mode: MODES.matchup, savedAt: 1, setup: {A: fennec, B: zhanshi, rangeCm: 40}, summary: /** @type {import('../types.js').RollSummary} */ ({a: 'A', r: 'B'})});
+// A summary of the day it was saved: a deliberately partial fixture. Saved
+// on an older army data version.
+const roll = /** @type {import('../types.js').SavedRoll} */ ({id: 'r1', mode: MODES.matchup, savedAt: 1, setup: {A: fennec, B: zhanshi, rangeCm: 40}, summary: /** @type {import('../types.js').RollSummary} */ ({a: 'A', r: 'B'}),
+  army: {id: '20261202T090000Z', date: '2026-12-02', time: '09:00'}});
 
 // A state with every slice filled: picker open two screens deep, a split
 // range, saved rolls, recents and scopes, a link's army data version.
@@ -184,7 +187,7 @@ test('searchIndex never writes to the army or the names', () => {
 
 // The build's list of army data versions (virtual:army-versions) and the
 // choice in Settings: read, never written to.
-test('the army data version\'s choice, names, Settings, Matchup line, About, address and the files kept offline never write to the state or the list', () => {
+test('the army data version\'s choice, names, Settings, Matchup line, About, address, a saved roll\'s and the files kept offline never write to the state or the list', () => {
   const files = {core: '/army/x/core.json', names: {en: '/army/x/names.en.json'}, search: {en: '/army/x/search.en.json'}};
   /** @type {[import('../types.js').ArmyVersion, ...import('../types.js').ArmyVersion[]]} */
   const list = [
@@ -207,8 +210,16 @@ test('the army data version\'s choice, names, Settings, Matchup line, About, add
     assert.deepEqual(pinnedFiles(state, versions, 'es'), pinnedFiles(fresh, list, 'es'), what);
     assert.equal(urlFromState(state, versions), urlFromState(fresh, list), what);
     assert.equal(warmsLatest(state, versions), warmsLatest(fresh, list), what);
+    assert.deepEqual(rollArmy(state, versions), rollArmy(fresh, list), what);
+    // The roll Save makes (its id is random).
+    assert.deepEqual({...rollToSave(state, roll.summary, versions, 1), id: ''}, {...rollToSave(fresh, roll.summary, list, 1), id: ''}, what);
   }
-  for (const [i, version] of versions.entries()) assert.equal(versionName(version, versions), versionName(list[i], list));
+  // Each version on screen, against a roll saved on each, and on one no longer listed.
+  const records = [...list.map(({id, date, time}) => ({id, date, time})), {id: '20261101T090000Z', date: '2026-11-01', time: '09:00'}];
+  for (const [i, version] of versions.entries()) {
+    assert.equal(versionName(version, versions), versionName(list[i], list));
+    for (const army of records) assert.equal(rollArmyNote(deepFreeze(structuredClone(army)), version, versions), rollArmyNote(army, list[i], list), `${army.id} on ${version.id}`);
+  }
 });
 
 test('the army data\'s load steps (data/lazyState.js) never write to the state they step from', () => {
