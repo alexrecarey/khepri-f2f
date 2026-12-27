@@ -6,14 +6,17 @@
 // and that way back too when it loads another version.
 // A screen reader hears the line from a status region that is always there
 // (one inserted with its text already in is skipped by some), so the line
-// itself is hidden from it but for its button. The way back takes the line
-// away, button and all: the focus moves to the screen it was on.
+// itself is hidden from it but for its button; on a phone or a tablet, a
+// line changed from Settings is said once the screen is back
+// (useStatusText.js). The way back takes the line away, button and all: the
+// focus moves to the screen it was on.
 import {useMemo} from 'react';
 import {VERSIONS} from '../data/army.js';
 import {armyNotice} from '../state/armyVersion.js';
 import {dispatch, useAppState} from '../state/store.js';
 import LoadFailed from './LoadFailed.jsx';
 import {useT} from './i18n.jsx';
+import useStatusText from './useStatusText.js';
 
 /** @param {import('../types.js').Action} action */
 const goBack = (action) => /** @param {import('react').MouseEvent<HTMLButtonElement>} e */ (e) => {
@@ -30,9 +33,10 @@ export default function ArmyNotice({error, loading, onRetry}) {
   const notice = useMemo(() => armyNotice({prefs, linkArmy}, VERSIONS, t, loading), [prefs, linkArmy, t, loading]);
   const back = useMemo(() => ({label: notice.back.label, onClick: goBack(notice.back.action)}), [notice]);
   const line = error ? null : notice.text;
+  const said = useStatusText(line);
   return (
     <>
-      <div className="vh" role="status">{line}</div>
+      <div className="vh" role="status">{said}</div>
       {error
         ? <LoadFailed what={notice.what} onRetry={onRetry} back={notice.leave ? back : undefined} />
         : line && (

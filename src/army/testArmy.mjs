@@ -13,3 +13,17 @@ export const army = JSON.parse(readFileSync(new URL('./army.json', import.meta.u
  * @param {string} isc
  */
 export const unitByIsc = (isc) => /** @type {import('../types.js').UnitRow} */ (army.units.find((u) => u.isc.startsWith(isc)));
+
+// Tohaa (801), the vanilla faction, its sectorials and the units only they
+// field, gone: an older release that hadn't it, say.
+export const TOHAA = 801;
+const tohaaGone = new Set(Object.values(army.factions).filter((f) => f.parent === TOHAA).map((f) => f.id));
+/** @type {import('../types.js').Army} */
+export const withoutTohaa = {
+  ...army,
+  factions: Object.fromEntries(Object.entries(army.factions).filter(([id]) => !tohaaGone.has(Number(id)))),
+  units: army.units.flatMap((u) => {
+    const inFactions = u.inFactions.filter((id) => !tohaaGone.has(id));
+    return inFactions.length ? [{...u, inFactions, byFaction: Object.fromEntries(Object.entries(u.byFaction).filter(([id]) => !tohaaGone.has(Number(id))))}] : [];
+  }),
+};

@@ -9,7 +9,9 @@
 // - A failure is dropped when the key changes away from it, so choosing
 //   that key again loads it again (an army data version that failed
 //   offline, then chosen again once online).
-// - An error shows only for its own key.
+// - An error shows only for its own key, and only while its value isn't in:
+//   one loaded meanwhile by another use of the loaders (Settings loading
+//   the trooper list the Matchup screen failed on) takes its place.
 // - A version's data shows only that version's: never another's, whose
 //   units and stats aren't this one's. Its data in another language stays
 //   on screen while this language loads; data already in memory shows at
@@ -77,8 +79,8 @@ const shown = (s, key) => ({value: s.value, valueKey: s.valueKey, error: s.error
 /**
  * What useVersion shows of one version in one language (`key`, one of
  * `loaders`'): its value if it is in memory, else this version's in
- * another language, else null; its error; and `loading` while its value
- * isn't in and hasn't failed.
+ * another language, else null; its error while its value isn't in; and
+ * `loading` while its value isn't in and hasn't failed.
  * @template T
  * @param {LazyState<T>} s
  * @param {string} key
@@ -92,7 +94,7 @@ export function versionShown(s, key, loaders, enabled) {
   const ready = valueKey === key ? {value: /** @type {T} */ (value)} : loaders.peek(key);
   return {
     value: ready ? ready.value : loaders.owns(valueKey) ? value : null,
-    error,
+    error: ready ? null : error,
     loading: enabled && !ready && !hasFailed,
   };
 }

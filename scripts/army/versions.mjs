@@ -71,13 +71,16 @@ export const VERSIONS_CACHE = {
  * Corvus Belli's version of the data as a version's name writes it: the
  * one its armies agree on, or the lowest and highest with the start they
  * share written once ("7.26351.308–309"), short enough for a phone's
- * select.
+ * select. Ends with a different number of parts are written in full
+ * ("7.26351–7.26351.1", not "7.26351–1"), as what follows the dash stands
+ * for the same number of parts at the end (Alex, 2026-12-28).
  * @param {[string, string]} bounds pipeline/changelog.js versionBounds
  */
 export function shortRange([low, high]) {
   if (low === high) return low;
   const lows = low.split('.');
   const highs = high.split('.');
+  if (lows.length !== highs.length) return `${low}–${high}`;
   let shared = 0;
   while (shared < highs.length - 1 && lows[shared] === highs[shared]) shared += 1;
   return `${low}–${highs.slice(shared).join('.')}`;

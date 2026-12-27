@@ -58,6 +58,19 @@ test('an error shows only for its own key: a version that failed doesn\'t show i
   assert.equal(versionShown(down, latest.key('en'), latest, true).error, null);
 });
 
+// Offline, the Matchup screen's trooper list fails; online, Settings loads
+// it with the same loaders. The Matchup screen shows the list, without the
+// failure's line above it.
+test('a value loaded by another use of the loaders takes the place of its kept error', async () => {
+  const loaders = versionLoaders(OLDER, byLang(OLDER));
+  const key = loaders.key('en');
+  const down = failed(EMPTY, key, OFFLINE);
+  assert.equal(render(down, key, loaders).error, OFFLINE, 'shown while nothing has loaded it');
+  await loaders.load(key);
+  const view = render(down, key, loaders);
+  assert.deepEqual([view.value, view.error, view.loading, view.load], [`${OLDER.id} army in en`, null, false, false]);
+});
+
 // Offline: the older version fails; Use latest; online again, the older
 // version chosen again loads at once, not after Try again.
 test('a version that failed loads again when chosen again after another, with no Try again', () => {
