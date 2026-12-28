@@ -30,7 +30,8 @@ import {HEADLINES} from '../results/headline.js';
 
 /**
  * The share card, as CardSchema below reads it: the headline kind, whether
- * it fell back (not face to face), the range band and both sides.
+ * it fell back (not face to face), the range band, an older version's army
+ * data and both sides.
  * @typedef {import('valibot').InferOutput<typeof CardSchema>} Card
  */
 /**
@@ -44,6 +45,12 @@ export const CARD_PARAM = 'card';
 export const LINK_HEADLINE = 'wound';
 export const SHARE_PATH = '/s';
 const MAX_TEXT = 60;
+// How many characters of the image's bottom line go on one line
+// (footerLines). In IBM Plex Sans at 32 px (worker/card.js), any real line
+// (ranges, zones, Not face to face, a version's date and time) of up to 70
+// characters fits the 1072 px between the card's paddings, measured with
+// the font (2026-12-27); at 66 the widest is 983 px.
+export const FOOTER_CHARS = 66;
 
 // Hand-written links get the same treatment as real ones: anything missing,
 // too long or the wrong type is dropped, never trusted.
@@ -68,8 +75,8 @@ const CardSchema = v.object({
   nf: v.fallback(v.boolean(), false),    // not face to face (headline fell back)
   x: text,                               // range band
   // The army data version: none on the Latest's card, so its JSON, and so
-  // its image URL, stay as they were.
-  ad: v.fallback(v.optional(cut), undefined),
+  // its image URL, stay as they were. An empty one is none.
+  ad: v.fallback(v.optional(v.pipe(cut, v.transform((s) => s || undefined))), undefined),
   a: CardSideSchema,
   b: CardSideSchema,
 });
@@ -127,9 +134,9 @@ const versionNote = (card) => card.ad && `army data ${card.ad}`;
 // Under the two numbers on the image: the range, why the headline is not
 // the one the player chose, and an older version's army data, on one line
 // (Alex, 2026-12-27). When the version would make it longer than `chars`
-// (what fits: worker/card.js), the version goes whole on a line of its own,
-// under the rest, rather than wrap inside its date (proposed by Claude,
-// 2026-12-27, awaiting Alex). A card without a version keeps its one line.
+// (what fits: FOOTER_CHARS), the version goes whole on a line of its own,
+// under the rest, rather than wrap inside its date (Alex, 2026-12-28).
+// A card without a version keeps its one line.
 /**
  * @param {Card} card
  * @param {number} chars
@@ -144,8 +151,7 @@ export function footerLines(card, chars) {
 
 // The preview's words (canvas ShareText, T1): names in the title, the numbers
 // first in the description, then range and both sides' weapons and
-// situations, then the army data version (proposed by Claude, 2026-12-27,
-// awaiting Alex).
+// situations, then the army data version (Alex, 2026-12-28).
 /** @param {Card} card */
 export const previewTitle = (card) => `${card.a.u} vs ${card.b.u}`;
 /** @param {Card} card */
