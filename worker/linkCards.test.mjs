@@ -14,6 +14,7 @@ import {army} from '../src/army/testArmy.mjs';
 import {TEST_COPY, testCopyFiles} from '../scripts/army/testCopy.mjs';
 import {TURN_MS, WAIT_MS, linkCards} from './linkCards.js';
 import {cardFromSetup} from './setupCard.js';
+import {decodeCard} from '../src/share/card.js';
 
 initSync({module: readFileSync(new URL('../src/engine/wasm/khepri_engine_bg.wasm', import.meta.url))});
 
@@ -33,9 +34,9 @@ const INDEX = '<!doctype html><title>Infinity the Calculator</title>';
 const PAGE = new URL(`https://infinitythecalculator.com/s${FUSILIERS}`);
 
 // The build's list: the Latest (`fixture`, the Worker's own copy), then
-// two older versions, `copy` and `old` (the fixture again), each with its
-// files under /army/<id>/: Spanish names listed first, so that English is
-// taken by name, not by place.
+// two older versions, `copy` (of the Latest's day) and `old` (the fixture
+// again), each with its files under /army/<id>/: Spanish names listed
+// first, so that English is taken by name, not by place.
 /** @param {string} id */
 const filesOf = (id) => ({
   core: `/army/${id}/core.0000.json`,
@@ -46,9 +47,16 @@ const COPY = filesOf('copy');
 const OLD = filesOf('old');
 const VERSIONS = [
   {id: 'fixture', date: '2026-12-17', time: '15:56', version: '7.26351.308'},
-  {id: 'copy', date: '2026-12-17', time: '15:56', version: '7.26351.308', files: COPY},
+  {id: 'copy', date: '2026-12-17', time: '18:30', version: '7.26351.308', files: COPY},
   {id: 'old', date: '2026-12-02', time: '09:00', version: '7.26341.300', files: OLD},
 ];
+// How each older version's card names it (Card ad): the copy with its time,
+// as it shares the Latest's date.
+const COPY_NAME = '17 Dec 2026, 18:30 UTC';
+const OLD_NAME = '2 Dec 2026';
+// The card for search on the copy, as linkCards.js gives it.
+/** @param {string} search */
+const onCopy = (search) => ({.../** @type {import('../src/share/card.js').Card} */ (cardFromSetup(search, copy, runEngine)), ad: COPY_NAME});
 
 // The time for the tests that need it: a pause moves it on by its length
 // (whoever pauses), then lets everything else run.
@@ -71,11 +79,15 @@ async function until(done) {
 // them: each file as JSON, and index.html for any other path. Each path
 // asked for is logged (`log`, with what the engine is asked: the turns),
 // and so is each request (`requests`); `gone` files answer index.html, and
-// a `held` file answers only once it is let go.
-/** @param {{now?: () => number, wait?: (ms: number) => Promise<unknown>}} [clock] */
-function site(clock) {
+// a `held` file answers only once it is let go. `versions`: the build's
+// list, VERSIONS unless a test lists the same files otherwise.
+/**
+ * @param {{now?: () => number, wait?: (ms: number) => Promise<unknown>}} [clock]
+ * @param {import('../src/types.js').ArmyVersion[]} [versions]
+ */
+function site(clock, versions = VERSIONS) {
   /** @type {Map<string, unknown>} */
-  const files = new Map([[VERSIONS_LIST, VERSIONS]]);
+  const files = new Map([[VERSIONS_LIST, versions]]);
   for (const [at, data] of /** @type {const} */ ([[COPY, copy], [OLD, army]])) {
     const {core, names} = splitNames(data);
     files.set(at.core, core).set(at.names.en, names).set(at.names.es, SPANISH);
@@ -135,13 +147,34 @@ test('a link on an older version gets the card that version\'s army gives, in En
   const latest = await card(FUSILIERS);
   const older = await card(`${FUSILIERS}&army=copy`);
   assert.deepEqual(latest, cardFromSetup(FUSILIERS, army, runEngine));
-  assert.deepEqual(older, cardFromSetup(FUSILIERS, copy, runEngine));
+  assert.deepEqual(older, onCopy(FUSILIERS));
   // BS 12 -> 15 on the copy.
   assert.deepEqual([latest?.a.n, latest?.b.n], ['72.2%', '22.5%']);
   assert.deepEqual([older?.a.n, older?.b.n, older?.a.u], ['83.4%', '13.3%', 'Fusiliers']);
   assert.deepEqual(asked(), [VERSIONS_LIST, COPY.core, COPY.names.en], 'English names, never the Spanish listed first');
   // `old` is the fixture's data under its own files: the Latest's numbers.
-  assert.deepEqual(await card(`${FUSILIERS}&army=old`), latest);
+  assert.deepEqual(await card(`${FUSILIERS}&army=old`), {...latest, ad: OLD_NAME});
+});
+
+test('an older version\'s card names its version as a saved roll\'s row does, with its time when another listed version has its date; the Latest\'s names none, with or without its id', async () => {
+  const {card} = site();
+  const latest = await card(FUSILIERS);
+  assert.deepEqual(Object.keys(latest ?? {}), ['k', 'nf', 'x', 'a', 'b'], 'nothing added to the Latest\'s, so its image URL stays');
+  assert.deepEqual(await card(`${FUSILIERS}&army=fixture`), latest);
+  assert.equal((await card(`${FUSILIERS}&army=old`))?.ad, OLD_NAME);
+  assert.equal((await card(`${FUSILIERS}&army=copy`))?.ad, COPY_NAME);
+  // Asked again, from the version kept: the same name.
+  assert.equal((await card(`${FINAL}&army=copy`))?.ad, COPY_NAME);
+});
+
+test('two older versions of one day read apart by their times; a preview\'s test copy goes by its name, not by the live data\'s date', async () => {
+  const [latest, copyOf, old] = VERSIONS;
+  const {card} = site(undefined, [latest, {...copyOf, date: old.date, time: '18:00'}, old]);
+  assert.equal((await card(`${FUSILIERS}&army=copy`))?.ad, '2 Dec 2026, 18:00 UTC');
+  assert.equal((await card(`${FUSILIERS}&army=old`))?.ad, '2 Dec 2026, 09:00 UTC');
+  const preview = site(undefined, [latest, {...copyOf, id: 'test-copy', time: latest.time, testCopy: true}, old]);
+  assert.deepEqual(await preview.card(`${FUSILIERS}&army=test-copy`), {...onCopy(FUSILIERS), ad: 'Test copy (preview only)'});
+  assert.equal((await preview.card(`${FUSILIERS}&army=old`))?.ad, OLD_NAME);
 });
 
 test('the site\'s files are read with a plain GET at the page\'s origin', async () => {
@@ -193,7 +226,7 @@ test('one older version is kept: asking for another drops it, and asking again r
 test('links on two older versions asked for at once take turns: the second one\'s files are read once the first one\'s card is out', async () => {
   const {card, log} = site();
   const [a, b, c] = await Promise.all([card(`${FUSILIERS}&army=copy`), card(`${FUSILIERS}&army=old`), card(`${FINAL}&army=copy`)]);
-  assert.deepEqual([a?.a.n, b?.a.n, c], ['83.4%', '72.2%', cardFromSetup(FINAL, copy, runEngine)]);
+  assert.deepEqual([a?.a.n, b?.a.n, c], ['83.4%', '72.2%', onCopy(FINAL)]);
   assert.deepEqual(log, [VERSIONS_LIST, VERSIONS_LIST, VERSIONS_LIST,
     COPY.core, COPY.names.en, 'engine', OLD.core, OLD.names.en, 'engine', COPY.core, COPY.names.en, 'engine']);
 });
@@ -285,7 +318,7 @@ test('a turn that ends after it was taken for lost gets its own card, keeps noth
   assert.ok(!log.slice(log.indexOf(OLD.core)).includes(COPY.core), 'the third waits');
   letGo(OLD.core);
   assert.equal((await next)?.a.n, '72.2%');
-  assert.deepEqual(await third, cardFromSetup(FINAL, copy, runEngine));
+  assert.deepEqual(await third, onCopy(FINAL));
   assert.deepEqual(log.filter((p) => p !== 'engine').slice(-2), [COPY.core, COPY.names.en]);
   asked();
   await card(`${FUSILIERS}&army=copy`);
@@ -328,8 +361,10 @@ test('preview.js asks for a link\'s card on the site\'s files at the page\'s add
   };
   const older = await tags(`${FUSILIERS}&army=copy`);
   assert.match(older, /<meta property="og:image:alt" content="[^"]*: 83\.4% vs 13\.3%">/);
+  assert.match(older, /<meta property="og:description" content="83\.4% vs 13\.3% wins face to face · 8-16&quot; · Combi Rifle vs HMG · army data 17 Dec 2026, 18:30 UTC">/);
   const image = new URL(/<meta property="og:image" content="([^"]*)">/.exec(older)?.[1].replaceAll('&amp;', '&') ?? '');
-  assert.deepEqual([image.origin, [...image.searchParams.keys()]], ['https://infinitythecalculator.com', ['card']], 'the card\'s numbers, no army=');
+  assert.deepEqual([image.origin, [...image.searchParams.keys()]], ['https://infinitythecalculator.com', ['card']], 'the card\'s numbers and version, no army=');
+  assert.equal(decodeCard(image.searchParams.get('card'))?.ad, COPY_NAME);
   // The page, then the version's files.
   assert.deepEqual(requests.slice(1).map((r) => [r.method, r.url, [...r.headers].length]),
     [VERSIONS_LIST, COPY.core, COPY.names.en].map((path) => ['GET', `https://infinitythecalculator.com${path}`, 0]));

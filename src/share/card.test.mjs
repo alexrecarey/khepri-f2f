@@ -1,7 +1,7 @@
 // Run with: yarn test:js
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeCard, encodeCard, leadingSide, numbersLine, previewDescription, previewTitle} from './card.js';
+import {decodeCard, encodeCard, footerLines, leadingSide, numbersLine, previewDescription, previewTitle} from './card.js';
 
 const side = (n, u, w, s, c) => ({n, l: 'wounds / order', u, w, s, c});
 /** @type {import('./card.js').Card} */
@@ -23,6 +23,59 @@ test('hand-written cards: junk is refused, long text cut, odd crest names droppe
   assert.ok(odd);
   assert.equal(odd.a.u.length, 60);
   assert.equal(odd.a.c, '');
+});
+
+// The card's ?card= as the code before the army data version wrote it: every
+// card URL already shared, and the Latest's still.
+const SHARED = 'eyJrIjoid3BvIiwibmYiOmZhbHNlLCJ4IjoiMTYtMjRcIiIsImEiOnsibiI6IjAuODEiLCJsIjoid291bmRzIC8gb3JkZXIiLCJ1IjoiU3F1YWxvcyBNay1JSSIsInciOiJITUciLCJzIjoiU3VycHJpc2UgYXR0YWNrIiwiYyI6InNxdWFsb3MtbWstaWktMS0xIn0sImIiOnsibiI6IjAuNDYiLCJsIjoid291bmRzIC8gb3JkZXIiLCJ1IjoiWmhhbnNoaSBHb25nY2jDqW5nIiwidyI6Ik1pc3NpbGUgTC4iLCJzIjoiQ292ZXIsIEZpcmV0ZWFtIDUiLCJjIjoiemhhbnNoaS0xLTEifX0';
+
+test('a card without an army data version (the Latest\'s, and every one shared before) reads, encodes and says the same as before', () => {
+  assert.equal(encodeCard(card), SHARED);
+  const read = decodeCard(SHARED);
+  assert.deepEqual(read, card);
+  assert.ok(read && !('ad' in read), 'no version added');
+  assert.equal(encodeCard(/** @type {import('./card.js').Card} */ (read)), SHARED);
+  assert.deepEqual(footerLines(card, 66), ['16-24"']);
+});
+
+test('hand-written army data versions: one is kept and cut to 60 characters; a bad one reads as none, and the rest of the card stays', () => {
+  const older = {...card, ad: '17 Dec 2026'};
+  assert.deepEqual(decodeCard(encodeCard(older)), older);
+  assert.equal(decodeCard(encodeCard({...card, ad: 'x'.repeat(500)}))?.ad, 'x'.repeat(60));
+  // Deliberately malformed, as a hand-written link could carry.
+  for (const ad of [7, null, true, ['17 Dec 2026'], {d: '17 Dec 2026'}]) {
+    const read = decodeCard(encodeCard(/** @type {import('./card.js').Card} */ (/** @type {unknown} */ ({...card, ad}))));
+    assert.ok(read, JSON.stringify(ad));
+    const {ad: none, ...rest} = read;
+    assert.equal(none, undefined, JSON.stringify(ad));
+    assert.deepEqual(rest, card, JSON.stringify(ad));
+  }
+  // An empty one says nothing.
+  assert.deepEqual(footerLines({...card, ad: ''}, 66), ['16-24"']);
+  assert.equal(previewDescription({...card, ad: ''}), previewDescription(card));
+});
+
+test('an older version\'s card says its army data last on the bottom line, and last in the description', () => {
+  const older = {...card, ad: '17 Dec 2026'};
+  assert.deepEqual(footerLines(older, 66), ['16-24" · army data 17 Dec 2026']);
+  assert.deepEqual(footerLines({...older, nf: true}, 66), ['16-24" · Not face to face · army data 17 Dec 2026']);
+  assert.equal(previewDescription(older),
+    '0.81 vs 0.46 wounds / order · 16-24" · HMG, Surprise attack vs Missile L., Cover, Fireteam 5 · army data 17 Dec 2026');
+  assert.equal(previewDescription({...older, nf: true}),
+    '0.81 vs 0.46 wounds / order · 16-24" · Not face to face · HMG, Surprise attack vs Missile L., Cover, Fireteam 5 · army data 17 Dec 2026');
+});
+
+test('a bottom line longer than fits puts the army data version whole on a line of its own; one without a version never splits', () => {
+  // The longest a link can make: two Dodges at a split range in both zones.
+  const longest = {...card, nf: true, x: '40-48" / 48-96" · Smoke · White Noise', ad: '2 Dec 2026, 18:00 UTC'};
+  assert.deepEqual(footerLines(longest, 66), ['40-48" / 48-96" · Smoke · White Noise · Not face to face', 'army data 2 Dec 2026, 18:00 UTC']);
+  // 66 characters stay on one line, 67 don't.
+  const at = (/** @type {number} */ n) => footerLines({...card, x: 'x'.repeat(n - '· army data 17 Dec 2026'.length - 1), ad: '17 Dec 2026'}, 66).length;
+  assert.deepEqual([at(66), at(67)], [1, 2]);
+  const {ad, ...latest} = longest;
+  assert.deepEqual(footerLines(latest, 10), ['40-48" / 48-96" · Smoke · White Noise · Not face to face']);
+  // A version alone (a hand-written card without a range) is one line.
+  assert.deepEqual(footerLines({...card, x: '', ad: 'x'.repeat(60)}, 66), [`army data ${'x'.repeat(60)}`]);
 });
 
 test('the preview words (T1): names in the title, the numbers first', () => {

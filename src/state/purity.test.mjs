@@ -11,7 +11,7 @@ import {readFileSync} from 'node:fs';
 import {deepFreeze} from '../lib/deepFreeze.js';
 import {openPicker, pickTrooper, pickerSide, setUpgrade} from './actions.js';
 import {matchupView} from './matchupView.js';
-import {armyAbout, armyNotice, armySetting, armyVersion, rollArmy, rollArmyNote, versionName, warmsLatest} from './armyVersion.js';
+import {armyAbout, armyNotice, armySetting, armyVersion, rollArmy, rollArmyNote, versionDateName, versionName, warmsLatest} from './armyVersion.js';
 import {failed, loaded as loadedKey, needsLoad, retried, versionShown, wanting} from '../data/lazyState.js';
 import {pinnedFiles} from '../data/keepPinned.js';
 import {versionLoaders} from '../data/versionLoaders.js';
@@ -218,6 +218,7 @@ test('the army data version\'s choice, names, Settings, Matchup line, About, add
   const records = [...list.map(({id, date, time}) => ({id, date, time})), {id: '20261101T090000Z', date: '2026-11-01', time: '09:00'}];
   for (const [i, version] of versions.entries()) {
     assert.equal(versionName(version, versions), versionName(list[i], list));
+    assert.equal(versionDateName(version, versions), versionDateName(list[i], list));
     for (const army of records) assert.equal(rollArmyNote(deepFreeze(structuredClone(army)), version, versions), rollArmyNote(army, list[i], list), `${army.id} on ${version.id}`);
   }
 });

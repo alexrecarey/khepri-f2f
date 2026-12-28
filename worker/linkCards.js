@@ -10,7 +10,11 @@
 // the app's do (data/army.js), each read as the app reads it
 // (data/fetchJson.js: an answer that isn't the file fails). A link with
 // army=<the Latest's id> gets the Latest's card, as the app opens it on the
-// Latest (Alex, 2026-12-27).
+// Latest (Alex, 2026-12-27). An older version's card names its version
+// (Card ad), as a saved roll's row does (state/armyVersion.js
+// versionDateName), so two cards of one matchup on two versions don't
+// differ in their numbers alone; the Latest's doesn't, and stays as it was
+// (Alex, 2026-12-27).
 // No card, so the site's own preview, never another version's numbers: for
 // a version the list lacks (null), and for files that can't be had or a
 // turn waited for too long (a rejection, which preview.js turns into the
@@ -27,6 +31,7 @@
 import {VERSIONS_LIST} from '../src/army/versions.js';
 import {withNames} from '../src/army/localize.js';
 import {fetchJson} from '../src/data/fetchJson.js';
+import {versionDateName} from '../src/state/armyVersion.js';
 import {cardFromSetup, cardSetup} from './setupCard.js';
 
 /** @typedef {import('../src/types.js').Army} Army */
@@ -112,6 +117,8 @@ export function linkCards(latest, engine, {now = Date.now, wait = (ms) => new Pr
     const versions = await fetchJson(VERSIONS_LIST, read);
     const version = versions.find((v) => v.id === setup.version);
     if (!version) return null;
-    return version.files ? olderCard(search, version.id, version.files, read) : cardFromSetup(search, await latest(), engine);
+    if (!version.files) return cardFromSetup(search, await latest(), engine);
+    const card = await olderCard(search, version.id, version.files, read);
+    return card && {...card, ad: versionDateName(version, versions)};
   };
 }

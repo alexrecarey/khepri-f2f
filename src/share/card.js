@@ -10,6 +10,10 @@
 //   {k: 'wpo' | 'win' | 'wound',  which headline it shows
 //    nf: true,                    not face to face (headline fell back)
 //    x: '16-24"',                 range band
+//    ad: '17 Dec 2026',           the army data version, on an older
+//                                 version's card only (worker/linkCards.js);
+//                                 missing on the Latest's, and on cards
+//                                 from before it
 //    a / b: {n: '0.81',           headline number
 //            k: 'win',            what that number is, when not k (a Dodger's
 //                                 chance to dodge); missing on older cards
@@ -43,7 +47,8 @@ const MAX_TEXT = 60;
 
 // Hand-written links get the same treatment as real ones: anything missing,
 // too long or the wrong type is dropped, never trusted.
-const text = v.fallback(v.pipe(v.string(), v.transform((s) => s.slice(0, MAX_TEXT))), '');
+const cut = v.pipe(v.string(), v.transform((s) => s.slice(0, MAX_TEXT)));
+const text = v.fallback(cut, '');
 const slug = v.fallback(v.pipe(v.string(), v.regex(CREST_SLUG)), '');
 // A side needs its number and its unit; the rest may be empty.
 const CardSideSchema = v.pipe(
@@ -62,6 +67,9 @@ const CardSchema = v.object({
   k: v.picklist(HEADLINES),              // which headline it shows
   nf: v.fallback(v.boolean(), false),    // not face to face (headline fell back)
   x: text,                               // range band
+  // The army data version: none on the Latest's card, so its JSON, and so
+  // its image URL, stay as they were.
+  ad: v.fallback(v.optional(cut), undefined),
   a: CardSideSchema,
   b: CardSideSchema,
 });
@@ -108,18 +116,41 @@ export function numbersLine({a, b}) {
   return a.l === b.l ? `${a.n} vs ${b.n} ${a.l}` : `${a.n} ${a.l} vs ${b.n} ${b.l}`;
 }
 
-// Under the two numbers on the image: the range, and why the headline is not
-// the one the player chose.
+// The range, and why the headline is not the one the player chose.
 /** @param {Card} card */
-export const footerLine = (card) => [card.x, card.nf && 'Not face to face'].filter(Boolean).join(' · ');
+const rangeNotes = (card) => [card.x, card.nf && 'Not face to face'];
+// The army data version of an older version's card: "army data 17 Dec 2026"
+// (Alex, 2026-12-27). Cards are in English, as their other words.
+/** @param {Card} card */
+const versionNote = (card) => card.ad && `army data ${card.ad}`;
+
+// Under the two numbers on the image: the range, why the headline is not
+// the one the player chose, and an older version's army data, on one line
+// (Alex, 2026-12-27). When the version would make it longer than `chars`
+// (what fits: worker/card.js), the version goes whole on a line of its own,
+// under the rest, rather than wrap inside its date (proposed by Claude,
+// 2026-12-27, awaiting Alex). A card without a version keeps its one line.
+/**
+ * @param {Card} card
+ * @param {number} chars
+ * @returns {string[]}
+ */
+export function footerLines(card, chars) {
+  const range = rangeNotes(card).filter(Boolean).join(' · ');
+  const version = versionNote(card);
+  const line = [range, version].filter(Boolean).join(' · ');
+  return version && range && line.length > chars ? [range, version] : [line];
+}
 
 // The preview's words (canvas ShareText, T1): names in the title, the numbers
-// first in the description, then range and both sides' weapons and situations.
+// first in the description, then range and both sides' weapons and
+// situations, then the army data version (proposed by Claude, 2026-12-27,
+// awaiting Alex).
 /** @param {Card} card */
 export const previewTitle = (card) => `${card.a.u} vs ${card.b.u}`;
 /** @param {Card} card */
 export const previewDescription = (card) =>
-  [numbersLine(card), footerLine(card), `${detailLine(card.a, ', ')} vs ${detailLine(card.b, ', ')}`].filter(Boolean).join(' · ');
+  [numbersLine(card), ...rangeNotes(card), `${detailLine(card.a, ', ')} vs ${detailLine(card.b, ', ')}`, versionNote(card)].filter(Boolean).join(' · ');
 
 // The side that does better: the bigger headline number, ties to a. One side's
 // chance to dodge against the other's wounds per order don't compare (each

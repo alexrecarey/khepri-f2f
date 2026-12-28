@@ -19,7 +19,8 @@
 // gets that button in Settings too.
 // A saved Matchup roll records the version on screen (V5 a), and its row
 // names that version when it isn't the one on screen; loading the roll
-// keeps the one on screen, never switches to the roll's.
+// keeps the one on screen, never switches to the roll's. A link's card on
+// an older version names it as the row does (worker/linkCards.js).
 import {tEn} from '../i18n/index.js';
 import {MODES} from './modes.js';
 
@@ -245,17 +246,31 @@ export function rollArmy(state, versions) {
 }
 
 /**
+ * A version by its date alone, where no Corvus Belli version is shown (a
+ * saved roll's row, a link's card): "17 Dec 2026". With the time (UTC) when
+ * another version the build lists has the same date: versionName's twins,
+ * by date alone. The test copy, whose date is the live data's, by its
+ * name, and never as a twin (Alex, 2026-12-27). From the version's id,
+ * date and time, so one this build no longer lists is named too.
+ * @param {RollArmy} army the version's (a SavedRoll's army, or an ArmyVersion)
+ * @param {readonly ArmyVersion[]} versions the build's
+ * @param {Translator} [t]
+ */
+export function versionDateName(army, versions, t = tEn) {
+  if (versions.some((v) => v.id === army.id && v.testCopy)) return t('army.testCopy');
+  const date = dayText(army.date, t);
+  const twin = versions.some((v) => v.id !== army.id && !v.testCopy && v.date === army.date);
+  return twin ? t('army.dateAt', {date, time: army.time}) : date;
+}
+
+/**
  * What a saved roll's row says of its army data (V5 a, Alex, 2026-12-25):
- * the date of the version it was saved on, when that isn't `shown`, the
- * version on screen (armyVersion), which loading the roll keeps, so its
- * numbers can differ from those it was saved with. From what the roll
- * recorded, so a version this build no longer lists is named too. With the
- * time (UTC) when another version the build lists has the same date, on
- * screen or not: versionName's twins, by date alone, as the row names no
- * Corvus Belli version. The test copy, whose date is the live data's, by
- * its name, and never as a twin (Alex, 2026-12-27). Null for a roll on
- * `shown`, a Classic roll and one saved before rolls recorded their
- * version.
+ * the version it was saved on, by its date (versionDateName), when that
+ * isn't `shown`, the version on screen (armyVersion), which loading the
+ * roll keeps, so its numbers can differ from those it was saved with. From
+ * what the roll recorded, so a version this build no longer lists is named
+ * too. Null for a roll on `shown`, a Classic roll and one saved before
+ * rolls recorded their version.
  * @param {RollArmy | undefined} army the roll's (SavedRoll army)
  * @param {ArmyVersion} shown
  * @param {Versions} versions
@@ -264,9 +279,5 @@ export function rollArmy(state, versions) {
  */
 export function rollArmyNote(army, shown, versions, t = tEn) {
   if (!army || army.id === shown.id) return null;
-  const date = dayText(army.date, t);
-  const twin = versions.some((v) => v.id !== army.id && !v.testCopy && v.date === army.date);
-  const name = versions.some((v) => v.id === army.id && v.testCopy) ? t('army.testCopy')
-    : twin ? t('army.dateAt', {date, time: army.time}) : date;
-  return t('saved.army', {name});
+  return t('saved.army', {name: versionDateName(army, versions, t)});
 }

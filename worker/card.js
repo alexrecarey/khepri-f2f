@@ -1,6 +1,9 @@
 // The share card image (canvas Final, "Share card"; design option A): a
 // 1200x630 PNG drawn per link from its ?card= (src/share/card.js); each
-// side's detail wraps to two lines (option B; Alex, 2026-12-20). satori
+// side's detail wraps to two lines (option B; Alex, 2026-12-20). The bottom
+// line ends with an older version's army data, which goes on a line of its
+// own when it doesn't fit (footerLines; proposed by Claude, 2026-12-27,
+// awaiting Alex). satori
 // lays the card out as SVG, resvg turns that into a PNG. Both apps show
 // 1200x630 PNGs big, even over a megabyte (PR #50's tests).
 //
@@ -10,7 +13,7 @@ import satori, {init as initSatori} from 'satori/standalone';
 import yoga from 'satori/yoga.wasm';
 import {initWasm, Resvg} from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
-import {detailLine, footerLine} from '../src/share/card.js';
+import {detailLine, footerLines} from '../src/share/card.js';
 import chakra600 from './fonts/ChakraPetch-SemiBold.ttf';
 import chakra700 from './fonts/ChakraPetch-Bold.ttf';
 import plex400 from './fonts/IBMPlexSans-Regular.ttf';
@@ -52,6 +55,12 @@ const setup = () => (ready ??= Promise.all([initSatori(yoga), initWasm(resvgWasm
  */
 const div = (style, ...children) => ({type: 'div', props: {style: {display: 'flex', ...style}, children: children.length === 1 ? children[0] : children}});
 const oneLine = {overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500};
+// How many characters of the bottom line go on one line (src/share/card.js
+// footerLines). In IBM Plex Sans at 32 px, any real line (ranges, zones,
+// Not face to face, a version's date and time) of up to 70 characters fits
+// the 1072 px between the card's paddings, measured with the font
+// (2026-12-27); at 66 the widest is 983 px.
+const FOOTER_CHARS = 66;
 
 // The unit crest as a data URI, or null. resvg can't read WebP, so the few
 // crests R2 holds as WebP (scripts/crests) are left out, as are missing ones.
@@ -117,7 +126,7 @@ export async function renderCard(env, card) {
   // The columns line up at the top, so the numbers stay level when one detail wraps.
   div({flexGrow: 1, width: '100%', justifyContent: 'center', alignItems: 'center'},
     div({gap: 72, alignItems: 'flex-start'}, column(card.a, ACTIVE, true), column(card.b, REACTIVE, false))),
-  div({fontSize: 32, color: GREY}, footerLine(card)));
+  ...footerLines(card, FOOTER_CHARS).map((line) => div({fontSize: 32, color: GREY}, line)));
   // satori takes the plain {type, props} tree React would build.
   const svg = await satori(/** @type {import('react').ReactNode} */ (tree), {width: CARD_W, height: CARD_H, fonts: FONTS});
   return new Resvg(svg, {fitTo: {mode: 'width', value: CARD_W}}).render().asPng();
