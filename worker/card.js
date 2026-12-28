@@ -2,10 +2,9 @@
 // 1200x630 PNG drawn per link from its ?card= (src/share/card.js); each
 // side's detail wraps to two lines (option B; Alex, 2026-12-20). The bottom
 // line ends with an older version's army data, which goes on a line of its
-// own when it doesn't fit (footerLines; proposed by Claude, 2026-12-27,
-// awaiting Alex). satori
-// lays the card out as SVG, resvg turns that into a PNG. Both apps show
-// 1200x630 PNGs big, even over a megabyte (PR #50's tests).
+// own when it doesn't fit (footerLines; Alex, 2026-12-28). satori lays the
+// card out as SVG, resvg turns that into a PNG. Both apps show 1200x630
+// PNGs big, even over a megabyte (PR #50's tests).
 //
 // satori stays at 0.32: later releases shape text with harfbuzzjs, which
 // can't load its wasm inside a Worker.
@@ -13,7 +12,7 @@ import satori, {init as initSatori} from 'satori/standalone';
 import yoga from 'satori/yoga.wasm';
 import {initWasm, Resvg} from '@resvg/resvg-wasm';
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm';
-import {detailLine, footerLines} from '../src/share/card.js';
+import {FOOTER_CHARS, detailLine, footerLines} from '../src/share/card.js';
 import chakra600 from './fonts/ChakraPetch-SemiBold.ttf';
 import chakra700 from './fonts/ChakraPetch-Bold.ttf';
 import plex400 from './fonts/IBMPlexSans-Regular.ttf';
@@ -55,12 +54,6 @@ const setup = () => (ready ??= Promise.all([initSatori(yoga), initWasm(resvgWasm
  */
 const div = (style, ...children) => ({type: 'div', props: {style: {display: 'flex', ...style}, children: children.length === 1 ? children[0] : children}});
 const oneLine = {overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500};
-// How many characters of the bottom line go on one line (src/share/card.js
-// footerLines). In IBM Plex Sans at 32 px, any real line (ranges, zones,
-// Not face to face, a version's date and time) of up to 70 characters fits
-// the 1072 px between the card's paddings, measured with the font
-// (2026-12-27); at 66 the widest is 983 px.
-const FOOTER_CHARS = 66;
 
 // The unit crest as a data URI, or null. resvg can't read WebP, so the few
 // crests R2 holds as WebP (scripts/crests) are left out, as are missing ones.
