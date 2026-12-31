@@ -108,8 +108,9 @@ other branch deploys that branch's preview at
 `https://<branch>-khepri-f2f.alex-985.workers.dev` (`/` becomes `-`), and
 `scripts/preview-url.sh` prints that URL once the pushed commit is built.
 main's deploy hook rebuilds production without a push (after an Army data
-release). The settings, what each command does, the link-preview rule and
-how to roll back: docs/workers-builds.md.
+release). A push to `main` that changes what the army updater bundles
+deploys it too, its own Worker (below). The settings, what each command
+does, the link-preview rule and how to roll back: docs/workers-builds.md.
 
 # Updating the Army data
 
@@ -385,9 +386,10 @@ compares with it rather than report the same release again.
 
 Checked again once the code changed (`updater/recheck.js`; D8 b, Alex,
 2026-12-23): a release can fail because the updater's code didn't handle
-something new in it. Once that is fixed and the updater redeployed, the
-first check that finds nothing new builds and checks the newest snapshot
-again with its code, diffs it against the live one, and makes it live or
+something new in it. Once that is fixed and merged (the merge deploys
+the updater: docs/workers-builds.md "The army updater"), the first check
+that finds nothing new builds and checks the newest snapshot again with
+its code, diffs it against the live one, and makes it live or
 holds it by the rules above (the switch, newer than every snapshot made
 live, the hook): no step by hand. The code is the Worker's version, the
 id of its `CF_VERSION_METADATA` binding (`version_metadata` in
@@ -645,11 +647,14 @@ report and the snapshot's are each a release's with every file changed
 the heap held to 128 MB (peaks of 82 MB; 137 to 138 MB uncapped; 5.6 to
 6.5 s).
 A Worker's limits are 128 MB of memory and the CPU time in its config
-(`cpu_ms`: 60 s).
+(`cpu_ms`: 60 s). Run `node scripts/updater/measure.mjs` on a PR that
+changes what the updater runs, before the merge: the merge deploys it,
+and nothing measures it after.
 
-Setting it up, by hand (neither Workers Builds nor CI deploys it), on the
-zone infinitythecalculator.com, on Workers Paid (Free allows 10 ms of CPU
-and 50 subrequests; a release's check needs about 8 s and 540):
+Setting it up, once, on the zone infinitythecalculator.com, on Workers
+Paid (Free allows 10 ms of CPU and 50 subrequests; a release's check
+needs about 8 s and 540). From then on Workers Builds deploys it from
+main (docs/workers-builds.md "The army updater"):
 
 1. A Cloudflare Access application on `army-updater.infinitythecalculator.com`,
    allowing only the owner, before the first deploy. Its AUD tag and the
@@ -683,8 +688,13 @@ and 50 subrequests; a release's check needs about 8 s and 540):
    `npx wrangler@4.149.0 secret put DEPLOY_HOOK --config updater/wrangler.jsonc`.
    Without it "Rebuild now" answers that there is no hook, and auto-live
    holds every release.
-7. From a checkout of main:
-   `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`.
+7. The first deploy, by hand from a checkout of main:
+   `npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc`. Then
+   connect it to Workers Builds (docs/workers-builds.md "The army
+   updater"), which runs that same command for each push to main that
+   changes it; by hand, from a checkout of main, it is the fallback when
+   Builds can't. A deploy never deletes a secret, so neither kind loses
+   `REPORT_TO` or `DEPLOY_HOOK`.
    `npx wrangler@4.149.0 tail --config updater/wrangler.jsonc` follows its
    logs. Then, once: press "Rebuild now", and the status page shows that
    build succeeded once it has (the events match the hook's builds);

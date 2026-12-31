@@ -40,9 +40,10 @@ GAME_RULES.md.
   "Make live", in workerd (wrangler dev and its local R2, no account) on
   `.cache/army`'s snapshot:
   peak heap, CPU, peak RSS, subrequests and bytes downloaded, against a
-  Worker's limits. Run it after a change to what the updater runs
-  (`updater/`, `src/pipeline/`, the invariants), and edit none of those
-  files while it runs (wrangler reloads)
+  Worker's limits. Run it on a PR that changes what the updater runs
+  (`updater/`, `src/pipeline/`, the invariants), before the merge: the
+  merge deploys the updater, and nothing measures it after. Edit none of
+  those files while it runs (wrangler reloads)
 - The app's army data is built from a snapshot of the Army files: the live
   one in the R2 bucket khepri-army when the environment has its read key
   (`ARMY_R2_ACCESS_KEY_ID`, `ARMY_R2_SECRET_ACCESS_KEY`,
@@ -329,8 +330,10 @@ mailed), main's deploy hook that a
 check making a release live, "Make live" and "Rebuild now" POST to (the secret
 `DEPLOY_HOOK`), and a status page on
 `army-updater.infinitythecalculator.com` behind Cloudflare Access (whose
-token the Worker checks too). On Workers Paid;
-deployed by hand, never by Workers Builds or CI (README "The army updater").
+token the Worker checks too). On Workers Paid; Workers Builds deploys it
+from main, on a push that changes what it bundles, never from another
+branch (its own connection: docs/workers-builds.md "The army updater");
+by hand is the fallback (README "The army updater").
 
 ## Claude cloud sessions
 

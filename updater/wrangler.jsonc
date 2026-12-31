@@ -6,8 +6,10 @@
 // (make.js), then POSTs to main's deploy hook, the secret DEPLOY_HOOK, as
 // its "Rebuild now" does. Workers Builds' events say how that build ended,
 // and one that failed or was canceled is mailed (events.js).
-// Deployed by hand, not by Workers Builds or CI, on Workers Paid (README
-// "The army updater"):
+// On Workers Paid. Workers Builds deploys it from main, on a push that
+// changes what it bundles, with no build step (docs/workers-builds.md "The
+// army updater"); by hand, from a checkout of main, is the fallback
+// (README "The army updater"):
 //   npx wrangler@4.149.0 deploy --config updater/wrangler.jsonc
 {
   "name": "khepri-army-updater",
