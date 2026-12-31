@@ -1,8 +1,8 @@
 // Infinity the Calculator on Cloudflare Workers: the Vite build as static
-// assets (index.html for unknown paths, so the app's own URLs work) plus
-// worker/index.js for the unit crests in R2. Deployed by Workers Builds
-// (docs/workers-builds.md): main -> production, any other branch -> its
-// Preview at https://<branch>-khepri-f2f.<account>.workers.dev.
+// assets plus worker/index.js, for the paths they don't have (index.html,
+// so the app's own URLs work) and the unit crests in R2. Deployed by
+// Workers Builds (docs/workers-builds.md): main -> production, any other
+// branch -> its Preview at https://<branch>-khepri-f2f.<account>.workers.dev.
 {
   "name": "khepri-f2f",
   "main": "worker/index.js",
@@ -10,12 +10,14 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    // Only these reach the Worker; everything else is a static file. /s and
-    // /og/* for link previews (worker/preview.js); link-preview bots asking
-    // for / are rewritten to /s on the zone (scripts/cloudflare/). /army/*
-    // so that a missing army version's file is a 404, not index.html
-    // (worker/armyFiles.js).
+    // No not_found_handling: a file the assets have is served without the
+    // Worker, and any other path goes to it (worker/fallback.js: index.html,
+    // or a 404 under /assets/, where the assets' single-page fallback gave a
+    // missing build file index.html, kept a year as the file). These reach
+    // the Worker first, file or not. /s and /og/* for link previews
+    // (worker/preview.js); link-preview bots asking for / are rewritten to
+    // /s on the zone (scripts/cloudflare/). /army/* so that a missing army
+    // version's file is a 404, not index.html (worker/armyFiles.js).
     "run_worker_first": ["/s", "/s/", "/og/*", "/crests/*", "/army/*"]
   },
   "r2_buckets": [

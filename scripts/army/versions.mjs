@@ -45,9 +45,9 @@ export const VERSIONS_CACHE = {
   options: {
     cacheName: 'army-versions',
     expiration: {maxEntries: 4 * VERSION_CAP.build},
-    // Only a file: a 200 that is JSON. Not a 404, and not the index.html
-    // the site's assets answer a missing path with, if one gets past the
-    // Worker (worker/armyFiles.js).
+    // Only a file: a 200 that is JSON. Not a 404, and not index.html, the
+    // site's answer for any other path it has no file for
+    // (worker/fallback.js), if one gets past worker/armyFiles.js.
     plugins: [{
       cacheWillUpdate: async ({response}) => (
         response.status === 200 && /^application\/json\b/.test(response.headers.get('content-type') ?? '') ? response : null),

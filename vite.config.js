@@ -6,6 +6,7 @@ import { PRECACHE_MAX_BYTES } from './src/lib/precache.js'
 import { BUILT_FROM, openArmySource } from './scripts/army/source.mjs'
 import { VERSIONS_CACHE, buildVersions, devVersions, listedFiles, missingFiles, serveTag, versionFiles, versionsListFile, versionsModule } from './scripts/army/versions.mjs'
 import { commitSha } from './scripts/commit.mjs'
+import { LANGUAGE_CACHE } from './scripts/serviceWorker.mjs'
 import { lazyOnce } from './src/lib/lazyOnce.js'
 import { VERSIONS_PATH } from './worker/armyFiles.js'
 
@@ -229,7 +230,8 @@ export function armyModules({open = (serve) => openArmySource(process.env, {serv
 }
 
 // Per-language chunks get a lang-<what>.<lang> name: the PWA leaves them out
-// of the precache (each player caches only their own language, on first use).
+// of the precache (each player caches only their own language, on first use:
+// scripts/serviceWorker.mjs LANGUAGE_CACHE).
 /** @type {[RegExp, string][]} */
 const LANG_CHUNKS = [
   [/army-names-([a-z]+)(?:\.json)?$/, 'lang-names.$1'],
@@ -298,17 +300,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
-          {
-            // Names and search index of the player's language (LANG_CHUNKS):
-            // hashed file names, so a cached copy never goes stale.
-            urlPattern: ({ url }) => url.pathname.startsWith("/assets/lang-"),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "language",
-              expiration: { maxEntries: 8 },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
+          // Names and search index of the player's language (LANG_CHUNKS).
+          LANGUAGE_CACHE,
           // An older army version's files, once the app fetches one.
           VERSIONS_CACHE,
           {

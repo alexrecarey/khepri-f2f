@@ -6,7 +6,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {registerHooks} from 'node:module';
 import {initSync, calculate as runEngine} from '../src/engine/wasm/khepri_engine.js';
 import {VERSIONS_LIST} from '../src/army/versions.js';
 import {splitNames} from '../src/army/localize.js';
@@ -15,6 +14,7 @@ import {TEST_COPY, testCopyFiles} from '../scripts/army/testCopy.mjs';
 import {TURN_MS, WAIT_MS, linkCards} from './linkCards.js';
 import {cardFromSetup} from './setupCard.js';
 import {decodeCard} from '../src/share/card.js';
+import './testModules.mjs';
 
 initSync({module: readFileSync(new URL('../src/engine/wasm/khepri_engine_bg.wasm', import.meta.url))});
 
@@ -75,12 +75,13 @@ async function until(done) {
   assert.ok(done(), 'never happened');
 }
 
-// The site's files as a build leaves them, and the assets binding answers
-// them: each file as JSON, and index.html for any other path. Each path
-// asked for is logged (`log`, with what the engine is asked: the turns),
-// and so is each request (`requests`); `gone` files answer index.html, and
-// a `held` file answers only once it is let go. `versions`: the build's
-// list, VERSIONS unless a test lists the same files otherwise.
+// The site's files as a build leaves them, and the assets binding at its
+// worst: each file as JSON, and index.html for any other path (the
+// single-page fallback wrangler.jsonc dropped). Each path asked for is
+// logged (`log`, with what the engine is asked: the turns), and so is each
+// request (`requests`); `gone` files answer index.html, and a `held` file
+// answers only once it is let go. `versions`: the build's list, VERSIONS
+// unless a test lists the same files otherwise.
 /**
  * @param {{now?: () => number, wait?: (ms: number) => Promise<unknown>}} [clock]
  * @param {import('../src/types.js').ArmyVersion[]} [versions]
@@ -239,7 +240,7 @@ test('a version the build doesn\'t list gets no card, not the Latest\'s', async 
   assert.deepEqual(asked(), [VERSIONS_LIST, VERSIONS_LIST, VERSIONS_LIST]);
 });
 
-test('a file that isn\'t JSON (index.html, the assets\' answer for a missing path) fails the card, and isn\'t kept: the next request reads it again', async () => {
+test('a file that isn\'t JSON (index.html, the assets\' single-page fallback for a missing path) fails the card, and isn\'t kept: the next request reads it again', async () => {
   const {card, gone, asked} = site();
   gone.add(COPY.names.en);
   await assert.rejects(card(`${FUSILIERS}&army=copy`), /not an army data file/);
@@ -325,16 +326,9 @@ test('a turn that ends after it was taken for lost gets its own card, keeps noth
   assert.deepEqual(asked(), [VERSIONS_LIST], 'the copy kept by its own turn, the third\'s');
 });
 
-// preview.js as wrangler bundles it (wrangler.jsonc): a .wasm is its compiled
-// module, a font its bytes. HTMLRewriter is the runtime's: here only what
-// sharePage asks of it, the tags it adds to the page's <head>.
-registerHooks({
-  load: (url, context, next) => (/\.(wasm|ttf)$/.test(url)
-    ? {format: 'module', shortCircuit: true, source: `import {readFileSync} from 'node:fs';
-const bytes = readFileSync(new URL(${JSON.stringify(url)}));
-export default ${url.endsWith('.wasm') ? 'new WebAssembly.Module(bytes)' : 'bytes'};`}
-    : next(url, context)),
-});
+// preview.js as wrangler bundles it: its imports by testModules.mjs.
+// HTMLRewriter is the runtime's: here only what sharePage asks of it, the
+// tags it adds to the page's <head>.
 class HeadTags {
   head = (/** @type {{element: (el: {append: (html: string) => void}) => void} | null} */ (null));
   on(selector, handler) {

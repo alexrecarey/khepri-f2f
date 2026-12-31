@@ -53,8 +53,8 @@ test('no files on the Latest, for an id the list no longer has, or one it ships 
 });
 
 // The site as the page reaches it: the list and each file as JSON, any other
-// path the index.html the assets answer with. Records each request, with
-// its options.
+// path index.html (worker/fallback.js, the worst a missing file can get).
+// Records each request, with its options.
 /**
  * @param {{list?: Response, answers?: Record<string, () => Promise<Response>>}} [how]
  */
