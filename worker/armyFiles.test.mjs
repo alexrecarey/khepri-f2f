@@ -13,8 +13,8 @@ const FILE = `${VERSIONS_PATH}20261214T090000Z/core.AbCd_123.json`;
 const JSON_TEXT = '{"factions":[]}';
 const INDEX = '<!doctype html><title>Infinity the Calculator</title>';
 
-// The assets binding as wrangler.jsonc sets it up: the file at its path,
-// index.html for any other (single-page-application), a 304 when the
+// The assets binding at its worst: the file at its path, index.html for
+// any other (the single-page fallback wrangler.jsonc dropped), a 304 when the
 // browser's ETag is the answer's. Each request it gets is kept.
 const assets = () => {
   /** @type {Request[]} */
@@ -50,7 +50,7 @@ test('a file is served as the assets have it, kept for a year', async () => {
   assert.equal(head.headers.get('cache-control'), IMMUTABLE);
 });
 
-test('a path that isn\'t a file is a 404 nobody keeps, not the index.html the assets answer', async () => {
+test('a path that isn\'t a file is a 404 nobody keeps, not index.html', async () => {
   const {env} = assets();
   for (const path of [`${VERSIONS_PATH}20261214T090000Z/core.gone1234.json`, VERSIONS_PATH, `${VERSIONS_PATH}x`]) {
     const res = await armyFile(get(path), env);

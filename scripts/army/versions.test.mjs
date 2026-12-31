@@ -117,7 +117,7 @@ test('the service worker keeps a version\'s file, and only that: a 200 that is J
   assert.equal(await cacheWillUpdate({response: json}), json);
   const charset = new Response('{}', {headers: {'content-type': 'application/json; charset=utf-8'}});
   assert.equal(await cacheWillUpdate({response: charset}), charset);
-  // The index.html the site's assets answer a missing path with, and a 404.
+  // index.html, the site's answer for any other path it has no file for, and a 404.
   assert.equal(await cacheWillUpdate({response: new Response('<!doctype html>', {headers: {'content-type': 'text/html; charset=utf-8'}})}), null);
   assert.equal(await cacheWillUpdate({response: new Response('Not found', {status: 404, headers: {'content-type': 'application/json'}})}), null);
 });

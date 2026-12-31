@@ -92,7 +92,7 @@ test('a version owns its keys, in each of its languages, and no other version\'s
 const answer = (body, {status = 200, type = 'application/json'} = {}) => new Response(body, {status, headers: {'content-type': type}});
 const PATH = '/army/20261101T000000Z/core.AbCd1234.json';
 
-test('an older version\'s file loads as JSON; any other answer fails: index.html (the assets\' answer for a missing path), a 404, JSON that doesn\'t parse', async () => {
+test('an older version\'s file loads as JSON; any other answer fails: index.html (the site\'s answer for any other path it has no file for), a 404, JSON that doesn\'t parse', async () => {
   const fetching = (/** @type {Response} */ response) => /** @type {typeof fetch} */ (async () => response);
   assert.deepEqual(await fetchJson(PATH, fetching(answer('{"units":[]}', {type: 'application/json; charset=utf-8'}))), {units: []});
   await assert.rejects(fetchJson(PATH, fetching(answer('<!doctype html>', {type: 'text/html; charset=utf-8'}))),

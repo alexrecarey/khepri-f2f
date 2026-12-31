@@ -299,7 +299,9 @@ Cloudflare Workers (`wrangler.jsonc`, `worker/index.js`), deployed by
 Workers Builds from main, and to a Preview from every other branch
 (docs/workers-builds.md: its settings, the deploy hook, rollback): the
 build as static assets (the older army versions' files under `/army/`
-through the Worker, so that a missing one is a 404: `worker/armyFiles.js`)
+through the Worker, so that a missing one is a 404: `worker/armyFiles.js`;
+a path the assets don't have goes to the Worker, which answers index.html,
+or under `/assets/` a 404: `worker/fallback.js`)
 plus the unit crests from the R2 bucket `khepri-crests` at
 `/crests/<slug>` (SVG, or a lossless WebP for the few over 60 KB). `yarn
 crests` keeps R2 in step with the army data a build reads, R2's live

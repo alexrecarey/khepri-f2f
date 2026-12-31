@@ -1,18 +1,20 @@
 // The app's Cloudflare Worker. Static files (the Vite build in dist/) are
-// served by Workers static assets before this code runs, with index.html
-// for any other path (single-page app). This only handles what the assets
-// can't: link previews for shared matchups (preview.js: the share page /s
-// and the card images under /og/), the older army versions' files under
-// /army/, so that a path that isn't one is a 404 (armyFiles.js), and the unit
-// crests, which live in R2 (scripts/crests/sync.mjs) under Corvus Belli's
-// file names and are served at /crests/<slug>. R2 holds each one as
-// <slug>.svg or, for the few heavy ones, <slug>.webp (never both); the
-// content type tells the browser which it got, so the app doesn't care.
+// served by Workers static assets before this code runs; any other path
+// comes here, for index.html or, under /assets/, a 404 (fallback.js). It
+// also handles what the assets can't: link previews for shared matchups
+// (preview.js: the share page /s and the card images under /og/), the older
+// army versions' files under /army/, so that a path that isn't one is a 404
+// (armyFiles.js), and the unit crests, which live in R2
+// (scripts/crests/sync.mjs) under Corvus Belli's file names and are served
+// at /crests/<slug>. R2 holds each one as <slug>.svg or, for the few heavy
+// ones, <slug>.webp (never both); the content type tells the browser which
+// it got, so the app doesn't care.
 
 import {CREST_CACHE_CONTROL} from '../scripts/crests/config.mjs';
 import {CREST_SLUG} from '../src/army/crests.js';
 import {SHARE_PATH} from '../src/share/card.js';
 import {VERSIONS_PATH, armyFile} from './armyFiles.js';
+import {fallback} from './fallback.js';
 import {previewImage, sharePage} from './preview.js';
 
 // /crests/<slug> (src/army/crests.js CREST_SLUG).
@@ -32,7 +34,7 @@ export default {
       if (url.pathname.startsWith(VERSIONS_PATH)) return armyFile(request, env);
     }
     const slug = url.pathname.startsWith(CREST_PATH) ? url.pathname.slice(CREST_PATH.length) : null;
-    if (slug === null || !CREST_SLUG.test(slug) || (request.method !== 'GET' && request.method !== 'HEAD')) return env.ASSETS.fetch(request);
+    if (slug === null || !CREST_SLUG.test(slug) || (request.method !== 'GET' && request.method !== 'HEAD')) return fallback(request, env);
     // SVG first: nearly every crest is one, so most requests are one lookup.
     const object = await env.CRESTS.get(`${slug}.svg`, {onlyIf: request.headers})
       ?? await env.CRESTS.get(`${slug}.webp`, {onlyIf: request.headers});
