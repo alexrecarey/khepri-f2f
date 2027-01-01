@@ -8,16 +8,17 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {format, isDeepStrictEqual} from 'node:util';
+import * as v from 'valibot';
 import {FACTIONS} from '../src/pipeline/armyApi.js';
 import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
 import {LIVE, factionPath, isMetadataPath, liveText, makeManifest, snapshotId, snapshotKey, snapshotLanguage, snapshotTime} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
 import {DAILY_CHECK_UTC, MANUAL_GAP_MS, RECHECK_BY_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, newestSnapshot} from './check.js';
-import {DEPLOY, HOOK_TRIES, rebuild} from './deploy.js';
+import {DEPLOY, DeploySchema, HOOK_TRIES, rebuild} from './deploy.js';
 import {BUILDS_QUEUE, EVENT_RETRIES, EVENT_RETRY_DELAY_MS, buildEvents} from './events.js';
 import {CHECKS_QUEUE, MAKE_DELAY_S, MAKE_TRIES, checksBatch, make} from './make.js';
-import {reportKey} from './r2.js';
+import {reportKey, stored} from './r2.js';
 import {LIVE_LOG, SWITCH, readLive} from './release.js';
 import {MAX_LINES, changeSummary, mimeMessage} from './report.js';
 import {SNAPSHOTS_PAGE} from './page/snapshots.js';
@@ -1854,22 +1855,24 @@ const ENDS = {succeeded: ['success', 'success'], failed: ['failed', 'failure'], 
  * A Workers Builds event as its Event Subscription puts it on the queue
  * (developers.cloudflare.com/queues/event-subscriptions/events-schemas/,
  * "Workers Builds"): the build `uuid` (BUILD unless given) ended as
- * `outcome`, on `branch`, started by `source`.
+ * `outcome`, on `branch`, started by `source`, created at `created` and
+ * stopped at `stopped` (unless given, a second and four minutes after AT).
  * @param {keyof typeof ENDS} outcome
- * @param {{uuid?: string, branch?: string, source?: string}} [how]
+ * @param {{uuid?: string, branch?: string, source?: string, created?: Date, stopped?: Date}} [how]
  */
-function buildEventBody(outcome, {uuid = BUILD, branch = 'main', source = 'deploy_hook'} = {}) {
+function buildEventBody(outcome, {uuid = BUILD, branch = 'main', source = 'deploy_hook', created = after(1000), stopped = after(4 * 60_000)} = {}) {
   const [status, buildOutcome] = ENDS[outcome];
+  const since = (/** @type {number} */ ms) => new Date(created.getTime() + ms).toISOString();
   return {
     type: `cf.workersBuilds.worker.build.${outcome}`,
     source: {type: 'workersBuilds.worker', workerName: 'khepri-f2f'},
     payload: {
       buildUuid: `build-${uuid}`, status, buildOutcome,
-      createdAt: '2026-12-22T05:23:01.000Z', initializingAt: '2026-12-22T05:23:02.000Z', runningAt: '2026-12-22T05:23:10.000Z', stoppedAt: '2026-12-22T05:27:00.000Z',
+      createdAt: created.toISOString(), initializingAt: since(1000), runningAt: since(9000), stoppedAt: stopped.toISOString(),
       buildTriggerMetadata: {buildTriggerSource: source, branch, commitHash: 'abc1234', commitMessage: 'A commit', author: 'someone',
         buildCommand: 'yarn build:production', deployCommand: 'yarn deploy:production', rootDirectory: '/', repoName: 'khepri-f2f', providerAccountName: 'someone', providerType: 'github'},
     },
-    metadata: {accountId: 'account-id', eventSubscriptionId: 'subscription-id', eventSchemaVersion: 1, eventTimestamp: '2026-12-22T05:27:00.000Z'},
+    metadata: {accountId: 'account-id', eventSubscriptionId: 'subscription-id', eventSchemaVersion: 1, eventTimestamp: stopped.toISOString()},
   };
 }
 /**
@@ -2085,6 +2088,201 @@ test('a build asked for between the read of the record the outcome goes on and i
   const {done, mails} = await deliver(racing, [buildEventBody('failed')], {at: after(5 * 60_000)});
   assert.deepEqual([landed, done, mails.length, r2.keys.get(DEPLOY), racing.puts], [true, ['ack'], 1, newer, []]);
   assert.deepEqual(queueLines(logs), [`${BUILDS_QUEUE}: build build-${BUILD} failed, and a build was asked for since: its outcome is not written over that one's`]);
+});
+
+// Builds the updater didn't ask for: a push's, or a preview's, each its own.
+const other = (/** @type {number} */ n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`;
+/**
+ * A push's build of `branch` (main unless given) that ended as `outcome`,
+ * created `created` ms after AT and stopped four minutes after that.
+ * @param {keyof typeof ENDS} outcome
+ * @param {string} uuid
+ * @param {number} created
+ * @param {string} [branch]
+ */
+const pushBody = (outcome, uuid, created, branch = 'main') =>
+  buildEventBody(outcome, {uuid, branch, source: 'push_event', created: after(created), stopped: after(created + 4 * 60_000)});
+/** deploy.json's `later`, of the build pushBody made `created` ms after AT. @param {string} uuid @param {number} created */
+const laterOf = (uuid, created) => ({build: uuid, begun: after(created).toISOString(), at: after(created + 4 * 60_000).toISOString()});
+/** The first screen's readout of `label` (hero.js). @param {string} page @param {string} label */
+const readoutOf = (page, label) => page.match(new RegExp(`<div class="ro[^"]*"><dt class="lbl">${label}</dt>.*?</div>`))?.[0] ?? '';
+// What the first screen titles a build that needs the owner (hero.js).
+const BUILD_TITLES = {failed: 'Production build failed', canceled: 'Production build was canceled', 'not-started': 'Production build did not start'};
+/**
+ * R2 once the build asked for at the flip failed or was canceled (its
+ * event heard 5 minutes after AT), or once "Rebuild now" a minute after AT
+ * started none (the hook answered HTTP 500).
+ * @param {keyof typeof BUILD_TITLES} ended
+ */
+async function askedEnded(ended) {
+  const r2 = await flipped();
+  if (ended === 'not-started') assert.equal((await postTo(pages(r2, {at: after(60_000), answer: HOOK_500}).pages, '/rebuild')).status, 303);
+  else await deliver(r2, [buildEventBody(ended)], {at: after(5 * 60_000)});
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(6 * 60_000)}).pages)), [BUILD_TITLES[ended]]);
+  return r2;
+}
+
+test('the build asked for failed, was canceled or didn\'t start, then a production build begun after it succeeds: written beside it, with no email; the first screen lists nothing and says production is built, and when; the build panel says both. A push\'s build that fails after it changes nothing', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  for (const ended of /** @type {const} */ (['failed', 'canceled', 'not-started'])) {
+    const r2 = await askedEnded(ended);
+    const asked = json(r2, DEPLOY);
+    const puts = r2.puts.length;
+    const {done, mails} = await deliver(r2, [pushBody('succeeded', other(1), 10 * 60_000)], {at: after(15 * 60_000)});
+    assert.deepEqual([done, mails, r2.puts.slice(puts)], [['ack'], [], [DEPLOY]], ended);
+    // What became of the build asked for is kept.
+    assert.deepEqual(json(r2, DEPLOY), {...asked, later: laterOf(other(1), 10 * 60_000)}, ended);
+    const page = await statusText(pages(r2, {at: after(16 * 60_000)}).pages);
+    assert.match(page, /<h2 class="headline" id="h-status">All systems nominal<\/h2>/, ended);
+    assert.equal(issuesOf(page), '', ended);
+    assert.equal(readoutOf(page, 'Production'), '<div class="ro"><dt class="lbl">Production</dt><dd class="v"><span class="st-ok"><i class="sig ok" aria-hidden="true"></i></span>' +
+      '<span>Built</span></dd><dd class="s">2026-12-22 05:37 UTC</dd></div>', ended);
+    const panel = panelOf(page, 'build');
+    assert.match(panel, /^<section class="panel" aria-labelledby="h-build">\n<div class="ph"><h2 id="h-build">Production build<\/h2><span class="tag st-ok"><i class="sig ok" aria-hidden="true"><\/i>Built<\/span><\/div>/, ended);
+    const said = ended === 'not-started' ? 'No build started, as the deploy hook answered HTTP 500\\.'
+      : `Production build ${BUILD} started, [^<]*</dd></div>\n<div><dt class="lbl">Outcome</dt><dd>Workers Builds said at 2026-12-22 05:28 UTC that it ${ended === 'failed' ? 'failed' : 'was canceled'}: [^<]*`;
+    assert.match(panel, new RegExp(`<dt class="lbl">Asked</dt><dd>[^<]*${said}[^<]*</dd></div>\n<div><dt class="lbl">Later</dt><dd>Production build ${other(1)}, begun after this one was asked ` +
+      'for, succeeded at 2026-12-22 05:37 UTC: built and deployed, with the snapshot live\\.json named when it ran\\.</dd></div>\n</dl>'), ended);
+    assert.match(panel, /<form method="post" action="\/rebuild"><button class="btn">Rebuild now<\/button><\/form>/, ended);
+    // A push's build that fails since: production still serves the one that succeeded.
+    const built = r2.keys.get(DEPLOY);
+    const failed = await deliver(r2, [pushBody('failed', other(2), 20 * 60_000)], {at: after(25 * 60_000)});
+    assert.deepEqual([failed.done, failed.mails, r2.keys.get(DEPLOY)], [['ack'], [], built], ended);
+    assert.equal(issuesOf(await statusText(pages(r2, {at: after(26 * 60_000)}).pages)), '', ended);
+  }
+  const askedFor = (/** @type {string} */ asked) => [
+    `${BUILDS_QUEUE}: build build-${other(1)} succeeded, a production build begun after the last production build the updater asked for (${asked}): production is built`,
+    `${BUILDS_QUEUE}: build build-${other(2)} failed, not the last production build the updater asked for (${asked}): ignored`,
+  ];
+  assert.deepEqual(queueLines(logs), [...askedFor(BUILD), ...askedFor(BUILD), ...askedFor('none')]);
+});
+
+test('still listed, with nothing written or mailed, and acked: a preview\'s build that succeeded, a build of main created before the ask or at it (even one run after it), and one whose event lacks its branch or creation time, or writes a time Date can\'t read; each logged with why', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const r2 = await askedEnded('failed');
+  const deploy = r2.keys.get(DEPLOY);
+  const puts = r2.puts.length;
+  const {payload} = pushBody('succeeded', other(5), 10 * 60_000);
+  const {createdAt: _, ...noStart} = payload;
+  const {done, mails} = await deliver(r2, [
+    pushBody('succeeded', other(1), 10 * 60_000, 'conductor/stale-build-alarm'),
+    // Queued a minute before the ask, run and stopped after it: it may have read the live.json of before.
+    pushBody('succeeded', other(2), -60_000),
+    pushBody('succeeded', other(3), 0),
+    {...pushBody('succeeded', other(4), 10 * 60_000), payload: {...payload, buildUuid: `build-${other(4)}`, buildTriggerMetadata: {buildTriggerSource: 'push_event'}}},
+    {...pushBody('succeeded', other(5), 10 * 60_000), payload: noStart},
+    // ISO as isoTimestamp takes it, with a zone Date can't read: misshaped, never delivered again.
+    {...pushBody('succeeded', other(6), 10 * 60_000), payload: {...payload, buildUuid: `build-${other(6)}`, createdAt: '2026-12-22T05:33:00.000+00'}},
+    {...pushBody('succeeded', other(7), 10 * 60_000), payload: {...payload, buildUuid: `build-${other(7)}`, stoppedAt: '2026-12-22T05:37:00.000+00'}},
+  ], {at: after(15 * 60_000)});
+  assert.deepEqual([done, mails, r2.puts.slice(puts), r2.keys.get(DEPLOY)], [Array(7).fill('ack'), [], [], deploy]);
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(16 * 60_000)}).pages)), ['Production build failed']);
+  const ignored = (/** @type {number} */ n, /** @type {string} */ why) =>
+    `${BUILDS_QUEUE}: build build-${other(n)} succeeded, not the last production build the updater asked for (${BUILD}), nor one begun after it (${why}): ignored`;
+  const unread = 'not a build of main with the times it needs: payload.';
+  assert.deepEqual(queueLines(logs), [
+    ignored(1, `${unread}buildTriggerMetadata.branch: Invalid type: Expected "main" but received "conductor/stale-build-alarm"`),
+    ignored(2, `created at 2026-12-22T05:22:00.000Z, not after the ask at ${AT}`),
+    ignored(3, `created at ${AT}, not after the ask at ${AT}`),
+    ignored(4, `${unread}buildTriggerMetadata.branch: Invalid key: Expected "branch" but received undefined`),
+    ignored(5, `${unread}createdAt: Invalid key: Expected "createdAt" but received undefined`),
+    ignored(6, `${unread}createdAt: Invalid date`),
+    ignored(7, `${unread}stoppedAt: Invalid date`),
+  ]);
+});
+
+test('a build asked for between the read of the record a later build goes beside and its write: the write, only over the record it read, keeps the new ask without it, and the log names the ask it was compared with', async (t) => {
+  const logs = t.mock.method(console, 'log', () => {});
+  const r2 = await askedEnded('failed');
+  // "Rebuild now", two minutes after the later build was created.
+  const pressed = after(12 * 60_000).toISOString();
+  const newer = JSON.stringify({snapshot: ID, build: 'newer-build', at: pressed, status: 'started', code: 200});
+  let landed = false;
+  // fakeR2 calls this at each put, before it checks the put's condition: the other writer lands there, once.
+  const racing = fakeR2(r2.keys, (key) => {
+    if (key === DEPLOY && !landed) {
+      landed = true;
+      r2.keys.set(DEPLOY, newer);
+    }
+    return undefined;
+  });
+  const {done, mails} = await deliver(racing, [pushBody('succeeded', other(1), 10 * 60_000)], {at: after(15 * 60_000)});
+  assert.deepEqual([landed, done, mails, r2.keys.get(DEPLOY), racing.puts], [true, ['ack'], [], newer, []]);
+  assert.deepEqual(queueLines(logs), [`${BUILDS_QUEUE}: build build-${other(1)} succeeded, not the last production build the updater asked for (${BUILD}), ` +
+    `nor one begun after it (created at ${after(10 * 60_000).toISOString()}, not after the ask at ${pressed}): ignored`]);
+});
+
+test('a later build\'s times as deploy.json keeps them: in UTC, whatever zone the event writes; with no stop (none, or null), when it was heard, as for the outcome; the alarm ends all the same', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const heard = after(15 * 60_000);
+  const zoned = pushBody('succeeded', other(1), 10 * 60_000);
+  const {stoppedAt: _, ...noStop} = zoned.payload;
+  /** @type {[string, unknown, {begun: string, at: string}, string][]} */
+  const cases = [
+    ['+02:00', {...zoned, payload: {...zoned.payload, createdAt: '2026-12-22T07:33:00.000+02:00', stoppedAt: '2026-12-22T07:37:00+02:00'}},
+      {begun: after(10 * 60_000).toISOString(), at: after(14 * 60_000).toISOString()}, '2026-12-22 05:37 UTC'],
+    ['no stop', {...zoned, payload: noStop}, {begun: after(10 * 60_000).toISOString(), at: heard.toISOString()}, '2026-12-22 05:38 UTC'],
+    ['a null stop', {...zoned, payload: {...zoned.payload, stoppedAt: null}}, {begun: after(10 * 60_000).toISOString(), at: heard.toISOString()}, '2026-12-22 05:38 UTC'],
+  ];
+  for (const [what, body, times, shown] of cases) {
+    const r2 = await askedEnded('failed');
+    const {done, mails} = await deliver(r2, [body], {at: heard});
+    assert.deepEqual([done, mails, json(r2, DEPLOY).later], [['ack'], [], {build: other(1), ...times}], what);
+    const page = await statusText(pages(r2, {at: after(16 * 60_000)}).pages);
+    assert.equal(issuesOf(page), '', what);
+    assert.ok(readoutOf(page, 'Production').endsWith(`<span>Built</span></dd><dd class="s">${shown}</dd></div>`), what);
+  }
+});
+
+test('the same events delivered twice, or in any order, give the same deploy.json: the outcome of the build asked for, mailed once, and the first production build begun after it', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const failed = buildEventBody('failed');
+  const first = pushBody('succeeded', other(1), 10 * 60_000);
+  const second = pushBody('succeeded', other(2), 20 * 60_000);
+  const preview = pushBody('succeeded', other(3), 5 * 60_000, 'conductor/stale-build-alarm');
+  /** @type {unknown[][]} */
+  const orders = [[failed, first, second], [second, first, failed], [first, failed, second, first, failed, second], [preview, second, failed, preview, first, second]];
+  const records = [];
+  for (const order of orders) {
+    const r2 = await flipped();
+    let mailed = 0;
+    // One a batch, all heard at the same time: the outcome's `at` is when its event first came.
+    for (const body of order) mailed += (await deliver(r2, [body], {at: after(30 * 60_000)})).mails.length;
+    assert.equal(mailed, 1);
+    records.push(json(r2, DEPLOY));
+  }
+  assert.deepEqual(records[0], {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200, outcome: {status: 'failed', at: after(30 * 60_000).toISOString(), mailError: null},
+    later: laterOf(other(1), 10 * 60_000)});
+  for (const record of records) assert.deepEqual(record, records[0]);
+});
+
+test('a new ask starts clean: "Rebuild now" after a later build built production writes a record without it; a build created before that ask doesn\'t count for it, one created after does', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const r2 = await askedEnded('failed');
+  await deliver(r2, [pushBody('succeeded', other(1), 10 * 60_000)], {at: after(15 * 60_000)});
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(16 * 60_000)}).pages)), []);
+  const REBUILT = '7a7a7a7a-1111-2222-3333-444444444444';
+  assert.equal((await postTo(pages(r2, {at: after(60 * 60_000), answer: hookAnswer(REBUILT)}).pages, '/rebuild')).status, 303);
+  assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: REBUILT, at: after(60 * 60_000).toISOString(), status: 'started', code: 200});
+  // Created ten minutes before the press, stopped after it.
+  await deliver(r2, [pushBody('succeeded', other(2), 50 * 60_000)], {at: after(65 * 60_000)});
+  await deliver(r2, [buildEventBody('failed', {uuid: REBUILT, created: after(60 * 60_000 + 1000), stopped: after(64 * 60_000)})], {at: after(66 * 60_000)});
+  assert.equal(json(r2, DEPLOY).later, undefined);
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(67 * 60_000)}).pages)), ['Production build failed']);
+  await deliver(r2, [pushBody('succeeded', other(3), 70 * 60_000)], {at: after(75 * 60_000)});
+  assert.deepEqual(json(r2, DEPLOY).later, laterOf(other(3), 70 * 60_000));
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(76 * 60_000)}).pages)), []);
+});
+
+test('deploy.json read both ways: this version reads one from before `later` as it was, and the version before (its schema, which has no `later`) reads one with it, without it', () => {
+  const before = {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200, outcome: {status: 'failed', at: after(5 * 60_000).toISOString(), mailError: null}};
+  const withLater = {...before, later: laterOf(other(1), 10 * 60_000)};
+  assert.deepEqual(stored(DeploySchema, JSON.stringify(before)), before);
+  assert.deepEqual(stored(DeploySchema, JSON.stringify(withLater)), withLater);
+  // The version before's schema: this one's entries but `later` (an object schema drops a key it doesn't list).
+  const previous = v.omit(DeploySchema, ['later']);
+  assert.deepEqual(Object.keys(previous.entries), ['snapshot', 'build', 'at', 'status', 'code', 'outcome']);
+  assert.deepEqual(stored(previous, JSON.stringify(withLater)), before);
 });
 
 // The Worker's wrangler.jsonc, read; its comments are whole lines.

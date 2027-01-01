@@ -5,8 +5,9 @@
 // (check.js). While auto-live is on (Resume on the status page), a release
 // that passes every check is made live in R2 and main's deploy hook asked
 // for a production build (release.js, deploy.js); "Rebuild now" asks for
-// one by hand. Workers Builds' events say how that build ended, and one
-// that failed or was canceled is mailed (events.js). A release whose checks
+// one by hand. Workers Builds' events say how that build ended (one that
+// failed or was canceled is mailed), and whether a later production build
+// has built production since (events.js). A release whose checks
 // failed is checked again once the updater's code changed (recheck.js).
 // This file only wires the bindings to check.js, make.js, deploy.js,
 // events.js, status.js and access.js, which the tests run without them.

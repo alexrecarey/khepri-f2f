@@ -49,8 +49,25 @@ const newest = (said, hold = said.found === 'fail' ? 'checks' : null) => ({id: N
 const seen = (edit) => glance({...WELL, ...edit});
 
 test('all well: nothing needs the owner, and the page says so', () => {
-  assert.deepEqual(glance(WELL), {autoLive: {is: 'on', at: ON.at, why: ON.why}, check: 'unchanged', due: null, build: 'succeeded', making: null, held: null,
-    attention: [], mood: 'nominal'});
+  assert.deepEqual(glance(WELL), {autoLive: {is: 'on', at: ON.at, why: ON.why}, check: 'unchanged', due: null, build: 'succeeded', later: null, making: null,
+    held: null, attention: [], mood: 'nominal'});
+});
+
+test('the build asked for failed, was canceled or didn\'t start, and a later production build succeeded: built, nothing needs the owner; under way or succeeded itself, the later one says nothing', () => {
+  const later = {build: 'later-build', begun: '2026-12-30T10:00:00.000Z', at: '2026-12-30T10:04:00.000Z'};
+  /** @type {[string, import('../deploy.js').Deploy, import('./glance.js').BuildIs, typeof later | null][]} */
+  const cases = [
+    ['failed', {...DEPLOY, outcome: {status: 'failed', at: NOW.toISOString(), mailError: null}, later}, 'succeeded', later],
+    ['canceled', {...DEPLOY, outcome: {status: 'canceled', at: NOW.toISOString()}, later}, 'succeeded', later],
+    ['did not start', {...DEPLOY, status: 'not-started', code: 500, build: null, later}, 'succeeded', later],
+    ['started, not heard of since', {...DEPLOY, later}, 'started', null],
+    ['queued', {...DEPLOY, status: 'queued', later}, 'queued', null],
+    ['succeeded itself', {...DEPLOY, outcome: {status: 'succeeded', at: NOW.toISOString()}, later}, 'succeeded', null],
+  ];
+  for (const [what, deploy, build, counted] of cases) {
+    const g = seen({deploy});
+    assert.deepEqual([g.build, g.later, g.attention, g.mood], [build, counted, [], 'nominal'], what);
+  }
 });
 
 test('the newest snapshot needs the owner when it isn\'t live and is newer than all made live, whatever its checks said: failed, held, or not finished', () => {

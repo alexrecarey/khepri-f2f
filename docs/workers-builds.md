@@ -186,8 +186,9 @@ the site's config at the updater.
 Its builds post a check run on main's commits, "Workers Builds:
 khepri-army-updater"; `scripts/preview-url.mjs` reads only khepri-f2f's.
 They put no event on `khepri-army-builds`, whose Event Subscription names
-khepri-f2f, and one that came would be ignored: its id is not the one
-`updater/deploy.json` names (`updater/events.js`). Nothing measures the
+khepri-f2f alone, and it must stay so: `updater/events.js` reads no
+Worker's name, so one of theirs that succeeded on main after a failed ask
+would be read as a production build. Nothing measures the
 Worker in Builds: `node scripts/updater/measure.mjs` runs on the PR,
 before the merge (AGENTS.md).
 
@@ -256,6 +257,14 @@ triggers and its secrets stay as they are, and deploys are by hand again.
   `payload.buildUuid` (`build-<uuid>` in the examples),
   `payload.buildTriggerMetadata.branch` and `.buildTriggerSource`. No field
   says production or preview; previews' builds are the same Worker's.
+  Read 2027-01-01: each example's payload also has `createdAt`,
+  `initializingAt`, `runningAt` and `stoppedAt`, ISO times (`stoppedAt`
+  null in `build.started`'s); the page describes no field of a payload.
+  For a build it didn't ask for that succeeded, the updater reads
+  `branch`, `createdAt` and, to show it, `stoppedAt`
+  (`updater/events.js`). No real event's have been seen: the updater
+  logged only an event's id and outcome. It now logs why it doesn't count
+  such a build, what it read included.
   That `build-<uuid>` is the hook's `build_uuid` is not said, only what the
   two examples suggest. The wrangler command is `queues subscription create
   <queue> --source <type> --events <types> --worker-name <worker>`; its

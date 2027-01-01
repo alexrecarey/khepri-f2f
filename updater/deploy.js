@@ -16,7 +16,9 @@
 // failed; then a check that owes the last flip its build (release.js) asks
 // again, for a second build of the same snapshot, which is what the press
 // asked for. An outcome is written onto the record of its own build only
-// (recordOutcome), never over a later ask's.
+// (recordOutcome), never over a later ask's; so is a production build the
+// updater didn't ask for that succeeded, when it began after the ask
+// (recordLater): the record's `later`, which a new ask starts without.
 //
 // The hook's URL is its only credential (a POST to it builds production),
 // so it is the secret DEPLOY_HOOK, never written to R2, mailed, shown or
@@ -63,6 +65,16 @@ export const DeploySchema = v.object({
   // heard it and, for one that failed or was canceled, why its email wasn't
   // sent, or null once it was. None in a record from before (2026-12-25).
   outcome: v.optional(v.object({status: v.picklist(BUILD_OUTCOMES), at: TimeSchema, mailError: v.optional(v.nullable(v.string()))})),
+  // A production build the updater didn't ask for that succeeded, begun
+  // after this one was asked for (events.js), whatever this one's
+  // outcome: the first begun, its id (bare, as `build` is), when it began
+  // and when it stopped, as Workers Builds says (when the updater heard it
+  // succeeded, if the event says no stop). The status page counts it
+  // where this one failed, was canceled or didn't start. None in a record
+  // from before (2027-01-01); the version before reads the record without
+  // it (an object schema drops a key it doesn't list), and its own write of
+  // an outcome leaves it out.
+  later: v.optional(v.object({build: v.string(), begun: TimeSchema, at: TimeSchema})),
 });
 /** @typedef {v.InferOutput<typeof DeploySchema>} Deploy */
 // What the hook answers a POST: the build it started, or the one still
@@ -114,13 +126,19 @@ export async function recordBuild(bucket, deploy) {
 }
 
 /**
- * Whether two build ids name the same build: Workers Builds' events write
- * one as `build-<uuid>`, the hook answers the bare uuid
+ * A build's id as the hook answers it, the bare uuid: Workers Builds'
+ * events write it as `build-<uuid>`
  * (developers.cloudflare.com/queues/event-subscriptions/events-schemas/).
+ * @param {string} id
+ */
+export const bareBuild = (id) => id.replace(/^build-/, '');
+
+/**
+ * Whether two build ids, the hook's or an event's, name the same build.
  * @param {string | null} a
  * @param {string} b
  */
-export const sameBuild = (a, b) => a !== null && a.replace(/^build-/, '') === b.replace(/^build-/, '');
+export const sameBuild = (a, b) => a !== null && bareBuild(a) === bareBuild(b);
 
 /**
  * `outcome` written onto the record of the build `build`, only over the
@@ -139,6 +157,34 @@ export async function recordOutcome(bucket, build, outcome) {
     if (await bucket.putIf(DEPLOY, JSON.stringify({...kept, outcome}), object.etag)) return true;
   }
   throw new Error(`${DEPLOY} was written by another ${WRITE_TRIES} times while the outcome of build ${build} was: not written`);
+}
+
+/**
+ * `later`, a production build that succeeded, written onto the record of
+ * the last ask, only over the record it read, when it began after that ask
+ * and before any `later` the record has: the first begun is kept, in
+ * whatever order the events come. Whether the record has it, or one begun
+ * before it, and the ask of the record it read last, which it was
+ * compared with (null: no record it can read). Not recorded, with nothing
+ * written, when there is no record or the build began before its ask (it
+ * may have read the live.json of before: events.js). Rejects when R2
+ * does, or when other writers keep landing first.
+ * @param {import('./check.js').Bucket} bucket
+ * @param {NonNullable<Deploy['later']>} later
+ * @returns {Promise<{recorded: boolean, asked: string | null}>}
+ */
+export async function recordLater(bucket, later) {
+  const begun = Date.parse(later.begun);
+  for (let i = 0; i < WRITE_TRIES; i++) {
+    const object = await bucket.tagged(DEPLOY);
+    const kept = object && stored(DeploySchema, object.text);
+    if (!object || !kept) return {recorded: false, asked: null};
+    const asked = kept.at;
+    if (begun <= Date.parse(asked)) return {recorded: false, asked};
+    if (kept.later && Date.parse(kept.later.begun) <= begun) return {recorded: true, asked};
+    if (await bucket.putIf(DEPLOY, JSON.stringify({...kept, later}), object.etag)) return {recorded: true, asked};
+  }
+  throw new Error(`${DEPLOY} was written by another ${WRITE_TRIES} times while the later build ${later.build} was: not written`);
 }
 
 /**

@@ -98,7 +98,9 @@ const readout = (label, value, under, {look, wide, id} = {}) => `<div class="ro$
 function readouts({live, log, state, deploy}, g) {
   const last = 'log' in log ? log.log.at(-1) : undefined;
   const by = live.kind === 'live' && last?.to === live.id ? ` · ${BY[last.by]}` : '';
-  const asked = deploy && (deploy.outcome?.at ?? deploy.at);
+  // When Workers Builds said how it ended, or that a later one built
+  // production (glance.js), else when it was asked for.
+  const when = deploy && (g.later?.at ?? deploy.outcome?.at ?? deploy.at);
   return `<dl class="readouts">
 ${live.kind === 'live' ? readout('Live snapshot', escapeHtml(live.id), `Downloaded ${escapeHtml(live.fetchedAt.slice(0, 10))}${escapeHtml(by)}`, {wide: true, id: true})
     : readout('Live snapshot', LIVE_LOOK[live.kind].word, escapeHtml(live.kind === 'none' ? NO_LIVE : unreadable(LIVE)), {wide: true, look: LIVE_LOOK[live.kind]})}
@@ -107,7 +109,7 @@ ${readout('Auto-live', AUTO_LIVE_LOOK[g.autoLive.is].word, g.autoLive.is === 'on
 ${readout('Last check', state ? escapeHtml(state.checkedAt.slice(11, 16)) : CHECK_LOOK[g.check].word,
     state ? `${CHECK_LOOK[g.check].word} · ${escapeHtml(state.checkedAt.slice(0, 10))}` : g.check === 'unreadable' ? escapeHtml(unreadable(STATE)) : 'none yet',
     {look: CHECK_LOOK[g.check]})}
-${readout('Production', BUILD_LOOK[g.build].word, asked ? escapeHtml(utcTime(asked)) : g.build === 'unreadable' ? escapeHtml(unreadable(DEPLOY)) : 'none asked for yet',
+${readout('Production', BUILD_LOOK[g.build].word, when ? escapeHtml(utcTime(when)) : g.build === 'unreadable' ? escapeHtml(unreadable(DEPLOY)) : 'none asked for yet',
     {look: BUILD_LOOK[g.build]})}
 ${readout('Next check', `${two(DAILY_CHECK_UTC.hour)}:${two(DAILY_CHECK_UTC.minute)}`, 'daily, UTC')}
 </dl>`;

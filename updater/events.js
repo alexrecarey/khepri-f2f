@@ -1,22 +1,37 @@
 // How a production build the army updater asked for ended (deploy.js: the
 // build of a snapshot a check or "Make live" made live, or "Rebuild now"'s),
-// as Workers Builds says: an Event Subscription on the Worker khepri-f2f's
-// builds puts each build's outcome on the queue BUILDS_QUEUE, which the
-// updater consumes (index.js, wrangler.jsonc). Each message is read with
-// BuildEventSchema; one that isn't a build's outcome is dropped (logged).
+// and whether production was built since, as Workers Builds says: an Event
+// Subscription on the Worker khepri-f2f's builds puts each build's outcome
+// on the queue BUILDS_QUEUE, which the updater consumes (index.js,
+// wrangler.jsonc). Each message is read with BuildEventSchema; one that
+// isn't a build's outcome is dropped (logged).
 //
 // Only the build deploy.json names is the updater's: the last it asked for,
-// matched by its id (deploy.js sameBuild). Every other build is ignored
-// (logged): a preview's, a push to main's, one asked for before the last
-// ask, so one from before a flip. Its outcome is written onto that record
-// (never the check's state, which is its lock), and one that failed or was
-// canceled is mailed, once, with its id, what it was to build, and how to
-// build it again or roll back ("Make live", make.js, or by hand):
+// matched by its id (deploy.js sameBuild). Its outcome is written onto that
+// record (never the check's state, which is its lock), and one that failed
+// or was canceled is mailed, once, with its id, what it was to build, and
+// how to build it again or roll back ("Make live", make.js, or by hand):
 // production still serves what it last deployed, and while live.json names
 // a snapshot main's code rejects, every later build fails too. The
 // snapshot to roll back to is the one live before it, as the live log
 // says, and only when it is older: after a rollback ("Make live" or by
 // hand), the one before is the release just rolled back from.
+//
+// Of every other build, one counts: a production build (main's; every
+// other branch's is a preview's, docs/workers-builds.md) that succeeded
+// and was created after the last ask. It is written beside that ask's
+// record (deploy.js recordLater), and the status page stops saying the
+// build asked for failed, was canceled or didn't start. A build reads
+// live.json after it is created, whatever its other times say, so one
+// created after the ask built the snapshot that ask was for, or one made
+// live since: the event's createdAt is compared with the ask's `at`, taken
+// before the hook's POST. One created before, even if it ran after, may
+// have read the live.json of before, and doesn't count. Every other build
+// is ignored (logged): a preview's, one that failed or was canceled (a
+// push to main's is neither mailed nor shown), one created before the
+// last ask, so one from before a flip, and one whose event lacks its
+// branch or creation time, or writes a time Date can't read. Its stop is
+// only shown; without one, the time heard stands in.
 //
 // A queue delivers at least once, so an event can come twice: one whose
 // outcome is recorded, and mailed if it had to be, does nothing more. An
@@ -30,11 +45,13 @@
 // The docs' examples write an event's build as `build-<uuid>` and the
 // hook's answer as the bare uuid; that they are the same uuid is what they
 // suggest, not what they say (docs/workers-builds.md). An event ignored is
-// logged with both ids, so the console shows it if they never match.
+// logged with both ids, so the console shows it if they never match; one
+// of a build that succeeded, with why it doesn't count, as the branch and
+// times of a real event are known from the docs' examples only.
 import * as v from 'valibot';
 import {issuesText} from '../src/lib/parse.js';
-import {BUILD_OUTCOMES, lastDeploy, recordOutcome, sameBuild} from './deploy.js';
-import {message} from './r2.js';
+import {BUILD_OUTCOMES, DEPLOY, bareBuild, lastDeploy, recordLater, recordOutcome, sameBuild} from './deploy.js';
+import {TimeSchema, message} from './r2.js';
 import {liveLog} from './release.js';
 import {handRecipe, utcTime} from './report.js';
 
@@ -47,13 +64,25 @@ export const EVENT_RETRIES = 5;
 export const EVENT_RETRY_DELAY_MS = 5 * 60_000;
 // An outcome's event type is this and the outcome: cf.workersBuilds.worker.build.failed.
 const TYPE = 'cf.workersBuilds.worker.build.';
-// What the updater reads of an event: its type and its build. The rest
-// (when, which branch and commit, what started it) it doesn't need
-// (developers.cloudflare.com/queues/event-subscriptions/events-schemas/,
+// What the updater reads of an event: its type and its build; and of a
+// build it didn't ask for that succeeded, its branch, when it was created
+// and when it stopped. The rest (which commit, what started it) it doesn't
+// need (developers.cloudflare.com/queues/event-subscriptions/events-schemas/,
 // "Workers Builds").
 const BuildEventSchema = v.object({
   type: v.pipe(v.string(), v.startsWith(TYPE), v.transform((type) => type.slice(TYPE.length)), v.picklist(BUILD_OUTCOMES)),
   payload: v.object({buildUuid: v.string()}),
+});
+// Production's builds are main's (docs/workers-builds.md).
+const PRODUCTION_BRANCH = 'main';
+// A time as the record keeps it, whatever ISO form the event writes. One
+// isoTimestamp takes but Date can't read (`+00` for the zone) is
+// misshaped, as a missing one is: logged and acked, never delivered again.
+const EventTimeSchema = v.pipe(TimeSchema, v.check((at) => !Number.isNaN(Date.parse(at)), 'Invalid date'), v.transform((at) => new Date(at).toISOString()));
+// Its stop is only shown: without one, when the updater heard stands in,
+// as for the outcome of the build asked for.
+const ProductionBuildSchema = v.object({
+  payload: v.object({createdAt: EventTimeSchema, stoppedAt: v.nullish(EventTimeSchema), buildTriggerMetadata: v.object({branch: v.literal(PRODUCTION_BRANCH)})}),
 });
 
 /**
@@ -104,10 +133,37 @@ export function buildOutcomeLine({status, at, mailError = null}) {
 }
 
 /**
+ * The production build begun after the one deploy.json names that
+ * succeeded (its `later`), worded for the status page.
+ * @param {NonNullable<import('./deploy.js').Deploy['later']>} later
+ */
+export const laterLine = ({build, at}) => `Production build ${build}, begun after this one was asked for, succeeded at ${utcTime(at)}: ` +
+  'built and deployed, with the snapshot live.json named when it ran.';
+
+/**
+ * A build deploy.json doesn't name that succeeded: written beside that
+ * record when it is a production build begun after that ask (the header).
+ * Why it isn't, or null when it is. Rejects when R2 does.
+ * @param {import('./check.js').Bucket} bucket
+ * @param {string} id its build
+ * @param {unknown} body its event
+ * @param {string} heard when the updater heard it (ISO)
+ * @returns {Promise<string | null>}
+ */
+async function laterBuild(bucket, id, body, heard) {
+  const read = v.safeParse(ProductionBuildSchema, body);
+  if (!read.success) return `not a build of ${PRODUCTION_BRANCH} with the times it needs: ${issuesText(read.issues)}`;
+  const {createdAt: begun, stoppedAt} = read.output.payload;
+  const {recorded, asked} = await recordLater(bucket, {build: bareBuild(id), begun, at: stoppedAt ?? heard});
+  return recorded ? null : `created at ${begun}, ${asked === null ? `with no ${DEPLOY} it can read` : `not after the ask at ${asked}`}`;
+}
+
+/**
  * One message: the outcome of the build deploy.json names written onto its
- * record, and mailed if it failed or was canceled; the outcome of any other
- * build ignored, and a message that isn't one dropped. Whether to deliver
- * it again: its email wasn't sent. Rejects when R2 does.
+ * record, and mailed if it failed or was canceled; a later production
+ * build that succeeded written beside it; the outcome of any other build
+ * ignored, and a message that isn't one dropped. Whether to deliver it
+ * again: its email wasn't sent. Rejects when R2 does.
  * @param {EventIO} io
  * @param {unknown} body
  */
@@ -120,7 +176,10 @@ export async function buildEvent({bucket, send, now}, body) {
   const {type: status, payload: {buildUuid: id}} = read.output;
   const deploy = await lastDeploy(bucket);
   if (!deploy || !sameBuild(deploy.build, id)) {
-    console.log(`${BUILDS_QUEUE}: build ${id} ${status}, not the last production build the updater asked for (${deploy?.build ?? 'none'}): ignored`);
+    const why = deploy && status === 'succeeded' ? await laterBuild(bucket, id, body, now().toISOString()) : '';
+    const asked = `the last production build the updater asked for (${deploy?.build ?? 'none'})`;
+    console.log(`${BUILDS_QUEUE}: build ${id} ${status}, ${why === null ? `a production build begun after ${asked}: production is built`
+      : `not ${asked}${why && `, nor one begun after it (${why})`}: ignored`}`);
     return false;
   }
   // Delivered again: done if it was recorded, and mailed if it had to be.
