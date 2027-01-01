@@ -460,10 +460,25 @@ checks it again (Alex, 2026-12-27). It is
 part of the check, under its lock: a check or a "Make live" meanwhile
 waits, as for any check.
 
-`GET /` shows what is live and how it got there (the log's last entry, a
-flip pending, a "Make live" running), auto-live, the last check (and the
-last snapshot checked again) and report, emails not sent yet, and the
-snapshots (below);
+`GET /` shows first whether all is well, and what needs the owner, in
+this order, each with the button that sees to it where the page has one
+(`updater/page/glance.js`): the newest snapshot isn't live and is newer
+than every snapshot made live (auto-live's own rule), whatever its checks
+said, unless the check or the "Make live" handling it still runs;
+auto-live is off or its switch can't be read; the last build asked for
+failed, was canceled or didn't start; the last check failed or was
+stopped, or the daily one didn't begin; a "Make live" was stopped; R2
+has no `live.json`, or it can't be read; `updater/live-log.json`,
+`updater/state.json` or
+`updater/deploy.json` is there but can't be read; there is no deploy
+hook; an email is unsent. Then what is live and how
+it got there (the log's last entry, a flip pending, a "Make live"
+running), auto-live, the last check (and the last snapshot checked
+again) and report, emails not sent yet, the last build, and the
+snapshots (below). Each page is one response, with no script and nothing
+from another host (its fonts are inlined: `updater/page/fonts.js`, made
+by `scripts/updater/fonts.mjs`), and a Content-Security-Policy that says
+so;
 `GET /reports/<id>.json` a report. "Check now" (`POST /check`) puts a
 message on the queue `khepri-army-checks` and answers at once; the check
 runs as the queue's consumer, with a Queue consumer's 15 minutes (work a
@@ -502,9 +517,13 @@ newest first, 20 a page (`/?from=<id>` for the next): when it was
 downloaded, Corvus Belli's version and what its check said when it was
 found (its report; "unknown" with none: one published by hand, or one
 whose check was stopped, which the next reported under its own id), and
-a "Make live" button on each but the live one, with what it does: "goes
-forward" for one newer than the live snapshot, "rolls back, and pauses
-auto-live" for an older one. One whose manifest can't be read is listed
+a "Make live" button on each but the live one (and on the first screen,
+for the newest when it needs the owner, its checks didn't fail and the
+Worker has its hook; "Check now" in its place while "Make live" is
+refused or a check left that snapshot),
+which asks for a second tap (Confirm make live), with what it does:
+"goes forward" for one newer than the live snapshot, "rolls back, and
+pauses auto-live" for an older one. One whose manifest can't be read is listed
 with why, and hides none older. The button is refused as `POST /check`
 is (another site's page, no Access token), and with a 409 while a check
 or another make runs (with until when), or while a make that was stopped

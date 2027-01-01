@@ -13,14 +13,15 @@ import {armyInvariants} from '../src/data/invariants.js';
 import {compactArmy, finishArmy} from '../src/pipeline/buildArmy.js';
 import {LIVE, factionPath, isMetadataPath, liveText, makeManifest, snapshotId, snapshotKey, snapshotLanguage, snapshotTime} from '../src/pipeline/snapshot.js';
 import {LANGS, PATHS, RAW, SERVED, fakeApi} from '../src/pipeline/testArmyApi.mjs';
-import {MANUAL_GAP_MS, RECHECK_BY_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, newestSnapshot} from './check.js';
+import {DAILY_CHECK_UTC, MANUAL_GAP_MS, RECHECK_BY_MS, RUN_MS, STATE, UNSENT_MAX, armyBucket, check, newestSnapshot} from './check.js';
 import {DEPLOY, HOOK_TRIES, rebuild} from './deploy.js';
 import {BUILDS_QUEUE, EVENT_RETRIES, EVENT_RETRY_DELAY_MS, buildEvents} from './events.js';
 import {CHECKS_QUEUE, MAKE_DELAY_S, MAKE_TRIES, checksBatch, make} from './make.js';
 import {reportKey} from './r2.js';
 import {LIVE_LOG, SWITCH, readLive} from './release.js';
 import {MAX_LINES, changeSummary, mimeMessage} from './report.js';
-import {SNAPSHOTS_PAGE, handle} from './status.js';
+import {SNAPSHOTS_PAGE} from './page/snapshots.js';
+import {handle} from './status.js';
 
 const OLD_AT = '2026-12-17T15:56:16.834Z';
 const OLD = '20261217T155616Z';
@@ -267,6 +268,13 @@ function pages(r2, how = {}) {
 }
 const json = (/** @type {ReturnType<typeof fakeR2>} */ r2, /** @type {string} */ key) => JSON.parse(/** @type {string} */ (r2.keys.get(key)));
 /**
+ * A panel of the status page, by its heading's id (live, auto, check,
+ * report, build, snaps): its section, or '' with none.
+ * @param {string} page
+ * @param {string} id
+ */
+const panelOf = (page, id) => page.match(new RegExp(`<section class="panel[^"]*" aria-labelledby="h-${id}">[\\s\\S]*?</section>`))?.[0] ?? '';
+/**
  * The report each email is of: the key of the report in `r2` that keeps it.
  * @param {ReturnType<typeof fakeR2>} r2
  * @param {{subject: string, text: string}[]} mails
@@ -356,7 +364,7 @@ test('a check while another runs (Check now twice, the cron during a manual chec
     assert.deepEqual([state.outcome, state.checkedAt], [outcome, AT]);
     assert.deepEqual([r2.puts.length, api.asked, second.mails, first.mails], [writes, [], [], []]);
     const page = await (await handle(new Request('https://army-updater.example/'), pages(r2, {at: after(60_000)}).pages)).text();
-    assert.match(page, outcome === 'building' ? /building and checking the new snapshot 20261222T052300Z/ : /asking the Army API: it is still running/);
+    assert.match(page, outcome === 'building' ? /<dd>Building and checking the new snapshot 20261222T052300Z\.<\/dd>/ : /<dd>Asking the Army API: it is still running\.<\/dd>/);
   }
 });
 
@@ -449,7 +457,7 @@ test('a check stopped while it asked the API (a slow API, 15 minutes): the next 
   await stoppedAsking(r2);
   assert.deepEqual([json(r2, STATE).outcome, json(r2, STATE).snapshot, r2.keys.has(snapshotKey(ID, 'manifest'))], ['checking', ID, false]);
   const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
-  assert.match(page, /it was stopped \(past its 15 minutes, or out of memory or CPU time\) before it finished/);
+  assert.match(page, /<dd>It was stopped \(past its 15 minutes, or out of memory or CPU time\) before it finished/);
   const NEXT = '20261223T052300Z';
   const run = io(fakeR2(r2.keys), fakeApi(dearer()), {build: passingBuild, at: NEXT_DAY});
   const state = await checked(run.io);
@@ -549,7 +557,7 @@ test('a check that fails (R2 refuses) as it writes the report of one that left n
   assert.deepEqual([day2.outcome, day2.snapshot, day2.report, r2.keys.has(reportKey(ID))], ['failed', ID, DAY2, false]);
   assert.match(failed.mails[0].text, /It was finishing what the check 20261222T052300Z left and did not report: its snapshot, or, if it left none whole, a report that says so\./);
   const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
-  assert.match(page, /it failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\)/);
+  assert.match(page, /<dd>It failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\)/);
   // R2 takes it again: day 1's report is written, with its time, and sent;
   // day 2's, newer, is still the state's newest report.
   const run = io(fakeR2(r2.keys), fakeApi(SERVED), {at: after(2 * 24 * 3600_000)});
@@ -573,7 +581,7 @@ test('a release reported and mailed whose last state R2 refuses, then a check th
   assert.deepEqual([day3.outcome, day3.baseline, day3.snapshot, day3.report, day3.subject, day3.unsent], ['unchanged', ID, null, ID, day1.mails[0].subject, []]);
   // The status page links the release's report.
   const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: after(2 * 24 * 3600_000)}).pages)).text();
-  assert.ok(page.includes(`<a href="/reports/${ID}.json">`));
+  assert.ok(page.includes(`<a class="btn" href="/reports/${ID}.json">Report <span class="id">${ID}</span></a>`));
 });
 
 test('an API error or a file that isn\'t an army: no whole snapshot, a failure reported, live.json untouched', async () => {
@@ -635,7 +643,7 @@ test('an email that can\'t be sent: the report is written all the same, the stat
   assert.ok(r2.keys.has(reportKey(ID)));
   assert.equal(state.mailError, 'destination address not verified');
   const page = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
-  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a> \(last failure: destination address not verified\)\. The next check sends them again/);
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>\. The next check sends it again, oldest first \(last failure: destination address not verified\)\./);
   // Still failing the next day: the error stays, for the day after.
   const day2 = await checked(io(r2, fakeApi(dearer()), {mailFails: new Error('still not verified'), at: NEXT_DAY}).io);
   assert.deepEqual([day2.outcome, day2.report, day2.mailError], ['unchanged', ID, 'still not verified']);
@@ -665,7 +673,7 @@ test('emails not sent before a newer report: each is kept until it is sent, olde
   const day4 = await checked(run.io);
   assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID), reportKey(R1)]);
   assert.deepEqual([day3.outcome, day3.report, day3.unsent, day3.mailError], ['changed', R1, [ID, R1], 'destination address not verified']);
-  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>, <a href="\/reports\/20261224T052300Z\.json">20261224T052300Z<\/a> \(last failure: destination address not verified\)\. The next check sends them again, oldest first\./);
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>, <a href="\/reports\/20261224T052300Z\.json">20261224T052300Z<\/a>\. The next check sends them again, oldest first \(last failure: destination address not verified\)\./);
   assert.deepEqual([day4.outcome, day4.report, day4.unsent, day4.mailError], ['unchanged', R1, [], null]);
   const day5 = io(r2, fakeApi(dearer(4)), {at: after(4 * 24 * 3600_000)});
   await check(day5.io);
@@ -695,7 +703,7 @@ test('a state from before `unsent` (phase 5) is read, and its report\'s email th
   r2.keys.set(STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: json(r2, reportKey(ID)).mail.subject,
     mailError: 'destination address not verified'}));
   const page = await (await handle(new Request('https://army-updater.example/'), pages(r2).pages)).text();
-  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a> \(last failure: destination address not verified\)\. The next check/);
+  assert.match(page, /Emails not sent yet: <a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>\. The next check sends it again, oldest first \(last failure: destination address not verified\)\./);
   const run = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
   const state = await checked(run.io);
   assert.deepEqual(mailedReports(r2, run.mails), [reportKey(ID)]);
@@ -931,7 +939,7 @@ test('a check that fails (R2 doesn\'t answer) while it finishes a snapshot a sto
     assert.equal(r2.keys.has(reportKey(ID)), false);
     assert.match(failed.mails[0].text, /It was finishing what the check 20261222T052300Z left and did not report: its snapshot, or, if it left none whole, a report that says so\. The next check finishes it/);
     const page = await (await handle(new Request('https://army-updater.example/'), pages(fakeR2(r2.keys), {at: NEXT_DAY}).pages)).text();
-    assert.match(page, /it failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\): see the report\. The next check finishes it\./);
+    assert.match(page, /<dd>It failed while it finished what the check 20261222T052300Z left \(its snapshot, or a report that it left none whole\): see the report\. The next check finishes it\.<\/dd>/);
     // R2 answers again: the snapshot is reported, as its check's, against
     // OLD, and the API isn't asked.
     const api = fakeApi(dearer());
@@ -1002,7 +1010,7 @@ test('the status page and a report are read without a write or a request; GET /c
   assert.equal(page.status, 200);
   const body = await page.text();
   assert.match(body, /Snapshot 20261217T155616Z, downloaded 2026-12-17T15:56:16\.834Z/);
-  assert.match(body, /<a href="\/reports\/20261222T052300Z\.json">20261222T052300Z<\/a>: Army data: new release 7\.26351\.308–7\.26356\.1, checks FAIL/);
+  assert.match(panelOf(body, 'report'), /<p class="subject">Army data: new release 7\.26351\.308–7\.26356\.1, checks FAIL<\/p>\n<div class="act"><a class="btn" href="\/reports\/20261222T052300Z\.json">Report <span class="id">20261222T052300Z<\/span><\/a><\/div>/);
   assert.match(body, /<form method="post" action="\/check">/);
   assert.deepEqual(await (await get(`/reports/${ID}.json`)).json(), json(r2, reportKey(ID)));
   assert.equal((await get('/reports/..%2Fstate.json')).status, 404);
@@ -1011,6 +1019,122 @@ test('the status page and a report are read without a write or a request; GET /c
   assert.equal((await get('/live.json')).status, 404);
   assert.equal(r2.puts.length, writes);
   assert.equal(started.count, 0);
+  // R2's folders (OLD's and ID's: one page of its list) are listed once a page view, for the first screen and the snapshots both (read.js pageView).
+  let lists = 0;
+  const counted = {...r2, list: (/** @type {{prefix?: string, delimiter?: string, cursor?: string}} */ options) => { lists++; return r2.list(options); }};
+  await (await handle(new Request('https://army-updater.example/'), pages(counted).pages)).text();
+  assert.equal(lists, 1);
+});
+
+test('a page is one response: no script, nothing from another host, and a Content-Security-Policy that says so; its answers to a POST too', async () => {
+  const r2 = await liveR2();
+  const run = pages(r2);
+  for (const res of [await handle(new Request('https://army-updater.example/'), run.pages), await postTo(run.pages, '/check')]) {
+    assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8');
+    // No form-action: after the Access session ran out, a button's POST is sent on to Access's login, on another host (html.js).
+    assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; frame-ancestors 'none'");
+    const body = await res.text();
+    assert.doesNotMatch(body, /<script|<link|<img|<iframe| on[a-z]+=/i);
+    // Every URL is this site's own path, or a font inlined as data.
+    assert.deepEqual([...body.matchAll(/(?:href|action|src)=["']?([^"' >]+)|url\(([^)]*)\)/g)].map((m) => m[1] ?? m[2]).filter((u) => !/^\/|^data:font\/woff2;/.test(u)), []);
+  }
+  // An answer to a POST has its way back.
+  assert.match(await (await postTo(pages(r2, {at: after(MANUAL_GAP_MS)}).pages, '/check')).text(), /<p><a class="btn" href="\/">Back to the status<\/a><\/p>/);
+});
+
+test('the status page says first whether all is well; else what needs the owner, each with its button where there is one', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  const well = await statusText(pages(r2).pages);
+  assert.match(well, /<p class="signal st-ok"><span>Signal · <span class="nw">2026-12-22 05:23 UTC<\/span><\/span><\/p>\n<h2 class="headline" id="h-status">All systems nominal<\/h2>/);
+  assert.doesNotMatch(well, /class="issues"/);
+  // Auto-live paused, then a release whose checks fail, its email not sent, seen by a Worker with no hook.
+  r2.keys.set(SWITCH, JSON.stringify({on: false, at: AT, by: 'owner', why: 'Pause pressed on the status page'}));
+  await check(io(r2, fakeApi(dearer()), {mailFails: new Error('destination address not verified')}).io);
+  const page = await statusText(pages(r2, {hook: undefined, at: after(3600_000)}).pages);
+  assert.match(page, /<p class="signal st-warn"><span>Alert · 4 items need you · /);
+  const issues = issuesOf(page);
+  assert.deepEqual(issueTitles(page), ['Release 7.26351.308–7.26356.1 failed its checks', 'Auto-live is paused', 'No deploy hook', '1 email not sent']);
+  // Its checks fail: the report says what to mend, and "Make live" would fail them again.
+  assert.match(issues, new RegExp(`<p>Snapshot ${ID} is not live: its checks do not pass\\. Its report says what failed\\.</p>\\n<div class="go"><a class="btn" href="/reports/${ID}\\.json">Open report</a></div>`));
+  assert.ok(issues.includes(`<a class="btn" href="/reports/${ID}.json">Open report</a>`));
+  assert.ok(issues.includes('<form method="post" action="/resume"><button class="btn primary">Resume</button></form>'));
+  assert.ok(issues.includes('<p>The next check sends it again, oldest first (last failure: destination address not verified).</p>\n' +
+    '<div class="go"><form method="post" action="/check"><button class="btn primary">Check now</button></form></div>'));
+  // No button for the hook: a secret put by hand.
+  assert.match(issues, /<h3>No deploy hook<\/h3><p>The Worker has no deploy hook \(the secret DEPLOY_HOOK\), so every release is held until it has one\.<\/p><\/li>/);
+  // A check that runs: at work, nothing wrong.
+  switchedOn(r2);
+  r2.keys.set(STATE, JSON.stringify({...json(r2, STATE), checkedAt: after(3600_000).toISOString(), outcome: 'checking', unsent: []}));
+  r2.keys.set(LIVE, liveText(ID));
+  r2.keys.set(reportKey(ID), JSON.stringify({...json(r2, reportKey(ID)), check: {passed: true, errors: [], warnings: []}}));
+  assert.match(await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages), /<p class="signal st-run"><span>Working · check running · [^\n]*\n<h2 class="headline" id="h-status">Check in progress<\/h2>\n<dl/);
+  // A build that failed, while the check runs: the page says first what needs the owner, with the button that builds again.
+  r2.keys.set(DEPLOY, JSON.stringify({snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200, outcome: {status: 'failed', at: AT, mailError: null}}));
+  const failed = await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages);
+  assert.match(failed, /<h2 class="headline" id="h-status">Needs attention<\/h2>/);
+  assert.deepEqual(issueTitles(failed), ['Production build failed']);
+  assert.match(issuesOf(failed), /<div class="go"><form method="post" action="\/rebuild"><button class="btn warn">Rebuild now<\/button><\/form><\/div><\/li>/);
+  // What can't be read: the page can't say all is well.
+  r2.keys.set(STATE, '{"oops"');
+  r2.keys.set(DEPLOY, '[');
+  r2.keys.set(LIVE_LOG, '{"pending":3}');
+  const lost = await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages);
+  assert.deepEqual(issueTitles(lost), ['updater/live-log.json can&#39;t be read', 'updater/state.json can&#39;t be read', 'updater/deploy.json can&#39;t be read']);
+  assert.match(issuesOf(lost), /<h3>updater\/state\.json can&#39;t be read<\/h3><p>[^<]*<\/p>\n<div class="go"><form method="post" action="\/check">/);
+  assert.match(issuesOf(lost), /<h3>updater\/deploy\.json can&#39;t be read<\/h3><p>[^<]*<\/p>\n<div class="go"><form method="post" action="\/rebuild">/);
+  // None there yet (a fresh bucket) is no error.
+  for (const key of [STATE, DEPLOY, LIVE_LOG]) r2.keys.delete(key);
+  assert.deepEqual(issueTitles(await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages)), []);
+});
+
+test('a release held while auto-live was paused still needs the owner once auto-live is back on: the first screen says why, with its "Make live" ("Check now" while a stopped make refuses it, none with no hook); once made live, nothing', async () => {
+  const r2 = await liveR2();
+  r2.keys.set(SWITCH, JSON.stringify({on: false, at: OLD_AT, by: 'owner', why: 'Pause pressed on the status page'}));
+  await check(io(r2, fakeApi(dearer()), {build: passingBuild}).io);
+  assert.deepEqual(json(r2, reportKey(ID)).release, {made: false, held: 'paused', live: OLD});
+  const run = pages(r2, {at: after(60_000)});
+  assert.equal((await postTo(run.pages, '/resume')).status, 303);
+  const page = await statusText(run.pages);
+  assert.deepEqual(issueTitles(page), ['Release 7.26351.308–7.26356.1 passed its checks, and is held']);
+  const issues = issuesOf(page);
+  assert.match(issues, new RegExp(`<p>Snapshot ${ID} is not live\\. Its report says it was held: auto-live is paused \\(&#34;Resume&#34; on the status page ` +
+    'turns it on\\)\\.</p>'));
+  // "Make live", behind its second tap, goes forward; and the report.
+  const report = `<a class="btn" href="/reports/${ID}\\.json">Open report</a></div>`;
+  assert.match(issues, new RegExp(`<div class="go"><details class="arm"><summary class="btn danger">[^\\n]*</summary>\\n<div class="arm-body"><p>[^\\n]*</p>\\n` +
+    `<form method="post" action="/live"><input type="hidden" name="snapshot" value="${ID}"><button class="btn danger solid">Confirm make live</button></form>` +
+    `</div></details><span class="does">goes forward</span>${report}`));
+  // A "Make live" stopped, still to report: POST /live refuses another until a check reports it, so "Check now" in its place, on both items.
+  const state = r2.keys.get(STATE);
+  r2.keys.set(STATE, JSON.stringify({...json(r2, STATE), making: {snapshot: OLD, at: AT}}));
+  const refused = pages(r2, {at: after(3600_000)}).pages;
+  assert.equal((await postLive(refused, ID)).status, 409);
+  const stopped = issuesOf(await statusText(refused));
+  const checkNow = '<div class="go"><form method="post" action="/check"><button class="btn primary">Check now</button></form>';
+  assert.match(stopped, new RegExp(`and is held</h3><p>[^<]*</p>\\n${checkNow}${report}`));
+  assert.match(stopped, new RegExp(`<h3>&#34;Make live&#34; of ${OLD} was stopped</h3><p>[^<]*</p>\\n${checkNow}</div></li>`));
+  // No deploy hook: made live, it would be held again, so no "Make live".
+  r2.keys.set(STATE, /** @type {string} */ (state));
+  assert.match(issuesOf(await statusText(pages(r2, {hook: undefined, at: after(3600_000)}).pages)), new RegExp(`and is held</h3><p>[^<]*</p>\\n<div class="go">${report}`));
+  // Made live with it: nothing needs the owner.
+  await makeRun(r2, ID, {at: after(120_000)});
+  assert.equal(r2.keys.get(LIVE), liveText(ID));
+  assert.match(await statusText(pages(r2, {at: after(3600_000)}).pages), /<h2 class="headline" id="h-status">All systems nominal<\/h2>/);
+});
+
+test('the daily check that didn\'t begin (no Cron Trigger) needs the owner once it is RUN_MS late, with "Check now"; not after a check begun up to RUN_MS before it', async () => {
+  const r2 = await liveR2();
+  switchedOn(r2);
+  await check(io(r2, fakeApi(SERVED)).io);
+  const seen = async (/** @type {number} */ ms) => issuesOf(await statusText(pages(r2, {at: new Date(NEXT_DAY.getTime() + ms)}).pages));
+  assert.equal(await seen(RUN_MS - 1000), '');
+  assert.match(await seen(RUN_MS), new RegExp('<h3>The daily check did not begin</h3><p>No check began at 2026-12-23 05:23 UTC, when the daily one is due\\. ' +
+    `The last began at 2026-12-22 05:23 UTC: nothing new since snapshot ${OLD}\\.</p>\\n<div class="go"><form method="post" action="/check">`));
+  // A check begun 10 minutes before the daily one may have held the lock then: nothing missed; the next day's is.
+  await check(io(r2, fakeApi(SERVED), {at: new Date(NEXT_DAY.getTime() - 10 * 60_000)}).io, {manual: true});
+  assert.equal(await seen(12 * 3600_000), '');
+  assert.match(await seen(24 * 3600_000 + RUN_MS), /<h3>The daily check did not begin<\/h3><p>No check began at 2026-12-24 05:23 UTC/);
 });
 
 test('POST /check starts a check and answers at once; refused from another site\'s page, past Access, or sooner than ten minutes after the last', async () => {
@@ -1048,6 +1172,10 @@ test('POST /check starts a check and answers at once; refused from another site\
 const postTo = (io, path, origin = 'https://army-updater.example') =>
   handle(new Request(`https://army-updater.example${path}`, {method: 'POST', headers: origin ? {Origin: origin} : {}}), io);
 const statusText = async (/** @type {ReturnType<typeof pages>['pages']} */ io) => (await handle(new Request('https://army-updater.example/'), io)).text();
+/** What the first screen lists as needing the owner (hero.js). @param {string} page */
+const issuesOf = (page) => page.match(/<ol class="issues">[\s\S]*?<\/ol>/)?.[0] ?? '';
+/** Their titles. @param {string} page */
+const issueTitles = (page) => [...issuesOf(page).matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
 
 test('POST /rebuild asks the deploy hook once, then sends the browser back to the status, which shows the build; deploy.json says so, the check\'s state is untouched', async () => {
   const r2 = await liveR2();
@@ -1055,7 +1183,7 @@ test('POST /rebuild asks the deploy hook once, then sends the browser back to th
   const state = r2.keys.get(STATE);
   const puts = r2.puts.length;
   const run = pages(r2, {at: after(60_000)});
-  assert.match(await statusText(run.pages), /<h2>Production build<\/h2>\n<p>None asked for from here yet\.<\/p>\n<form method="post" action="\/rebuild">/);
+  assert.match(panelOf(await statusText(run.pages), 'build'), /<p class="empty">None asked for from here yet\.<\/p>\n(?:.*\n)*<div class="act"><form method="post" action="\/rebuild"><button class="btn">Rebuild now<\/button><\/form>/);
   const res = await postTo(run.pages, '/rebuild');
   assert.deepEqual([res.status, res.headers.get('location'), await res.text()], [303, '/', '']);
   assert.deepEqual(run.posted, [{url: HOOK, method: 'POST'}]);
@@ -1065,7 +1193,7 @@ test('POST /rebuild asks the deploy hook once, then sends the browser back to th
   assert.deepEqual(r2.puts.slice(puts), [DEPLOY]);
   assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: after(60_000).toISOString(), status: 'started', code: 200});
   assert.equal(r2.keys.get(STATE), state);
-  assert.match(await statusText(run.pages), new RegExp(`<h2>Production build</h2>\n<p>2026-12-22 05:24 UTC: Production build ${BUILD} started, of snapshot ${OLD}: Workers Builds builds and deploys it`));
+  assert.match(panelOf(await statusText(run.pages), 'build'), new RegExp(`<dd>2026-12-22 05:24 UTC: Production build ${BUILD} started, of snapshot ${OLD}: Workers Builds builds and deploys it`));
   assert.equal(run.started.count, 0);
 });
 
@@ -1119,7 +1247,7 @@ test('a build of main still queued: the hook hands it back (already_exists), and
   const run = pages(r2, {answer: HOOK_QUEUED});
   assert.equal((await postTo(run.pages, '/rebuild')).status, 303);
   assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: BUILD, at: AT, status: 'queued', code: 200});
-  assert.match(await statusText(run.pages), new RegExp(`<p>2026-12-22 05:23 UTC: Production build ${BUILD} was already queued, so no second one was started\\. It builds the snapshot live\\.json names when it runs \\(${OLD} when asked\\)\\.</p>`));
+  assert.match(panelOf(await statusText(run.pages), 'build'), new RegExp(`<dd>2026-12-22 05:23 UTC: Production build ${BUILD} was already queued, so no second one was started\\. It builds the snapshot live\\.json names when it runs \\(${OLD} when asked\\)\\.</dd>`));
 });
 
 test('POST /rebuild is refused from another site\'s page, past Access, and as a GET: nothing asked, nothing written', async () => {
@@ -1147,7 +1275,7 @@ test('a deploy hook that answers an error or doesn\'t answer: asked once, no ret
     assert.deepEqual([res.status, res.headers.get('location')], [303, '/']);
     assert.equal(run.posted.length, 1);
     assert.deepEqual(json(r2, DEPLOY), {snapshot: OLD, build: null, at: AT, status: 'not-started', code});
-    assert.match(await statusText(run.pages), new RegExp(`<h2>Production build</h2>\n<p>2026-12-22 05:23 UTC: ${says}</p>`));
+    assert.match(panelOf(await statusText(run.pages), 'build'), new RegExp(`<dd>2026-12-22 05:23 UTC: ${says}</dd>`));
   }
 });
 
@@ -1226,7 +1354,8 @@ test('auto-live, stopped between the flip and its report: the next check flips n
   ];
   const BEING = 'Being made live since 2026-12-22 05:23 UTC: snapshot 20261222T052300Z, after 20261217T155616Z. If no check runs now, the next finishes it ' +
     'if live.json names it; else it decides again, and holds it if a rule does.';
-  const LANDED = 'Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z.</p>\n<p>Its report is not ' +
+  const LANDED = 'Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z.</dd></div>\n' +
+    '<div><dt class="lbl">Under way</dt><dd>Its report is not ' +
     'written yet. If no check runs now, the next writes it and asks for its build, unless one was; a publish by hand since stays, and holds it.';
   for (const {where, key, stop, answers, posts, asks} of cases) {
     const r2 = await liveR2();
@@ -1497,7 +1626,7 @@ test('a hand publish (yarn fetch-army --publish) is logged by the next check, by
   const state = await checked(run.io);
   assert.deepEqual(json(r2, LIVE_LOG), {pending: null, log: [...SEEDED.log, {at: NEXT_DAY.toISOString(), from: OLD, to: NEWER, by: 'hand'}]});
   assert.deepEqual([state.outcome, run.mails, run.posted], ['unchanged', [], []]);
-  assert.match(await statusText(pages(r2).pages), /<p>Snapshot 20261220T090000Z was published by hand: the check of 2026-12-23 05:23 UTC saw it\.<\/p>/);
+  assert.match(await statusText(pages(r2).pages), /<dd>Snapshot 20261220T090000Z was published by hand: the check of 2026-12-23 05:23 UTC saw it\.<\/dd>/);
   const puts = r2.puts.length;
   await check(io(r2, fakeApi(dearer()), {at: after(2 * 24 * 3600_000)}).io);
   assert.equal(r2.puts.slice(puts).includes(LIVE_LOG), false);
@@ -1577,8 +1706,8 @@ test('auto-live on: a release that passes is made live in R2 and production buil
   assert.doesNotMatch(run.mails[0].text, /is live/);
   assert.deepEqual([state.outcome, state.report, state.subject], ['changed', ID, LIVE_SUBJECT]);
   const page = await statusText(pages(r2).pages);
-  assert.match(page, /<p>Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z\.<\/p>/);
-  assert.match(page, /<form method="post" action="\/pause"><button>Pause<\/button><\/form>/);
+  assert.match(page, /<dd>Snapshot 20261222T052300Z was made live by the updater at 2026-12-22 05:23 UTC, after 20261217T155616Z\.<\/dd>/);
+  assert.match(panelOf(page, 'auto'), /<form method="post" action="\/pause"><button class="btn">Pause<\/button><\/form>/);
   // The next check: nothing new, nothing asked, nothing logged.
   const puts = r2.puts.length;
   const next = io(r2, fakeApi(dearer()), {at: NEXT_DAY});
@@ -1664,13 +1793,16 @@ test('a live-log.json that can\'t be read stops the check, which reports why; it
   const state = await checked(io(r2, api, {build: passingBuild}).io);
   assert.deepEqual([state.outcome, api.asked, r2.keys.get(LIVE_LOG)], ['failed', [], broken]);
   assert.match(json(r2, reportKey(ID)).error, /^updater\/live-log\.json can't be read: log\.0\.at: /);
-  assert.match(await statusText(pages(r2).pages), /<p>updater\/live-log\.json can&#39;t be read: /);
+  assert.match(await statusText(pages(r2).pages), /<dd>updater\/live-log\.json can&#39;t be read: /);
 });
 
 test('POST /resume and /pause turn auto-live on and off, then back to the status; refused from another site\'s page, past Access, and as a GET', async () => {
   const r2 = await liveR2();
   const run = pages(r2);
-  assert.match(await statusText(run.pages), /<h2>Auto-live<\/h2>\n<p>Off: it has never been turned on \(R2 has no updater\/switch\.json\)\. &#34;Resume&#34; turns it on\.<\/p>\n<form method="post" action="\/resume"><button>Resume<\/button><\/form>/);
+  const RESUME = /<form method="post" action="\/resume"><button class="btn primary">Resume<\/button><\/form>/;
+  const never = panelOf(await statusText(run.pages), 'auto');
+  assert.match(never, /<dd>Off: it has never been turned on \(R2 has no updater\/switch\.json\)\. &#34;Resume&#34; turns it on\.<\/dd>/);
+  assert.match(never, RESUME);
   for (const path of ['/resume', '/pause']) {
     assert.equal((await postTo(run.pages, path, 'https://evil.example')).status, 403);
     assert.equal((await postTo(pages(r2, {access: false}).pages, path)).status, 403);
@@ -1680,15 +1812,23 @@ test('POST /resume and /pause turn auto-live on and off, then back to the status
   const res = await postTo(run.pages, '/resume');
   assert.deepEqual([res.status, res.headers.get('location')], [303, '/']);
   assert.deepEqual(json(r2, SWITCH), {on: true, at: AT, by: 'owner', why: 'Resume pressed on the status page'});
-  assert.match(await statusText(run.pages), /<p>On since 2026-12-22 05:23 UTC \(Resume pressed on the status page\): a release that passes every check is made live in R2, and production is built from it\.<\/p>\n<form method="post" action="\/pause"><button>Pause<\/button>/);
+  const on = panelOf(await statusText(run.pages), 'auto');
+  assert.match(on, /<dd>On since 2026-12-22 05:23 UTC \(Resume pressed on the status page\): a release that passes every check is made live in R2, and production is built from it\.<\/dd>/);
+  assert.match(on, /<form method="post" action="\/pause"><button class="btn">Pause<\/button><\/form>/);
   const later = pages(r2, {at: after(60_000)});
   assert.equal((await postTo(later.pages, '/pause')).status, 303);
   assert.deepEqual(json(r2, SWITCH), {on: false, at: after(60_000).toISOString(), by: 'owner', why: 'Pause pressed on the status page'});
-  assert.match(await statusText(later.pages), /<p>Paused since 2026-12-22 05:24 UTC \(Pause pressed on the status page\): a release is reported, not made live, until &#34;Resume&#34;\.<\/p>\n<form method="post" action="\/resume">/);
+  const paused = panelOf(await statusText(later.pages), 'auto');
+  assert.match(paused, /<dd>Paused since 2026-12-22 05:24 UTC \(Pause pressed on the status page\): a release is reported, not made live, until &#34;Resume&#34;\.<\/dd>/);
+  assert.match(paused, RESUME);
   assert.deepEqual(r2.puts, [SWITCH, SWITCH]);
-  assert.match(await statusText(pages(r2, {hook: undefined}).pages), /The Worker has no deploy hook \(the secret DEPLOY_HOOK\), so every release is held until it has one\./);
+  // The panel says it in its own row (the first screen does too: hero.js).
+  assert.match(panelOf(await statusText(pages(r2, {hook: undefined}).pages), 'auto'),
+    /<div><dt class="lbl">Hook<\/dt><dd>The Worker has no deploy hook \(the secret DEPLOY_HOOK\), so every release is held until it has one\.<\/dd><\/div>/);
   r2.keys.set(SWITCH, '{"on":"yes"}');
-  assert.match(await statusText(pages(r2).pages), /<p>Off: updater\/switch\.json can&#39;t be read\. &#34;Resume&#34; writes it again, on\.<\/p>\n<form method="post" action="\/resume">/);
+  const unreadable = panelOf(await statusText(pages(r2).pages), 'auto');
+  assert.match(unreadable, /<dd>Off: updater\/switch\.json can&#39;t be read\. &#34;Resume&#34; writes it again, on\.<\/dd>/);
+  assert.match(unreadable, RESUME);
 });
 
 test('deploy.json, written by a check and by "Rebuild now": the record of the later ask is kept, whichever lands last', async () => {
@@ -1785,8 +1925,8 @@ test('the production build of a release made live fails, or is canceled: one ema
     assert.deepEqual(r2.puts.slice(puts), [DEPLOY]);
     assert.deepEqual(json(r2, DEPLOY), {snapshot: ID, build: BUILD, at: AT, status: 'started', code: 200, outcome: {status: outcome, at: heard.toISOString(), mailError: null}});
     assert.equal(r2.keys.get(STATE), state);
-    assert.match(await statusText(pages(r2).pages), new RegExp(`<p>2026-12-22 05:23 UTC: Production build ${BUILD} started, of snapshot ${ID}: [^<]*</p>\n` +
-      `<p>Workers Builds said at 2026-12-22 05:28 UTC that it ${ended}: production still serves what it last deployed\\. Emailed\\.</p>`));
+    assert.match(panelOf(await statusText(pages(r2).pages), 'build'), new RegExp(`<dd>2026-12-22 05:23 UTC: Production build ${BUILD} started, of snapshot ${ID}: [^<]*</dd></div>\n` +
+      `<div><dt class="lbl">Outcome</dt><dd>Workers Builds said at 2026-12-22 05:28 UTC that it ${ended}: production still serves what it last deployed\\. Emailed\\.</dd>`));
   }
 });
 
@@ -1798,7 +1938,7 @@ test('the production build of a release made live succeeds: deploy.json and the 
   assert.deepEqual([done, mails, r2.puts.slice(puts)], [['ack', 'ack'], [], [DEPLOY]]);
   assert.deepEqual(json(r2, DEPLOY).outcome, {status: 'succeeded', at: after(5 * 60_000).toISOString()});
   assert.equal(r2.keys.get(STATE), state);
-  assert.match(await statusText(pages(r2).pages), /<p>Workers Builds said at 2026-12-22 05:28 UTC that it succeeded: built and deployed\.<\/p>/);
+  assert.match(panelOf(await statusText(pages(r2).pages), 'build'), /<dd>Workers Builds said at 2026-12-22 05:28 UTC that it succeeded: built and deployed\.<\/dd>/);
 });
 
 test('a "Rebuild now" build canceled by hand is mailed too: the updater asked for it', async () => {
@@ -1901,7 +2041,7 @@ test('an email that can\'t be sent, or R2 failing: the event is delivered again;
   const failed = await deliver(r2, [buildEventBody('failed')], {at: heard, mailFails: new Error('Email Routing is down')});
   assert.deepEqual([failed.done, failed.mails], [['retry'], []]);
   assert.deepEqual(json(r2, DEPLOY).outcome, {status: 'failed', at: heard.toISOString(), mailError: 'Email Routing is down'});
-  assert.match(await statusText(pages(r2).pages), /that it failed: production still serves what it last deployed\. Its email was not sent \(Email Routing is down\): the event is delivered again up to 5 times, 5 minutes apart, and each delivery tries it again; after that, it is not sent\.<\/p>/);
+  assert.match(await statusText(pages(r2).pages), /that it failed: production still serves what it last deployed\. Its email was not sent \(Email Routing is down\): the event is delivered again up to 5 times, 5 minutes apart, and each delivery tries it again; after that, it is not sent\.<\/dd>/);
   const again = await deliver(r2, [buildEventBody('failed'), buildEventBody('failed')], {at: after(10 * 60_000)});
   assert.deepEqual([again.done, again.mails.length], [['ack', 'ack'], 1]);
   // Heard at its first delivery.
@@ -1959,6 +2099,14 @@ test('wrangler.jsonc consumes BUILDS_QUEUE one event at a time, delivered again 
   assert.equal(config.queues.producers.some((/** @type {{queue: string}} */ p) => p.queue === BUILDS_QUEUE), false);
 });
 
+test('wrangler.jsonc\'s Cron Trigger begins the daily check when the status page says the next one is (check.js DAILY_CHECK_UTC)', async () => {
+  const config = await wranglerConfig();
+  assert.deepEqual(config.triggers.crons, [`${DAILY_CHECK_UTC.minute} ${DAILY_CHECK_UTC.hour} * * *`]);
+  const page = await statusText(pages(await liveR2(), {at: new Date('2026-12-31T17:48:00.000Z')}).pages);
+  assert.match(panelOf(page, 'check'), /<dt class="lbl">Next<\/dt><dd>2027-01-01 05:23 UTC<\/dd>/);
+  assert.match(page, /<dt class="lbl">Next check<\/dt><dd class="v"><span>05:23<\/span><\/dd><dd class="s">daily, UTC<\/dd>/);
+});
+
 test('the page escapes what it shows', async () => {
   const r2 = fakeR2(new Map([
     [STATE, JSON.stringify({checkedAt: AT, outcome: 'changed', baseline: OLD, snapshot: null, report: ID, subject: '<script>x</script>', mailError: null})],
@@ -1969,6 +2117,21 @@ test('the page escapes what it shows', async () => {
   assert.match(body, /&#60;script&#62;x&#60;\/script&#62;/);
   assert.match(body, /Production build &#60;script&#62;y&#60;\/script&#62; started/);
   assert.match(body, /Its email was not sent \(&#60;script&#62;z&#60;\/script&#62;\)/);
+});
+
+test('the page escapes what it shows first too: a release\'s version, why auto-live is off, live.json\'s error, an email\'s', async () => {
+  const keys = await holding(new Map(), ID, AT);
+  keys.set(reportKey(ID), JSON.stringify({outcome: 'changed', snapshot: ID, version: '<script>v</script>', check: {passed: false, errors: ['x'], warnings: []}}));
+  keys.set(STATE, JSON.stringify({checkedAt: AT, outcome: 'failed', baseline: OLD, snapshot: null, report: ID, subject: 's', mailError: '<script>m</script>', unsent: [ID]}));
+  keys.set(SWITCH, JSON.stringify({on: false, at: AT, by: 'owner', why: '<script>w</script>'}));
+  keys.set(LIVE, '<script>l</script>');
+  const body = await statusText(pages(fakeR2(keys), {at: after(3600_000)}).pages);
+  assert.equal(/<script|<\/script/.test(body), false);
+  const issues = body.match(/<ol class="issues">[\s\S]*?<\/ol>/)?.[0] ?? '';
+  assert.match(issues, /<h3>Release &#60;script&#62;v&#60;\/script&#62; failed its checks<\/h3>/);
+  assert.match(issues, /\(&#60;script&#62;w&#60;\/script&#62;\): a release is reported/);
+  assert.match(issues, /<h3>live\.json can&#39;t be read<\/h3><p>live\.json[^<]*&#60;script&#62;l/);
+  assert.match(issues, /\(last failure: &#60;script&#62;m&#60;\/script&#62;\)/);
 });
 
 test('the summary counts lines by what they are about, never their text', () => {
@@ -2093,11 +2256,14 @@ test('"Make live" of an older snapshot (a rollback): built and checked again wit
   assert.deepEqual(json(r2, STATE), {...before, report: MAKE, subject: MADE_SUBJECT});
   assert.deepEqual(run.state, json(r2, STATE));
   const page = await statusText(pages(r2, {at: after(2 * 3600_000)}).pages);
-  assert.match(page, new RegExp(`<p>Snapshot ${OLD} was made live with &#34;Make live&#34; at 2026-12-22 06:23 UTC, after ${ID}\\.</p>`));
+  assert.match(page, new RegExp(`<dd>Snapshot ${OLD} was made live with &#34;Make live&#34; at 2026-12-22 06:23 UTC, after ${ID}\\.</dd>`));
+  // ID, the newest, rolled back from: not one to see to. Auto-live, paused by the rollback, is.
+  assert.deepEqual(issueTitles(page), ['Auto-live is paused']);
   assert.match(page, new RegExp(`Paused since 2026-12-22 06:23 UTC \\(&#34;Make live&#34; of ${OLD}, older than ${ID}\\)`));
-  assert.match(page, new RegExp(`<a href="/reports/${MAKE}\\.json">${MAKE}</a>: Army data: snapshot ${OLD} made live in R2 by &#34;Make live&#34;</p>`));
+  assert.match(panelOf(page, 'report'), new RegExp(`<p class="subject">Army data: snapshot ${OLD} made live in R2 by &#34;Make live&#34;</p>\n` +
+    `<div class="act"><a class="btn" href="/reports/${MAKE}\\.json">`));
   // The checks' last state, untouched: "Last check" still says what the check of AT found.
-  assert.match(page, /<h2>Last check<\/h2>\n<p>2026-12-22T05:23:00\.000Z: new files: a new snapshot and a report\.<\/p>/);
+  assert.match(panelOf(page, 'check'), /<dd>2026-12-22 05:23 UTC<\/dd><\/div>\n<div><dt class="lbl">Found<\/dt><dd>New files: a new snapshot and a report\.<\/dd>/);
   // Pressed twice, both on the queue before the first ran: the second finds OLD live, and only says so.
   const twice = await makeRun(r2, OLD, {at: after(2 * 3600_000)});
   assert.deepEqual([twice.posted, json(r2, LIVE_LOG).log.length, json(r2, DEPLOY), json(r2, SWITCH).at], [[], MADE.log.length + 1, deploy, MADE_AT.toISOString()]);
@@ -2240,10 +2406,10 @@ test('"Make live" stopped while it built the snapshot again (out of memory): a c
   const checkNow = await postTo(pages(r2, {at: soon}).pages, '/check');
   assert.equal(checkNow.status, 429);
   assert.match(await checkNow.text(), /or a check or "Make live" still runs\. The next can start at 2026-12-22 06:38 UTC\./);
-  assert.match(await statusText(pages(r2, {at: soon}).pages), new RegExp(`<p>&#34;Make live&#34; of ${OLD} runs, since 2026-12-22 06:23 UTC: `));
+  assert.match(await statusText(pages(r2, {at: soon}).pages), new RegExp(`<dd>&#34;Make live&#34; of ${OLD} runs, since 2026-12-22 06:23 UTC: `));
   // Past its 15 minutes, stopped: "Make live" is refused until a check reports it.
   const late = new Date(MADE_AT.getTime() + RUN_MS);
-  assert.match(await statusText(pages(r2, {at: late}).pages), new RegExp(`<p>&#34;Make live&#34; of ${OLD}, begun at 2026-12-22 06:23 UTC, was stopped before it finished`));
+  assert.match(await statusText(pages(r2, {at: late}).pages), new RegExp(`<dd>&#34;Make live&#34; of ${OLD}, begun at 2026-12-22 06:23 UTC, was stopped before it finished`));
   const refused = await postLive(pages(r2, {at: late}).pages, OLD);
   assert.equal(refused.status, 409);
   assert.match(await refused.text(), /Not now: the last &#34;Make live&#34; \(of 20261217T155616Z, begun at 2026-12-22 06:23 UTC\) was stopped before it finished/);
@@ -2509,13 +2675,13 @@ test('the status page while "Make live" runs over a check that was stopped: the 
   r2.keys.set(STATE, JSON.stringify({...json(r2, STATE), checkedAt: AT, outcome: 'checking', making: {snapshot: OLD, at: MADE_AT.toISOString()}}));
   r2.keys.set(LIVE_LOG, JSON.stringify({...MADE, pending: {at: MADE_AT.toISOString(), from: null, to: OLD, by: 'owner'}}));
   const page = await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages);
-  assert.match(page, /<p>2026-12-22T05:23:00\.000Z: it was stopped \(past its 15 minutes, or out of memory or CPU time\) before it finished: the next check finishes what it left\.<\/p>/);
-  assert.match(page, new RegExp(`<p>Being made live by &#34;Make live&#34; since 2026-12-22 06:23 UTC: snapshot ${OLD}\\. If it was stopped, the next check finishes it if live\\.json ` +
-    'names it; else it is not made live\\.</p>'));
+  assert.match(panelOf(page, 'check'), /<dd>2026-12-22 05:23 UTC<\/dd><\/div>\n<div><dt class="lbl">Found<\/dt><dd>It was stopped \(past its 15 minutes, or out of memory or CPU time\) before it finished: the next check finishes what it left\.<\/dd>/);
+  assert.match(page, new RegExp(`<dd>Being made live by &#34;Make live&#34; since 2026-12-22 06:23 UTC: snapshot ${OLD}\\. If it was stopped, the next check finishes it if live\\.json ` +
+    'names it; else it is not made live\\.</dd>'));
   // Once live.json names it, logged: its report is the make's.
   r2.keys.set(LIVE_LOG, JSON.stringify({pending: {at: MADE_AT.toISOString(), from: ID, to: OLD, by: 'owner'}, log: [...MADE.log, {at: MADE_AT.toISOString(), from: ID, to: OLD, by: 'owner'}]}));
   assert.match(await statusText(pages(r2, {at: after(3600_000 + 60_000)}).pages),
-    /<p>Its &#34;Make live&#34; is still to report it\. If it was stopped, the next check reports it, and asks for its build unless one was\.<\/p>/);
+    /<dd>Its &#34;Make live&#34; is still to report it\. If it was stopped, the next check reports it, and asks for its build unless one was\.<\/dd>/);
 });
 
 test('POST /live asks for "Make live" and answers at once, with no gap since the last check; refused from another site\'s page, past Access, as a GET, for no whole snapshot, and for the live one', async () => {
@@ -2577,33 +2743,67 @@ test('the status page lists every whole snapshot, newest first, a page at a time
   const puts = r2.puts.length;
   const {pages: reading} = pages(r2);
   const get = (/** @type {string} */ path) => handle(new Request(`https://army-updater.example${path}`), reading);
-  const rows = (/** @type {string} */ body) => [...body.matchAll(/<tr><td>(\d{8}T\d{6}Z)<\/td>/g)].map((m) => m[1]);
-  // With what it does against the live ID: forward, or back.
-  const button = (/** @type {string} */ id, does = 'goes forward') => `<form method="post" action="/live"><input type="hidden" name="snapshot" value="${id}">` +
-    `<button>Make live</button> ${does}</form>`;
+  const rows = (/** @type {string} */ body) => [...body.matchAll(/<tr(?: class="[^"]*")?><td class="sid">(\d{8}T\d{6}Z)<\/td>/g)].map((m) => m[1]);
+  // "Make live", behind its second tap, with what it does against the live ID: forward, or back.
+  const button = (/** @type {string} */ id, does = 'goes forward') => '<td class="cta"><details class="arm"><summary class="btn danger">' +
+    `<i class="sig warn" aria-hidden="true"></i><span class="when-shut">Make live<span class="vh"> ${id}</span></span><span class="when-open">Cancel</span></summary>\n` +
+    `<div class="arm-body"><p><strong>This changes production.</strong> Once its checks pass again, snapshot <span class="id">${id}</span> is made live in R2 and a ` +
+    `production build is asked for (${does}).</p>\n` +
+    `<form method="post" action="/live"><input type="hidden" name="snapshot" value="${id}"><button class="btn danger solid">Confirm make live</button></form>` +
+    `</div></details><span class="does">${does}</span></td>`;
+  const LIVE_CELL = '<td class="cta"><strong class="livebadge"><i class="sig ok" aria-hidden="true"></i>Live</strong></td>';
+  /** What its check said, and its report's link. @param {string} tone @param {string} word @param {string} id */
+  const said = (tone, word, id) => `<a class="vd st-${tone}" href="/reports/${id}.json"><i class="sig ${tone}" aria-hidden="true"></i>${word}</a>`;
+  /** A row's cells. @param {string} id @param {string} downloaded @param {string} version @param {string} check @param {string} cta */
+  const row = (id, downloaded, version, check, cta) => `<td class="sid">${id}</td><td data-l="Downloaded">${downloaded}</td>` +
+    `<td data-l="Corvus Belli&#39;s version">${version}</td><td data-l="Its check, when found"><div>${check}</div></td>${cta}</tr>`;
   const first = await (await get('/')).text();
   assert.deepEqual(rows(first), ids.slice(3).reverse());
-  assert.ok(ids.slice(3).every((id) => first.includes(`<td>${button(id)}</td>`)));
-  assert.match(first, new RegExp(`<p><a href="/\\?from=${notFinished}">Older snapshots</a></p>`));
+  assert.ok(ids.slice(3).every((id) => first.includes(button(id))));
+  assert.ok(first.includes(`<nav class="pager" aria-label="Snapshot pages"><a class="btn" href="/?from=${notFinished}">Older snapshots<span aria-hidden="true"> →</span></a></nav>`));
   assert.doesNotMatch(first, /Newest snapshots/);
   const second = await (await get(`/?from=${notFinished}`)).text();
   assert.deepEqual(rows(second), [notFinished, broken, oldest, ID, OLD]);
-  assert.ok(second.includes(`<tr><td>${notFinished}</td><td>2026-12-23 00:02 UTC</td><td></td><td><a href="/reports/${notFinished}.json">checks did not finish</a></td><td>${button(notFinished)}</td></tr>`));
-  assert.match(second, new RegExp(`<tr><td>${broken}</td><td colspan="4">Its manifest can't be read, so it can't be made live: raw/${broken}/manifest\\.json: fetchedAt: [^<]*</td></tr>`));
-  assert.ok(second.includes(`<tr><td>${oldest}</td><td>2026-12-23 00:00 UTC</td><td>7.1</td><td><a href="/reports/${oldest}.json">checks FAIL</a></td><td>${button(oldest)}</td></tr>`));
-  assert.ok(second.includes(`<tr><td>${ID}</td><td>2026-12-22 05:23 UTC</td><td>7.26351.308–7.26356.1</td><td><a href="/reports/${ID}.json">checks pass</a></td><td><strong>Live</strong></td></tr>`));
+  assert.ok(second.includes(`<tr>${row(notFinished, '2026-12-23 00:02 UTC', '—', said('warn', 'checks did not finish', notFinished), button(notFinished))}`));
+  assert.match(second, new RegExp(`<tr class="broken"><td class="sid">${broken}</td><td colspan="4">Its manifest can't be read, so it can't be made live: raw/${broken}/manifest\\.json: fetchedAt: [^<]*</td></tr>`));
+  assert.ok(second.includes(`<tr>${row(oldest, '2026-12-23 00:00 UTC', '<span class="id">7.1</span>', said('bad', 'checks FAIL', oldest), button(oldest))}`));
+  assert.ok(second.includes(`<tr class="is-live">${row(ID, '2026-12-22 05:23 UTC', '<span class="id">7.26351.308–7.26356.1</span>', said('ok', 'checks pass', ID), LIVE_CELL)}`));
   // Published by hand (the seed): no report.
-  assert.ok(second.includes(`<tr><td>${OLD}</td><td>2026-12-17 15:56 UTC</td><td></td><td>unknown</td><td>${button(OLD, 'rolls back, and pauses auto-live')}</td></tr>`));
-  assert.match(second, /<p><a href="\/">Newest snapshots<\/a><\/p>/);
+  assert.ok(second.includes(`<tr>${row(OLD, '2026-12-17 15:56 UTC', '—', '<span class="vd st-none"><i class="sig none" aria-hidden="true"></i>unknown</span>',
+    button(OLD, 'rolls back, and pauses auto-live'))}`));
+  assert.ok(second.includes('<nav class="pager" aria-label="Snapshot pages"><a class="btn" href="/"><span aria-hidden="true">← </span>Newest snapshots</a></nav>'));
   assert.doesNotMatch(second, /Older snapshots/);
-  assert.match(await (await get('/?from=20200101T000000Z')).text(), /<h2>Snapshots<\/h2>\n<p>[^<]*<\/p>\n<p>None from 20200101T000000Z down\.<\/p>/);
+  assert.match(panelOf(await (await get('/?from=20200101T000000Z')).text(), 'snaps'), /<p class="explain">[^<]*<\/p>\n<p class="empty">None from 20200101T000000Z down\.<\/p>/);
   const bad = await get('/?from=..%2Fstate');
   assert.deepEqual([bad.status, await bad.text()], [400, 'Not a snapshot id']);
+  // Why a manifest can't be read comes from its text: escaped.
+  r2.keys.set(snapshotKey(broken, 'manifest'), '<b>not json');
+  const escaped = await (await get(`/?from=${notFinished}`)).text();
+  assert.match(escaped, new RegExp(`<tr class="broken"><td class="sid">${broken}</td><td colspan="4">Its manifest can't be read, so it can't be made live: [^<]*&#60;b&#62;not json`));
+  assert.doesNotMatch(escaped, /<b>not json/);
   assert.equal(r2.puts.length, puts);
   // A live.json that names none it can read: every row's would pause auto-live.
   r2.keys.set(LIVE, '{}');
   const unknown = await (await get(`/?from=${notFinished}`)).text();
-  assert.ok([notFinished, ID, OLD].every((id) => unknown.includes(`<td>${button(id, 'pauses auto-live: no live snapshot it can read')}</td>`)));
+  assert.ok([notFinished, ID, OLD].every((id) => unknown.includes(button(id, 'pauses auto-live: no live snapshot it can read'))));
+});
+
+test('"Make live" takes a second tap: each of its forms is inside a <details> the page leaves shut, whose summary is the first tap; the form posts what it always did', async () => {
+  const r2 = await flipped();
+  // Three whole snapshots: ID (live), NEWER and OLD, each older a rollback.
+  await holding(r2.keys, NEWER, NEWER_AT);
+  const page = await statusText(pages(r2).pages);
+  const forms = [...page.matchAll(/<form method="post" action="\/live">/g)];
+  const armed = [...page.matchAll(new RegExp('<details class="arm"><summary class="btn danger">[^\\n]*</summary>\\n<div class="arm-body"><p>[^\\n]*</p>\\n' +
+    '<form method="post" action="/live"><input type="hidden" name="snapshot" value="(\\d{8}T\\d{6}Z)"><button class="btn danger solid">Confirm make live</button>' +
+    '</form></div></details>', 'g'))];
+  assert.deepEqual(armed.map((m) => m[1]), [NEWER, OLD]);
+  assert.equal(forms.length, armed.length);
+  assert.doesNotMatch(page, /<details[^>]*\bopen\b/);
+  // The confirm is the form POST /live takes.
+  const run = pages(r2, {at: after(3600_000)});
+  assert.equal((await postLive(run.pages, armed[0][1])).status, 202);
+  assert.deepEqual(run.made.map((m) => m.make), [NEWER]);
 });
 
 // A release whose checks failed, checked again once the updater's version
@@ -2692,8 +2892,9 @@ test('a release whose checks failed is checked again once the updater\'s version
   assert.match(page, new RegExp(`<p>Snapshot ${ID}, whose checks had failed, was checked again with the updater&#39;s version ${V2} by the check of 2026-12-24 05:23 UTC: ` +
     `its checks pass, so it was made live, or held as a release is \\(its report says which\\)\\. Report: <a href="/reports/${dayId(2)}\\.json">`));
   // Its row: how it was found, and how it was checked again.
-  assert.match(page, new RegExp(`<td><a href="/reports/${ID}\\.json">checks FAIL</a>; checked again: <a href="/reports/${dayId(2)}\\.json">checks pass</a></td>` +
-    '<td><strong>Live</strong></td>'));
+  assert.match(page, new RegExp(`<td data-l="Its check, when found"><div><a class="vd st-bad" href="/reports/${ID}\\.json"><i class="sig bad" aria-hidden="true"></i>checks FAIL</a>` +
+    `<span class="again">; checked again:</span> <a class="vd st-ok" href="/reports/${dayId(2)}\\.json"><i class="sig ok" aria-hidden="true"></i>checks pass</a></div></td>` +
+    '<td class="cta"><strong class="livebadge"><i class="sig ok" aria-hidden="true"></i>Live</strong></td>'));
   // Live now: no version checks it again.
   for (const [n, code] of /** @type {const} */ ([[3, V2], [4, V3]])) {
     const later = counting();
@@ -2720,6 +2921,11 @@ test('auto-live off: a release checked again that passes is reported and held, m
   const run2 = quiet(r2, 2, V3, {build: later.build});
   await check(run2.io);
   assert.deepEqual([later.built, run2.mails, r2.keys.get(LIVE)], [[], [], OLD_LIVE]);
+  // The first screen: held as its re-check's report says, not as its own (checks that fail), with "Make live" and that report.
+  const issues = issuesOf(await statusText(pages(r2, {at: day(2)}).pages));
+  assert.match(issues, new RegExp(`passed its checks, and is held</h3><p>Snapshot ${ID} is not live\\. Its report says it was held: auto-live is paused ` +
+    '\\(&#34;Resume&#34; on the status page turns it on\\)\\.</p>\\n<div class="go"><details class="arm">'));
+  assert.ok(issues.includes(`<a class="btn" href="/reports/${dayId(1)}.json">Open report</a></div>`));
 });
 
 test('checks that still fail with the new version, with the errors the release\'s email gave: reported with no email; not checked again with that version, and a newer one tries again', async () => {
@@ -2736,8 +2942,12 @@ test('checks that still fail with the new version, with the errors the release\'
     `Its checks still fail with the same errors as in reports/${ID}\\.json\\.\\n\\nChecks: FAIL\\n {2}\\S`));
   assert.deepEqual(state, {checkedAt: day(1).toISOString(), outcome: 'unchanged', baseline: ID, snapshot: null, report: dayId(1), subject: report.mail.subject,
     mailError: null, unsent: [], recheck: {snapshot: ID, code: V2, at: day(1).toISOString(), passed: false}});
-  assert.match(await statusText(pages(r2, {at: day(1)}).pages), new RegExp('by the check of 2026-12-23 05:23 UTC: its checks still fail, mailed only if its errors changed ' +
+  const page = await statusText(pages(r2, {at: day(1)}).pages);
+  assert.match(page, new RegExp('by the check of 2026-12-23 05:23 UTC: its checks still fail, mailed only if its errors changed ' +
     '\\(its report says which are new and which are no longer reported\\); a newer version checks it again\\.'));
+  // The first screen opens the report with its last verdict: the re-check's.
+  assert.deepEqual(issueTitles(page), ['Release 7.26351.308–7.26356.1 failed its checks']);
+  assert.match(issuesOf(page), new RegExp(`<div class="go"><a class="btn" href="/reports/${dayId(1)}\\.json">Open report</a></div>`));
   // V2 again: nothing built, nothing written but the state, nothing sent.
   const puts = r2.puts.length;
   const same = counting();
@@ -2969,7 +3179,7 @@ test('a release checked again, stopped while it builds (out of memory): a check 
   assert.deepEqual([r2.puts.length, other.mails, meanwhile.built], [writes, [], []]);
   const reading = pages(r2, {at: soon}).pages;
   assert.equal((await postLive(reading, ID)).status, 409);
-  assert.match(await statusText(reading), new RegExp(`nothing new; checking snapshot ${ID} again with the updater&#39;s new code: it is still running\\.`));
+  assert.match(await statusText(reading), new RegExp(`<dd>Nothing new; checking snapshot ${ID} again with the updater&#39;s new code: it is still running\\.</dd>`));
   // The next day, the same version: the stopped re-check reported, never built again, then the API asked as usual.
   const api = fakeApi(dearer());
   const counter = counting();
@@ -3071,15 +3281,22 @@ test('a release checked again, stopped while it builds, then made live with "Mak
   assert.deepEqual(next.mails.map((m) => m.subject), [`${RECHECK_SUBJECT}, stopped before it finished`]);
 });
 
-test('the status page links a stopped re-check\'s report once the next check has written it, never before', async () => {
+test('the status page links a stopped re-check\'s report once the next check has written it, never before; its first screen offers "Make live", as nothing failed again', async () => {
   const r2 = await failedRelease();
   void check(quiet(r2, 1, V2, {build: stoppedBuild}).io);
   await until(() => json(r2, STATE).recheck?.code === V2);
   const stopped = await statusText(pages(r2, {at: new Date(day(1).getTime() + RUN_MS + 60_000)}).pages);
   assert.match(stopped, /: it was stopped before it finished: the check after it reports how far it got, and only a newer version checks it again\.<\/p>/);
   assert.doesNotMatch(stopped, new RegExp(`/reports/${dayId(1)}\\.json`));
+  const unfinished = `is held: its checks did not finish</h3><p>Snapshot ${ID} is not live: its checks did not finish`;
+  const makeLive = `<div class="go"><details class="arm">[^\\n]*\\n[^\\n]*\\n<form method="post" action="/live"><input type="hidden" name="snapshot" value="${ID}">`;
+  assert.match(issuesOf(stopped), new RegExp(`${unfinished}, and no report on them is written yet\\.</p>\\n${makeLive}[^\\n]*</div></li>`));
+  assert.doesNotMatch(issuesOf(stopped), /Open report/);
   await check(quiet(r2, 2, V2).io);
-  assert.match(await statusText(pages(r2, {at: day(2)}).pages), new RegExp(`only a newer version checks it again\\. Report: <a href="/reports/${dayId(1)}\\.json">`));
+  const reported = await statusText(pages(r2, {at: day(2)}).pages);
+  assert.match(reported, new RegExp(`only a newer version checks it again\\. Report: <a href="/reports/${dayId(1)}\\.json">`));
+  assert.match(issuesOf(reported), new RegExp(`${unfinished}\\. Its report says where it stopped\\.</p>\\n${makeLive}[^\\n]*` +
+    `<a class="btn" href="/reports/${dayId(1)}\\.json">Open report</a></div></li>`));
 });
 
 test('a version that tried a release, then a check stopped while it asks the API: that check\'s state keeps the re-check, so the one after builds nothing', async () => {

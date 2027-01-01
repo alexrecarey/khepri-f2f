@@ -111,12 +111,13 @@ Settings > Build; `cf builds workers get <its tag>`):
 | Deploy hook | none |
 
 What it bundles, which the watch paths follow: `npx wrangler@4.149.0
-deploy --dry-run --metafile` (2026-12-31) lists 81 files: the 12 modules
-of `updater/`, 68 under `src/` (`army/`, `data/`, `engine/`, `i18n/`,
-`lib/`, `pipeline/`, `results/`, `rules/`, `search/`, `state/`; no JSON,
-and not the engine's WASM) and valibot, whose version `package.json` and
-`yarn.lock` hold. `src/layering.test.mjs` keeps it so: `updater/index.js`
-loads no `ui/` module, and no package but valibot (and the runtime's
+deploy --dry-run --metafile` (2027-01-01) lists 92 files: the 23 modules
+of `updater/` (its status page's in `updater/page/`), 68 under `src/`
+(`army/`, `data/`, `engine/`, `i18n/`, `lib/`, `pipeline/`, `results/`,
+`rules/`, `search/`, `state/`; no JSON, and not the engine's WASM) and
+valibot, whose version `package.json` and `yarn.lock` hold.
+`src/layering.test.mjs` keeps it so: `updater/index.js` loads no `ui/`
+module, and no package but valibot (and the runtime's
 `cloudflare:email`). Naming those ten folders would be narrower, but the
 first import of an eleventh would then deploy nothing, and nothing would
 say so. So a push that changes only `src/ui/`, tests or docs deploys
