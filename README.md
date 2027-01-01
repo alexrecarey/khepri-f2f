@@ -466,9 +466,11 @@ this order, each with the button that sees to it where the page has one
 than every snapshot made live (auto-live's own rule), whatever its checks
 said, unless the check or the "Make live" handling it still runs;
 auto-live is off or its switch can't be read; the last build asked for
-failed, was canceled or didn't start; the last check failed or was
-stopped, or the daily one didn't begin; a "Make live" was stopped; R2
-has no `live.json`, or it can't be read; `updater/live-log.json`,
+failed, was canceled or didn't start, and no later production build
+succeeded (Alex, 2027-01-02); the
+last check failed or was stopped, or the daily one didn't begin; a
+"Make live" was stopped; R2 has no `live.json`, or it can't be read;
+`updater/live-log.json`,
 `updater/state.json` or
 `updater/deploy.json` is there but can't be read; there is no deploy
 hook; an email is unsent. Then what is live and how
@@ -589,12 +591,18 @@ now"'s) comes from Workers Builds' events (`updater/events.js`): an Event
 Subscription puts the outcome of each of khepri-f2f's builds (succeeded,
 failed, canceled) on the queue `khepri-army-builds`, which the updater
 consumes. Only the build `updater/deploy.json` names, matched by its id,
-is the updater's; every other (a preview's, a push to main's, one asked
-for before the last ask) is ignored, and logged with both ids. Its outcome
-is written onto that record, never the check's state, and the status page
-shows it. One that failed or was canceled is mailed, once however often
-its event comes: its id, the snapshot it was to build, and how to build
-it again ("Rebuild now") or roll back (`--publish` the snapshot live
+is the updater's: its outcome is written onto that record, never the
+check's state, and the status page shows it. Of every other build, a
+production build (main's) that succeeded and was created after the last
+ask (the event's `createdAt` against the ask's time) is written beside
+it: it read `live.json` after the ask, so production is built, and the
+page no longer lists the build asked for if that one failed, was canceled
+or didn't start. Every other (a preview's, one created before the last
+ask, one that failed or was canceled, a push to main's too) is ignored,
+and logged with both ids. The updater's own that failed or was canceled
+is mailed, once however often its event comes: its id, the snapshot it
+was to build, and how to build it again ("Rebuild now") or roll back
+(`--publish` the snapshot live
 before it, named when it is older, then "Rebuild now", Pause first:
 "Updating the Army data"). Production still serves what it last deployed,
 and while `live.json` names a snapshot main's code rejects, every

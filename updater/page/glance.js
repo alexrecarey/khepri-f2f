@@ -11,7 +11,8 @@
 //              not while the check or the "Make live" handling it runs
 //   auto-live  the switch is off: paused, never turned on, or unreadable
 //   build      the last production build asked for failed, was
-//              canceled, or didn't start
+//              canceled or didn't start, and no later production build
+//              succeeded (Alex, 2027-01-02)
 //   check      the last check failed, or was stopped, or the daily one
 //              didn't begin
 //   make       a "Make live" was stopped, and is still to report
@@ -70,7 +71,8 @@ import {newerThanLive} from '../release.js';
  * @property {AutoLive} autoLive
  * @property {CheckIs} check
  * @property {string | null} due the daily check's start no check followed (ISO)
- * @property {BuildIs} build
+ * @property {BuildIs} build the last production build asked for; succeeded when it failed, was canceled or didn't start, and a later one did
+ * @property {NonNullable<import('../deploy.js').Deploy['later']> | null} later that later one, then (events.js)
  * @property {MakingIs | null} making
  * @property {Held | null} held the newest snapshot, when it needs the owner
  * @property {Attention[]} attention in the order the page lists them
@@ -187,13 +189,18 @@ export function glance(read) {
   const ended = /** @type {CheckIs} */ (state?.outcome ?? (unreadable.state ? 'unreadable' : 'none'));
   /** @type {MakingIs | null} */
   const making = state?.making ? {is: now.getTime() < makeRunsUntil(state.making) ? 'runs' : 'stopped', ...state.making} : null;
+  // How it ended, once Workers Builds said so (events.js).
+  const asked = deploy?.outcome?.status ?? deploy?.status ?? (unreadable.deploy ? 'unreadable' : 'none');
+  // Where it failed, was canceled or didn't start: production built since,
+  // by a build begun after the ask (events.js).
+  const later = deploy?.later && among(BUILD_NEEDS, asked) ? deploy.later : null;
   /** @type {Parts} */
   const parts = {
     autoLive: on ? {is: on.on ? 'on' : 'paused', at: on.at, why: on.why} : {is: switchThere ? 'unreadable' : 'never'},
     check: checking ? 'running' : ran(state) ? 'stopped' : ended,
     due: missedDaily(state, now),
-    // How it ended, once Workers Builds said so (events.js).
-    build: deploy?.outcome?.status ?? deploy?.status ?? (unreadable.deploy ? 'unreadable' : 'none'),
+    build: later ? 'succeeded' : asked,
+    later,
     making,
     held: heldOf(read, checking, making),
   };

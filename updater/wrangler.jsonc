@@ -41,8 +41,9 @@
   // An Event Subscription puts Workers Builds' events of the site's builds
   // (the Worker khepri-f2f) on khepri-army-builds (events.js BUILDS_QUEUE),
   // its only producer, and the Worker, its consumer, records how the
-  // production build it asked for ended, and mails one that failed or was
-  // canceled (events.js). One at a time; an event whose email wasn't sent,
+  // production build it asked for ended (mailing one that failed or was
+  // canceled) and a later production build that succeeded (events.js).
+  // One at a time; an event whose email wasn't sent,
   // or that R2 failed, is delivered again 5 minutes later, 5 times at most,
   // then dropped: deploy.json says the email wasn't sent. Those two numbers
   // are events.js EVENT_RETRIES and EVENT_RETRY_DELAY_MS: change them

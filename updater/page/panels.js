@@ -2,10 +2,11 @@
 // how it got there, auto-live, the last check and the last snapshot
 // checked again once the code changed (recheck.js), the last report and
 // the emails not sent yet, and the last production build asked for and
-// how it ended; each with its buttons.
+// how it ended, and a later one that built production where it didn't;
+// each with its buttons.
 import {STATE} from '../check.js';
 import {DEPLOY} from '../deploy.js';
-import {buildOutcomeLine} from '../events.js';
+import {buildOutcomeLine, laterLine} from '../events.js';
 import {deployLine, utcTime} from '../report.js';
 import {actions, escapeHtml, facts, panel, postButton, reportLink} from './html.js';
 import {NO_HOOK, lastEntryLine, liveLine, makingLine, outcomeLine, pendingLine, recheckLine, resendLine, sentence, switchLine, unreadable} from './lines.js';
@@ -60,9 +61,11 @@ ${actions(`<a class="btn" href="/reports/${escapeHtml(state.report)}.json">Repor
 
 /** @param {StatusRead} read @param {Glance} g */
 export function buildPanel({deploy}, g) {
-  // How it ended, once Workers Builds said so (events.js).
+  // How it ended, once Workers Builds said so, and the later build that
+  // built production where it failed, was canceled or didn't start (events.js).
   const asked = deploy ? facts([['Asked', escapeHtml(deployLine(deploy))], ...(deploy.outcome
-    ? /** @type {Rows} */ ([['Outcome', escapeHtml(buildOutcomeLine(deploy.outcome))]]) : [])])
+    ? /** @type {Rows} */ ([['Outcome', escapeHtml(buildOutcomeLine(deploy.outcome))]]) : []),
+    ...(g.later ? /** @type {Rows} */ ([['Later', escapeHtml(laterLine(g.later))]]) : [])])
     : `<p class="empty">${g.build === 'unreadable' ? `${escapeHtml(unreadable(DEPLOY))}.` : 'None asked for from here yet.'}</p>`;
   return panel({id: 'build', title: 'Production build', look: BUILD_LOOK[g.build], body: `${asked}
 <p class="explain">"Rebuild now" builds production again, from main and the snapshot live.json names.</p>
