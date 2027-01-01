@@ -16,7 +16,8 @@
   "main": "index.js",
   "compatibility_date": "2026-09-01",
   // Daily, at 05:23 UTC. The crests workflow (.github/workflows/crests.yml)
-  // runs from 05:45 UTC, after it: move both together.
+  // runs from 05:45 UTC, after it: move both together, and check.js
+  // DAILY_CHECK_UTC, the status page's next check (a test fails if it differs).
   "triggers": {"crons": ["23 5 * * *"]},
   "r2_buckets": [
     // scripts/army/r2.mjs ARMY_BUCKET: the snapshots, live.json, reports/

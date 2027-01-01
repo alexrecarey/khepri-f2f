@@ -46,7 +46,7 @@ export const HOOK_TRIES = 3;
 const WRITE_TRIES = 3;
 // How a build ended, as Workers Builds' events say (events.js).
 export const BUILD_OUTCOMES = /** @type {const} */ (['succeeded', 'failed', 'canceled']);
-const DeploySchema = v.object({
+export const DeploySchema = v.object({
   // What live.json named when it was asked for: the snapshot the build reads.
   snapshot: SnapshotIdSchema,
   // The build's id (Workers Builds' build_uuid), when the hook gave one.

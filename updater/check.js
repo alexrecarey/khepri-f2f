@@ -71,6 +71,10 @@ import {stoppedMake} from './stoppedMake.js';
 
 // The last check, for the status page and the next check.
 export const STATE = 'updater/state.json';
+// When the Cron Trigger begins the daily check, in UTC (wrangler.jsonc
+// triggers: a test keeps the two the same), so the status page can say
+// when the next one is.
+export const DAILY_CHECK_UTC = {hour: 5, minute: 23};
 
 // The longest a check can run: the wall time Cloudflare gives a Cron
 // Trigger and a Queue consumer (15 minutes). A state that says a check runs
@@ -151,7 +155,7 @@ const StoredMailSchema = v.looseObject({mail: v.object({subject: v.string(), tex
  * @param {State | null} state
  * @returns {state is State}
  */
-const ran = (state) => state?.outcome === 'checking' || state?.outcome === 'building';
+export const ran = (state) => state?.outcome === 'checking' || state?.outcome === 'building';
 /** When (ms since the epoch) the check `state` says runs can't be running any more; 0 when it says none runs. @param {State} state */
 const checkRunsUntil = (state) => (ran(state) ? Date.parse(state.checkedAt) + RUN_MS : 0);
 /** When (ms since the epoch) the make `making` can't be running any more. @param {Making} making */

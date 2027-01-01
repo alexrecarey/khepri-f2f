@@ -109,7 +109,7 @@ export function deployLine({at, build, status, code, snapshot}) {
 
 // Why a release was held (release.js Hold), after "Not live: ".
 /** @type {Record<import('./release.js').Hold, string>} */
-const HELD = {
+export const HELD = {
   checks: 'its checks do not pass.',
   unknown: 'what changed since the live snapshot is not known (no live.json, or the diff failed), so nothing says what it would change.',
   moved: 'live.json changed while it was checked or made live (published by hand?).',
